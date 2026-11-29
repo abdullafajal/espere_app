@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/ui_kit.dart';
 import '../theme/motion.dart';
 import '../widgets/espere_header.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -55,25 +56,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
         child: Column(
           children: [
             // Custom Fixed Header
-            EspereHeader(
-              title: 'Reports',
-              onBack: () => Navigator.maybePop(context),
-              trailing: _buildYearPicker(),
-            ),
+            EspereHeader(title: 'Reports', onBack: () => Navigator.maybePop(context), trailing: _buildYearPicker()),
 
             // Content
             Expanded(
               child:
                   _isLoading
-                      ? const Center(
-                        child: CircularProgressIndicator(color: AppColors.dark,
-                        ),
-                      )
-                      : RefreshIndicator(
-                        onRefresh: _handleRefresh,
-                        color: AppColors.dark,
-                        child: _buildContent(),
-                      ),
+                      ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
+                      : RefreshIndicator(onRefresh: _handleRefresh, color: AppColors.dark, child: _buildContent()),
             ),
           ],
         ),
@@ -102,11 +92,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       value: y,
                       child: Text(
                         y.toString(),
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.text,
-                        ),
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.text),
                       ),
                     ),
                   )
@@ -117,11 +103,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _loadData();
             }
           },
-          icon: const Icon(
-            Icons.expand_more_rounded,
-            size: 20,
-            color: AppColors.text,
-          ),
+          icon: const Icon(Icons.expand_more_rounded, size: 20, color: AppColors.text),
           dropdownColor: AppColors.card,
         ),
       ),
@@ -131,10 +113,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildContent() {
     final data = _reportData!;
     final symbol = data['currency_symbol'] ?? '₹';
-    final formatCurrency = NumberFormat.currency(
-      symbol: symbol,
-      decimalDigits: 0,
-    );
+    final formatCurrency = NumberFormat.currency(locale: 'en_IN', symbol: symbol, decimalDigits: 0);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -147,9 +126,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Expanded(
                 child: _buildSummaryCard(
                   'Income',
-                  formatCurrency.format(
-                    double.tryParse(data['annual_income'].toString()) ?? 0,
-                  ),
+                  formatCurrency.format(double.tryParse(data['annual_income'].toString()) ?? 0),
                   AppColors.income,
                   Icons.south_west_rounded,
                 ),
@@ -157,10 +134,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: _buildSummaryCard(
-                  'Expenses',
-                  formatCurrency.format(
-                    double.tryParse(data['annual_expenses'].toString()) ?? 0,
-                  ),
+                  'Spent',
+                  formatCurrency.format(double.tryParse(data['annual_expenses'].toString()) ?? 0),
                   AppColors.expense,
                   Icons.north_east_rounded,
                 ),
@@ -168,10 +143,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: _buildSummaryCard(
-                  'Net',
-                  formatCurrency.format(
-                    double.tryParse(data['annual_net'].toString()) ?? 0,
-                  ),
+                  'Saved',
+                  formatCurrency.format(double.tryParse(data['annual_net'].toString()) ?? 0),
                   AppColors.accent,
                   Icons.account_balance_wallet_outlined,
                 ),
@@ -181,39 +154,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
           const SizedBox(height: 24),
 
           // Bar Chart: Monthly Income vs Expense
-          _ChartCard(
-            icon: Icons.insert_chart_outlined,
-            title: 'Income vs Expenses Trend',
-            child: _buildBarChart(data),
-          ),
+          _ChartCard(icon: Icons.insert_chart_outlined, title: 'Money in and out', child: _buildBarChart(data)),
           const SizedBox(height: 24),
 
           // Savings Trend Line Chart
-          _ChartCard(
-            icon: Icons.show_chart,
-            title: 'Accumulated Savings',
-            child: _buildLineChart(data),
-          ),
+          _ChartCard(icon: Icons.show_chart, title: 'Saved so far', child: _buildLineChart(data)),
           const SizedBox(height: 24),
 
           // Pie Chart: Categories
-          _ChartCard(
-            icon: Icons.pie_chart_outline,
-            title: 'Category Breakdown',
-            child: _buildPieChart(data),
-          ),
+          _ChartCard(icon: Icons.pie_chart_outline, title: 'Where it went', child: _buildPieChart(data)),
           const SizedBox(height: 24),
 
           // Monthly Summary List
-          const Text(
-            'Monthly Details',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: AppColors.text,
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SectionHeader('Month by month', padding: EdgeInsets.fromLTRB(4, 0, 4, 10)),
           _buildMonthlyList(data),
           const SizedBox(height: 100),
         ],
@@ -221,12 +174,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  Widget _buildSummaryCard(
-    String title,
-    String amount,
-    Color color,
-    IconData icon,
-  ) {
+  Widget _buildSummaryCard(String title, String amount, Color color, IconData icon) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
@@ -239,31 +187,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Container(
             width: 36,
             height: 36,
-            decoration: const BoxDecoration(
-              color: AppColors.darkCard,
-              shape: BoxShape.circle,
-            ),
+            decoration: const BoxDecoration(color: AppColors.darkCard, shape: BoxShape.circle),
             child: Icon(icon, size: 18, color: AppColors.accent),
           ),
           const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppColors.darkMuted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text(title, style: const TextStyle(fontSize: 11, color: AppColors.darkMuted, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           FittedBox(
-            child: Text(
-              amount,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: AppColors.accent,
-              ),
-            ),
+            child: Text(amount, style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.accent)),
           ),
         ],
       ),
@@ -272,12 +203,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _buildBarChart(Map<String, dynamic> data) {
     final labels = List<String>.from(data['bar_labels']);
-    final income = List<double>.from(
-      data['bar_income'].map((v) => double.tryParse(v.toString()) ?? 0.0),
-    );
-    final expense = List<double>.from(
-      data['bar_expense'].map((v) => double.tryParse(v.toString()) ?? 0.0),
-    );
+    final income = List<double>.from(data['bar_income'].map((v) => double.tryParse(v.toString()) ?? 0.0));
+    final expense = List<double>.from(data['bar_expense'].map((v) => double.tryParse(v.toString()) ?? 0.0));
 
     double maxVal = 100;
     for (var v in income) {
@@ -304,13 +231,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   if (idx >= 0 && idx < labels.length && idx % 2 == 0) {
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        labels[idx],
-                        style: const TextStyle(
-                          fontSize: 9,
-                          color: AppColors.muted,
-                        ),
-                      ),
+                      child: Text(labels[idx], style: const TextStyle(fontSize: 9, color: AppColors.muted)),
                     );
                   }
                   return const SizedBox.shrink();
@@ -330,21 +251,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 },
               ),
             ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
+            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           ),
           gridData: FlGridData(
             show: true,
             drawVerticalLine: false,
-            getDrawingHorizontalLine:
-                (_) => FlLine(
-                  color: Colors.black.withOpacity(0.04),
-                  strokeWidth: 1,
-                ),
+            getDrawingHorizontalLine: (_) => FlLine(color: Colors.black.withOpacity(0.04), strokeWidth: 1),
           ),
           borderData: FlBorderData(show: false),
           barGroups: List.generate(labels.length, (i) {
@@ -372,9 +285,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _buildLineChart(Map<String, dynamic> data) {
-    final values = List<double>.from(
-      data['savings_trend'].map((v) => double.tryParse(v.toString()) ?? 0.0),
-    );
+    final values = List<double>.from(data['savings_trend'].map((v) => double.tryParse(v.toString()) ?? 0.0));
     final labels = List<String>.from(data['bar_labels']);
 
     double minVal = 0;
@@ -396,11 +307,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           gridData: FlGridData(
             show: true,
             drawVerticalLine: false,
-            getDrawingHorizontalLine:
-                (_) => FlLine(
-                  color: Colors.black.withOpacity(0.04),
-                  strokeWidth: 1,
-                ),
+            getDrawingHorizontalLine: (_) => FlLine(color: Colors.black.withOpacity(0.04), strokeWidth: 1),
           ),
           titlesData: FlTitlesData(
             show: true,
@@ -410,13 +317,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 getTitlesWidget: (value, meta) {
                   final idx = value.toInt();
                   if (idx >= 0 && idx < labels.length && idx % 3 == 0) {
-                    return Text(
-                      labels[idx],
-                      style: const TextStyle(
-                        fontSize: 9,
-                        color: AppColors.muted,
-                      ),
-                    );
+                    return Text(labels[idx], style: const TextStyle(fontSize: 9, color: AppColors.muted));
                   }
                   return const SizedBox.shrink();
                 },
@@ -434,29 +335,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 },
               ),
             ),
-            topTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
-            rightTitles: const AxisTitles(
-              sideTitles: SideTitles(showTitles: false),
-            ),
+            topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+            rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
           ),
           borderData: FlBorderData(show: false),
           lineBarsData: [
             LineChartBarData(
-              spots: List.generate(
-                values.length,
-                (i) => FlSpot(i.toDouble(), values[i]),
-              ),
+              spots: List.generate(values.length, (i) => FlSpot(i.toDouble(), values[i])),
               isCurved: true,
               color: AppColors.dark,
               barWidth: 3,
               isStrokeCapRound: true,
               dotData: const FlDotData(show: false),
-              belowBarData: BarAreaData(
-                show: true,
-                color: AppColors.accentSoft,
-              ),
+              belowBarData: BarAreaData(show: true, color: AppColors.accentSoft),
             ),
           ],
         ),
@@ -466,14 +357,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _buildPieChart(Map<String, dynamic> data) {
     final List<dynamic> topCategories = data['top_categories'] ?? [];
-    
+
     if (topCategories.isEmpty) {
-      return const Center(
-        child: Text(
-          'No expense data for this year',
-          style: TextStyle(color: AppColors.muted),
-        ),
-      );
+      return const Center(child: Text('No expense data for this year', style: TextStyle(color: AppColors.muted)));
     }
 
     final labels = topCategories.map((c) => c['name'].toString()).toList();
@@ -489,12 +375,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               sectionsSpace: 2,
               centerSpaceRadius: 40,
               sections: List.generate(topCategories.length, (i) {
-                return PieChartSectionData(
-                  color: AppColors.chartAt(i),
-                  value: values[i],
-                  title: '',
-                  radius: 50,
-                );
+                return PieChartSectionData(color: AppColors.chartAt(i), value: values[i], title: '', radius: 50);
               }),
             ),
           ),
@@ -510,11 +391,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                ),
+                Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
                 const SizedBox(width: 10),
                 Container(
                   width: 34,
@@ -523,27 +400,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   child: Icon(iconData, size: 17, color: AppColors.categoryInk),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    labels[i],
-                    style: const TextStyle(fontSize: 13, color: AppColors.text),
-                  ),
-                ),
+                Expanded(child: Text(labels[i], style: const TextStyle(fontSize: 13, color: AppColors.text))),
                 Text(
                   '$pct%',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.muted,
-                  ),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.muted),
                 ),
                 const SizedBox(width: 12),
                 Text(
                   NumberFormat.compact().format(values[i]),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -556,10 +421,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget _buildMonthlyList(Map<String, dynamic> data) {
     final summary = List<Map<String, dynamic>>.from(data['monthly_summary']);
     final symbol = data['currency_symbol'] ?? '₹';
-    final formatCurrency = NumberFormat.compactCurrency(
-      symbol: symbol,
-      decimalDigits: 0,
-    );
+    final formatCurrency = NumberFormat.compactCurrency(symbol: symbol, decimalDigits: 0);
 
     return Column(
       children:
@@ -583,17 +445,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     width: 48,
                     height: 48,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      shape: BoxShape.circle,
-                    ),
+                    decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
                     child: Text(
                       m['month'],
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: AppColors.dark,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.dark),
                     ),
                   ),
                   const SizedBox(width: 16),
@@ -604,32 +459,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Monthly Summary',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.text,
-                          ),
+                          'Earned ${formatCurrency.format(income)}',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text),
                         ),
                         const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Text(
-                              'Inc: ${formatCurrency.format(income)}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Exp: ${formatCurrency.format(expense)}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          'Spent ${formatCurrency.format(expense)}',
+                          style: const TextStyle(fontSize: 11, color: AppColors.muted),
                         ),
                       ],
                     ),
@@ -640,17 +476,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        (net >= 0 ? '+' : '') + formatCurrency.format(net),
+                        (net >= 0 ? '+' : '−') + formatCurrency.format(net.abs()),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
-                          color: net >= 0 ? AppColors.text : AppColors.text,
+                          color: AppColors.text,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      const Text(
-                        'Net Balance',
-                        style: TextStyle(fontSize: 10, color: AppColors.muted),
-                      ),
+                      Text(net >= 0 ? 'saved' : 'over', style: TextStyle(fontSize: 10, color: AppColors.muted)),
                     ],
                   ),
                 ],
@@ -666,50 +500,24 @@ class _ChartCard extends StatelessWidget {
   final String title;
   final Widget child;
 
-  const _ChartCard({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
+  const _ChartCard({required this.icon, required this.title, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: AppShadows.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 18, color: AppColors.dark),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text,
-                ),
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title, padding: const EdgeInsets.fromLTRB(4, 0, 4, 10)),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(AppRadius.xxl),
+            boxShadow: AppShadows.card,
           ),
-          const SizedBox(height: 24),
-          child,
-        ],
-      ),
+          child: child,
+        ),
+      ],
     );
   }
 }

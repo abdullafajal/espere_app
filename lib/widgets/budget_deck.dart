@@ -16,7 +16,7 @@ import '../theme/motion.dart';
 import '../utils/icon_mapper.dart';
 import 'morph_text.dart';
 import 'spring_menu.dart';
-import 'block_bar.dart';
+import 'progress_bar.dart';
 import 'thanos_snap_widget.dart';
 
 class BudgetDeck extends StatefulWidget {
@@ -683,7 +683,6 @@ class BudgetListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = budget;
     final over = b.spent > b.limit && b.limit > 0;
-    final near = !over && b.fraction >= 0.8;
     final m = NumberFormat.decimalPatternDigits(
       locale: 'en_IN',
       decimalDigits: 0,
@@ -694,10 +693,9 @@ class BudgetListRow extends StatelessWidget {
         over
             ? 'over $symbol${m.format(b.limit.round())}'
             : 'left of $symbol${m.format(b.limit.round())}';
-    // Ten blocks of 10% each, filled to the exact share used: 61% is six full blocks
-    // and a tenth of the seventh. All ten when over.
+    // Filled to the exact share used; full when over. Lime within the budget, ink when over.
     final tenths = over ? 10.0 : (b.fraction * 10).clamp(0.0, 10.0);
-    final blockColor = over || near ? AppColors.dark : AppColors.accent;
+    final blockColor = over ? AppColors.dark : AppColors.accent;
     return Semantics(
       button: true,
       selected: current,
@@ -768,7 +766,7 @@ class BudgetListRow extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 7),
-                      BlockBar(value: over ? 2 : tenths / 10, color: blockColor),
+                      ProgressBar(value: over ? 2 : tenths / 10, color: blockColor),
                     ],
                   ),
                 ),

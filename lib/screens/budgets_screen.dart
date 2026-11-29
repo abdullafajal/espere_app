@@ -1,5 +1,6 @@
-import '../widgets/block_bar.dart';
+import '../widgets/progress_bar.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ui_kit.dart';
 import '../theme/motion.dart';
 import '../widgets/espere_header.dart';
 import 'package:intl/intl.dart';
@@ -339,11 +340,11 @@ class BudgetsScreenState extends State<BudgetsScreen> {
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: BlockBar(
+            child: ProgressBar(
               value: limit <= 0 ? 0 : spent / limit,
               height: 8,
               track: AppColors.border,
-              color: AppColors.dark,
+              color: limit > 0 && spent > limit ? AppColors.dark : AppColors.accent,
             ),
           ),
           const SizedBox(height: 6),
@@ -396,52 +397,27 @@ class BudgetsScreenState extends State<BudgetsScreen> {
         ),
       );
 
-  /// All / Over / Near limit / On track, with counts.
+  /// All / Over / Close / On track, with counts, as tabs like everywhere else.
   Widget _filters() {
     final all = _all;
     int count(String k) => all.where((b) => _kind(b) == k).length;
     final options = [
       ('all', 'All ${all.length}'),
       if (count('over') > 0) ('over', 'Over ${count('over')}'),
-      if (count('near') > 0) ('near', 'Near limit ${count('near')}'),
+      if (count('near') > 0) ('near', 'Close ${count('near')}'),
       if (count('ok') > 0) ('ok', 'On track ${count('ok')}'),
     ];
     if (!options.any((o) => o.$1 == _filter)) _filter = 'all';
     return Padding(
       // Room under the filters so the cards peeking behind the deck do not touch them.
       padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        child: Row(
-          children: [
-            for (final (key, label) in options)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: SpringPress(
-                  haptic: HapticKind.tap,
-                  onTap: () => setState(() {
-                    _filter = key;
-                    _deckIndex = 0;
-                  }),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _filter == key ? AppColors.dark : AppColors.card,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Text(label,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: _filter == key ? AppColors.accent : AppColors.text,
-                        )),
-                  ),
-                ),
-              ),
-          ],
-        ),
+      child: SegmentTabs(
+        labels: [for (final o in options) o.$2],
+        index: options.indexWhere((o) => o.$1 == _filter),
+        onChanged: (i) => setState(() {
+          _filter = options[i].$1;
+          _deckIndex = 0;
+        }),
       ),
     );
   }
@@ -617,16 +593,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
                             onDelete: (b) => _withBudget(b, (m) => _deleteBudget(
                                 _budgetSnapKeys.putIfAbsent(m['id'], () => GlobalKey<ThanosSnapWidgetState>()), m['id'])),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(6, 20, 6, 8),
-                            child: Row(
-                              children: [
-                                Expanded(child: Text('ALL BUDGETS', style: AppText.label)),
-                                Text('${_shown.length} ${_shown.length == 1 ? 'budget' : 'budgets'}',
-                                    style: AppText.label.copyWith(letterSpacing: 0.4)),
-                              ],
-                            ),
-                          ),
+                          SectionHeader('All budgets', count: _shown.length),
                           Container(
                             decoration: BoxDecoration(
                               color: AppColors.card,

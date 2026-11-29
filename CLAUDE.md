@@ -1,0 +1,105 @@
+# Espere app — rules for every change
+
+Espere is a Flutter expense and split app. The owner reviews every screen closely, and
+the app must look and behave the same everywhere. Read this before touching UI.
+
+## Design consistency (must follow)
+
+### Colours
+- Only the theme tokens in `lib/theme/app_theme.dart` (`AppColors`, `KitColors` in
+  `lib/widgets/ui_kit.dart`). The palette is the user's accent (lime by default; it can
+  change in Settings, so never hard-code `#C8E64B`), ink (`AppColors.dark`) and the greys.
+- **No orange, red, green or any other status colour.** Over a limit stays in the app
+  colours (ink or accent); the words say it's over (`OVER` tag, "₹X over").
+- No new hard-coded `Color(0x…)` in screens. If a shade is missing, add it to the theme
+  or `KitColors` and reuse it.
+
+### Progress and bars
+- **One bar style everywhere: a smooth bar with round ends**, filled to the exact share
+  (the owner picked this over blocks and capsules). No block/segmented bars, no
+  `LinearProgressIndicator`, no hairline `Container` lines, no hand-made bars.
+- Use only:
+  - `ProgressBar` (`lib/widgets/progress_bar.dart`) — one value (budgets, limits, a
+    week's or today's share).
+  - `ShareBar` (`ui_kit.dart`) — several parts in one bar (spent by category, what's left
+    in lime) side by side with a hair-thin gap, with an optional month-gone mark.
+  - `MiniBar` (`ui_kit.dart`) — the thin bar under a row, with the month-gone mark.
+  - Anything custom-drawn goes through `BarPainter` (`ui_kit.dart`).
+- The month-gone mark (a white tick with a ring) appears only on a bar that has a label
+  saying what it is ("29 of 30 days gone"). Row bars (`MiniBar`, `ProgressBar` in lists)
+  are a plain bar with no tick, no end marks, nothing beside them.
+- Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
+  the same rule on every screen (not dark at 80%).
+- Bars show the exact share, never rounded.
+- Charts (vertical bars, lines) are fine; they are not progress bars.
+
+### Icons
+- **Category icons are always circles**: `AppColors.categoryFill` background,
+  `AppColors.categoryInk` icon. Never a rounded square, never dark or coloured when a
+  budget is over. A small colour dot on the circle is allowed (category colour in a chart).
+- Material Rounded icons only.
+
+### Money and numbers
+- Home measures everything against **the month's income**. Daily share = income ÷ days in
+  the month; a week's share = daily share × 7. Don't mix the budget, the spending average
+  and the all-time balance in one card.
+- No income that month: don't show a share/ring; say "Add …'s income to see …".
+- Indian grouping with the currency symbol (`₹1,23,456`), a true minus `−` for spending,
+  `+` for money in, tabular figures for numbers that line up.
+- Every number needs words saying what it is ("of ₹42,000", "left", "over").
+
+### Building blocks (`lib/widgets/ui_kit.dart`) — reuse, don't re-create
+- `SectionHeader` — section title, optional count badge, small "See all ›" pill. No
+  underlined text links.
+- `Plate` — the soft panel a picture/bar sits on inside a card (dark inside dark cards).
+- `InsightCard` — topic, one big number, one line of why, a picture on a plate, one
+  `CardAction`. The most urgent card is dark and comes first.
+- `CategoryUsageRow` — round icon, name, `MiniBar`, amount and share; tap to expand.
+- `DayHeader` — "TODAY · −₹801" above a day's entries. Lists of entries are grouped by
+  day with the day's total; rows inside a day show the time only (`TransactionTile(timeOnly: true)`).
+- `CardAction` — full-width button at a card's bottom (label left, icon right).
+
+### Buttons and controls
+- Save / Add / Update buttons are text only — **no tick icon**.
+- Everything pressable is wrapped in `SpringPress` (scales down a little and springs back).
+- Tabs and segmented switches look like the nav bar: dark track, raised indicator that
+  slides (`AppMotion.easeInOut`).
+- Picking a category uses `CategoryCarousel` everywhere (most-used first, loops), never a
+  dropdown or grid.
+- Swipeable decks/carousels show a swipe icon with "Swipe" next to their dots and nudge
+  once on first show, so people know they swipe.
+
+### Motion and haptics
+- Movement: springs (`AppMotion.move`). Things appearing: `AppMotion.easeOut`
+  (cubic 0.23, 1, 0.32, 1). Indicators sliding: `AppMotion.easeInOut`. Never ease-in.
+- UI animations stay under ~300 ms (sheets up to ~450 ms). Don't animate things people
+  do many times a minute (keypad keys only get the press feedback).
+- Never animate from scale 0; start at ~0.95 with a fade.
+- The edit ("dust") animation (`MorphText` / `MorphIcon`) plays only for data the user
+  just changed (`EditAnimation.armed`) and respects the Settings toggle; never on app open.
+- Haptics through `AppHaptics`, in sync with the animation, once (no double buzz from
+  hidden tabs — they sit in `TickerMode`).
+- Scroll with `EspereScrollPhysics` (no overshoot).
+
+### Text
+- UI copy in plain English, short sentences, from the user's side ("You get back ₹1,250").
+- Any `TextStyle` used outside the theme (in `AnimatedDefaultTextStyle`, `TextPainter`,
+  canvas text) must set `fontFamily: AppTheme.fontFamily`, or it falls back to another font.
+
+## Checks before every push
+1. `flutter analyze` — no errors.
+2. `flutter test` — all pass (unit tests in `test/`).
+3. Screen previews: `flutter test test_preview/screens_preview_test.dart --update-goldens --plain-name <name>`
+   (goldens are git-ignored); look at the ones you changed.
+4. Grep for the things above before pushing, e.g.
+   `grep -rn "LinearProgressIndicator\|BlockBar\|Colors.orange\|Color(0xFF" lib/screens lib/widgets`.
+
+## Releases
+- **Bump `version:` in `pubspec.yaml` (both name and build number) for every change that
+  reaches `main`.** Never publish two different APKs with the same version code: phones
+  refuse to update ("App not installed").
+- The website APK (`.github/workflows/publish-apk.yml`) is the arm64 build
+  (`--split-per-abi`), the same as the tested CI APK. The universal APK failed to install
+  on some 64-bit-only phones.
+- Backend lives in the `montra` repo (Django on PythonAnywhere): after merging, deploy
+  with `git pull`, `python manage.py migrate`, then Reload.

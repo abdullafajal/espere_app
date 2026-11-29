@@ -33,6 +33,7 @@ import '../services/receipt_service.dart';
 import '../services/transaction_store.dart';
 import '../services/budget_service.dart';
 import '../widgets/home_lens.dart';
+import '../widgets/progress_bar.dart';
 import '../widgets/ui_kit.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -377,7 +378,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       );
   }
 
-
   // ─── Home: top part ──────────────────────────────────────────────────────
 
   Widget _header(DashboardData d) {
@@ -591,12 +591,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   }
 
   static String _payShort(String m) => switch (m) {
-        'upi' => 'UPI',
-        'cash' => 'Cash',
-        'card' => 'Card',
-        'bank' => 'Bank',
-        _ => '',
-      };
+    'upi' => 'UPI',
+    'cash' => 'Cash',
+    'card' => 'Card',
+    'bank' => 'Bank',
+    _ => '',
+  };
 
   HomeLensData _lensData(DashboardData d) {
     final now = DateTime.now();
@@ -644,7 +644,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           LensEntry(
             IconMapper.map(t.category.icon),
             t.notes.trim().isNotEmpty ? t.notes.trim() : t.category.name,
-            [t.category.name, DateFormat('h:mm a').format(t.date.toLocal()), _payShort(t.paymentMethod)].where((x) => x.isNotEmpty).join(' · '),
+            [
+              t.category.name,
+              DateFormat('h:mm a').format(t.date.toLocal()),
+              _payShort(t.paymentMethod),
+            ].where((x) => x.isNotEmpty).join(' · '),
             double.tryParse(t.amount) ?? 0,
           ),
       ],
@@ -662,7 +666,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     String k(double v) => v.abs() >= 1000 ? '$sym${(v / 1000).toStringAsFixed(1).replaceAll('.0', '')}k' : m(v);
     final month = DateFormat('MMMM').format(l.month);
     // Shares are of what the phone has for the month, the same numbers as the rows below.
-    final monthTotal = _inMonth(l.month).where((t) => !t.isIncome).fold<double>(0, (a, t) => a + (double.tryParse(t.amount) ?? 0));
+    final monthTotal = _inMonth(
+      l.month,
+    ).where((t) => !t.isIncome).fold<double>(0, (a, t) => a + (double.tryParse(t.amount) ?? 0));
     TextStyle bold(bool dark) => TextStyle(fontWeight: FontWeight.w800, color: dark ? Colors.white : AppColors.text);
 
     // 1 · the budget that went furthest over: the most urgent, so first and dark.
@@ -722,18 +728,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
               style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mutedLight),
             ),
           ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: (v / mx).clamp(0.02, 1.0),
-                child: Container(
-                  height: 10,
-                  decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(5)),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: ProgressBar(value: v / mx, height: 10, color: c, track: KitColors.track)),
           SizedBox(
             width: 54,
             child: Text(
@@ -917,7 +912,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (cats.isEmpty) return const SizedBox.shrink();
     final total = cats.fold<double>(0, (a, c) => a + c.$3);
     final sym = d.currencySymbol;
-    final mark = l.isThisMonth ? l.day / l.days : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -989,7 +983,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       amount: _money(c.$3.roundToDouble(), sym),
                       share: '${(c.$3 / total * 100).round()}%',
                       budgetFraction: hasBudget ? b.spent / b.limit : null,
-                      mark: hasBudget ? mark : null,
+                      mark: null,
                       note:
                           !hasBudget
                               ? null
@@ -1211,10 +1205,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
             ),
             const SizedBox(height: 12),
             _actions(),
-            if (_isThisMonth) _worthKnowing(d, lens),
             _whereItGoes(d, lens),
             if (_isThisMonth) _split(d),
             _recent(d),
+            if (_isThisMonth) _worthKnowing(d, lens),
             const NavBottomSpace(),
           ],
         ),

@@ -2,10 +2,10 @@
 ///
 /// Features: search bar, type/category filter chips, month navigator,
 /// grouped transaction list with edit/delete actions
-import '../widgets/morph_text.dart';
 import 'dart:async';
 import '../theme/motion.dart';
 import 'package:flutter/material.dart';
+import '../widgets/ui_kit.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nav_space.dart';
@@ -329,19 +329,6 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     return '${v >= 0 ? '+' : '−'}$_currencySymbol${f.format(v.abs())}';
   }
 
-  Widget _typeChip(String type, String label, {bool last = false}) => Expanded(
-        child: Padding(
-          padding: EdgeInsets.only(right: last ? 0 : 8),
-          child: EspereFilterChip(
-            label: label,
-            active: _typeFilter == type,
-            dropdown: false,
-            expand: true,
-            onTap: () => _setType(type),
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     // Day sections, newest first (the list is already sorted by date).
@@ -385,12 +372,10 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                 _searchRow(),
                 const SizedBox(height: 14),
                 // The three filters share the full width.
-                Row(
-                  children: [
-                    _typeChip('', 'All'),
-                    _typeChip('expense', 'Spent'),
-                    _typeChip('income', 'Received', last: true),
-                  ],
+                SegmentTabs(
+                  labels: const ['All', 'Spent', 'Received'],
+                  index: const ['', 'expense', 'income'].indexOf(_typeFilter).clamp(0, 2),
+                  onChanged: (i) => _setType(const ['', 'expense', 'income'][i]),
                 ),
                 if (_filterSummary != null) ...[
                   const SizedBox(height: 10),
@@ -599,54 +584,45 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     );
   }
 
+  /// One day: a white card with the day and its total on top, then the day's entries
+  /// (time only; the day is in the header), like Recent on Home.
   Widget _daySection(DateTime day, List<TransactionModel> items) {
     final net = items.fold<double>(0, (sum, t) {
       final v = double.tryParse(t.amount) ?? 0;
       return sum + (t.isIncome ? v : -v);
     });
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 6, 6),
-            child: Row(
-              children: [
-                Expanded(child: Text(_dayLabel(day), style: AppText.label)),
-                MorphText(id: day, _signed(net), style: AppText.label.copyWith(letterSpacing: 0, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: AppShadows.soft,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (final txn in items)
-                  Builder(builder: (context) {
-                    final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
-                    return ThanosSnapWidget(
-                      key: snapKey,
-                      child: TransactionTile(
-                        transaction: txn,
-                        currencySymbol: _currencySymbol,
-                        showActions: true,
-                        card: false,
-                        onTap: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                        onEdit: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                        onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
-                      ),
-                    );
-                  }),
-              ],
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl), boxShadow: AppShadows.soft),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DayHeader(_dayLabel(day), total: _signed(net), morphId: day),
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const Divider(height: 1, indent: 68, endIndent: 16, color: AppColors.border),
+              Builder(builder: (context) {
+                final txn = items[i];
+                final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
+                return ThanosSnapWidget(
+                  key: snapKey,
+                  child: TransactionTile(
+                    transaction: txn,
+                    currencySymbol: _currencySymbol,
+                    showActions: true,
+                    card: false,
+                    timeOnly: true,
+                    onTap: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
+                    onEdit: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
+                    onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
+                  ),
+                );
+              }),
+            ],
+            const SizedBox(height: 4),
+          ],
+        ),
       ),
     );
   }

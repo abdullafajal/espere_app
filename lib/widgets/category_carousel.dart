@@ -6,7 +6,7 @@
 /// Split "new expense" screen, so picking a category feels the same everywhere.
 library;
 
-import 'block_bar.dart';
+import 'progress_bar.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -247,7 +247,7 @@ class _CategoryCarouselState extends State<CategoryCarousel> with SingleTickerPr
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: item.note != null ? FontWeight.w700 : FontWeight.w500,
-                        color: item.note != null ? const Color(0xFF1D6B45) : AppColors.muted,
+                        color: item.note != null ? AppColors.text : AppColors.muted,
                       ),
                     ),
                   ),
@@ -274,7 +274,7 @@ class _CategoryCarouselState extends State<CategoryCarousel> with SingleTickerPr
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: item.note != null ? FontWeight.w700 : FontWeight.w500,
-                        color: item.note != null ? const Color(0xFF1D6B45) : AppColors.muted,
+                        color: item.note != null ? AppColors.text : AppColors.muted,
                       ),
                     );
                   },
@@ -523,7 +523,7 @@ class _CategoryListSheetState extends State<_CategoryListSheet> {
                 ],
               ),
             ),
-            if (c.used != null) SizedBox(width: 64, child: BlockBar(value: c.used!, height: 5)),
+            if (c.used != null) SizedBox(width: 64, child: ProgressBar(value: c.used!, height: 5)),
           ],
         ),
       ),

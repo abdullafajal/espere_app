@@ -5,8 +5,7 @@
 ///   gone, one sentence on the pace, and Spent / Earned / vs last month.
 /// - Week: seven days against the daily share (income ÷ days); tap a day to read it; go
 ///   back week by week.
-/// - Today: today against today's share, today's entries, and the usual buys as
-///   one-tap chips.
+/// - Today: today against today's share and today's entries.
 ///
 /// Swipe the card or tap the tabs. An earlier month shows only the Month view.
 library;
@@ -18,6 +17,7 @@ import 'package:intl/intl.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import 'progress_bar.dart';
 import 'ui_kit.dart';
 
 /// A category's spending in the month (largest first).
@@ -102,6 +102,21 @@ class _HomeLensCardState extends State<HomeLensCard> {
     if (!d.isThisMonth && _lens != 0) _lens = 0;
   }
 
+  /// Splits [text] so each amount (symbol + digits) stands out in the accent, so the
+  /// plan reads at a glance.
+  List<TextSpan> _withMoney(String text) {
+    final money = RegExp('${RegExp.escape(d.symbol)}[\\d,]+');
+    final spans = <TextSpan>[];
+    var at = 0;
+    for (final m in money.allMatches(text)) {
+      if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
+      spans.add(TextSpan(text: m[0], style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800)));
+      at = m.end;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    return spans;
+  }
+
   String _m(double v) {
     final f = NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0);
     return '${v < 0 ? '−' : ''}${d.symbol}${f.format(v.abs().round())}';
@@ -109,7 +124,6 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   void _show(int l) {
     if (l == _lens || l < 0 || l > 2) return;
-    AppHaptics.tap();
     setState(() {
       _forward = l > _lens ? 1 : -1;
       _lens = l;
@@ -119,15 +133,20 @@ class _HomeLensCardState extends State<HomeLensCard> {
   @override
   Widget build(BuildContext context) {
     final lenses = d.isThisMonth;
-    final pane = switch (_lens) { 1 => _week(), 2 => _today(), _ => _month() };
+    final pane = switch (_lens) {
+      1 => _week(),
+      2 => _today(),
+      _ => _month(),
+    };
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onHorizontalDragEnd: !lenses
-          ? null
-          : (e) {
-              final v = e.primaryVelocity ?? 0;
-              if (v.abs() > 250) _show(_lens + (v < 0 ? 1 : -1));
-            },
+      onHorizontalDragEnd:
+          !lenses
+              ? null
+              : (e) {
+                final v = e.primaryVelocity ?? 0;
+                if (v.abs() > 250) _show(_lens + (v < 0 ? 1 : -1));
+              },
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
@@ -144,8 +163,10 @@ class _HomeLensCardState extends State<HomeLensCard> {
                   Expanded(child: _tabs())
                 else
                   Expanded(
-                    child: Text(DateFormat('MMMM yyyy').format(d.month),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
+                    child: Text(
+                      DateFormat('MMMM yyyy').format(d.month),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
                   ),
                 const SizedBox(width: 8),
                 _monthChip(),
@@ -160,7 +181,9 @@ class _HomeLensCardState extends State<HomeLensCard> {
                 duration: const Duration(milliseconds: 220),
                 switchInCurve: AppMotion.easeOut,
                 switchOutCurve: Curves.easeOut,
-                layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                layoutBuilder:
+                    (current, previous) =>
+                        Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
                 transitionBuilder: (child, anim) {
                   final incoming = child.key == ValueKey(_lens);
                   final dx = (incoming ? 1 : -1) * _forward * 0.06;
@@ -203,56 +226,56 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   Widget _tabs() {
     const names = ['Month', 'Week', 'Today'];
-    return LayoutBuilder(builder: (context, box) {
-      final w = (box.maxWidth - 6) / 3;
-      return Container(
-        height: 38,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
-        child: Stack(
-          children: [
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 260),
-              curve: AppMotion.easeInOut,
-              left: w * _lens,
-              top: 0,
-              bottom: 0,
-              width: w,
-              child: Container(decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13))),
-            ),
-            Row(
-              children: [
-                for (var i = 0; i < 3; i++)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == _lens,
-                      label: names[i],
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _show(i),
-                        child: Center(
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 200),
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: i == _lens ? Colors.white : AppColors.darkMuted,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = (box.maxWidth - 6) / 3;
+        return Container(
+          height: 38,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
+          child: Stack(
+            children: [
+              SpringSlot(
+                index: _lens,
+                width: w,
+                child: Container(
+                  decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13)),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == _lens,
+                        label: names[i],
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _show(i),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 200),
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: i == _lens ? Colors.white : AppColors.darkMuted,
+                              ),
+                              child: Text(names[i]),
                             ),
-                            child: Text(names[i]),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
-    });
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _monthChip() {
@@ -301,12 +324,21 @@ class _HomeLensCardState extends State<HomeLensCard> {
       sentence = 'You\'ve spent ${_m(-d.left)} more than $name\'s income.';
     } else if (!d.isThisMonth) {
       sentence = 'You kept ${(d.left / d.income * 100).round()}% of $name\'s income.';
-    } else if (used <= time!) {
-      sentence = 'On pace: ${(used * 100).round()}% of income used, ${(time * 100).round()}% of the month gone. '
-          'You can spend ${_m(d.left / daysLeft)} a day till the ${d.days}th.';
     } else {
-      sentence = 'Ahead of the month: ${(used * 100).round()}% of income used with ${(time * 100).round()}% gone. '
-          'Keep it under ${_m(d.left / daysLeft)} a day.';
+      // A plan that leaves savings: aim to keep a fifth of the income (or what's already
+      // under pace, if more); if that's out of reach, keep half of what's left.
+      final pace = d.income * time! - d.spent;
+      var keep = math.max(d.income * 0.2, pace);
+      if (keep >= d.left) keep = d.left / 2;
+      final perDay = (d.left - keep) / daysLeft;
+      final pct = (keep / d.income * 100).round();
+      final days = daysLeft == 1 ? 'today' : 'for the ${used <= time ? 'last' : 'next'} $daysLeft days';
+      sentence =
+          used <= time
+              ? 'You\'re spending slower than the month. Stay under ${_m(perDay)} a day $days '
+                  'and you\'ll save ${_m(keep)} ($pct% of your income).'
+              : 'You\'re spending faster than the month. Stay under ${_m(perDay)} a day $days '
+                  'to still save ${_m(keep)} ($pct% of your income).';
     }
     final vsLast = d.lastMonthSameDay;
     return Column(
@@ -326,8 +358,10 @@ class _HomeLensCardState extends State<HomeLensCard> {
         if (time != null)
           Align(
             alignment: Alignment((time * 2 - 1).clamp(-1.0, 1.0), 0),
-            child: Text('${d.day} of ${d.days} days gone',
-                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.darkMuted)),
+            child: Text(
+              '${d.day} of ${d.days} days gone',
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.darkMuted),
+            ),
           ),
         ShareBar(
           parts: parts.isEmpty ? [const BarPart(1, AppColors.darkCardRaised)] : parts,
@@ -338,15 +372,22 @@ class _HomeLensCardState extends State<HomeLensCard> {
         if (hasIncome)
           Row(
             children: [
-              Text('Spent ${(used * 100).round()}%',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: KitColors.paper)),
+              Text(
+                'Spent ${(used * 100).round()}%',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: KitColors.paper),
+              ),
               const Spacer(),
-              Text(d.left > 0 ? 'Left ${(100 - used * 100).round()}%' : 'Nothing left',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accent)),
+              Text(
+                d.left > 0 ? 'Left ${(100 - used * 100).round()}%' : 'Nothing left',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accent),
+              ),
             ],
           ),
         const SizedBox(height: 8),
-        Text(sentence, style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2))),
+        Text.rich(
+          TextSpan(children: _withMoney(sentence)),
+          style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: KitColors.paper),
+        ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -379,17 +420,18 @@ class _HomeLensCardState extends State<HomeLensCard> {
             tween: Tween(begin: 0, end: v),
             duration: const Duration(milliseconds: 700),
             curve: AppMotion.easeOut,
-            builder: (context, x, _) => Text(
-              _m(x),
-              style: const TextStyle(
-                fontSize: 40,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.6,
-                height: 1,
-                color: Colors.white,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
+            builder:
+                (context, x, _) => Text(
+                  _m(x),
+                  style: const TextStyle(
+                    fontSize: 40,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1.6,
+                    height: 1,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
           ),
           if (small != null) ...[
             const SizedBox(width: 6),
@@ -407,21 +449,25 @@ class _HomeLensCardState extends State<HomeLensCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+          ),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: good ? AppColors.accent : Colors.white,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                )),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: good ? AppColors.accent : Colors.white,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ],
       ),
@@ -451,7 +497,12 @@ class _HomeLensCardState extends State<HomeLensCard> {
       final x = vals[sel];
       label = dates[sel] == today ? 'Today' : DateFormat('EEEE, d MMM').format(dates[sel]);
       big = x;
-      small = share <= 0 ? 'spent' : x > share ? '${_m(x - share)} over ${_m(share)}' : '${_m(share - x)} under ${_m(share)}';
+      small =
+          share <= 0
+              ? 'spent'
+              : x > share
+              ? '${_m(x - share)} over ${_m(share)}'
+              : '${_m(share - x)} under ${_m(share)}';
     }
     const chartH = 104.0;
     return Column(
@@ -460,17 +511,28 @@ class _HomeLensCardState extends State<HomeLensCard> {
         Row(
           children: [
             Expanded(
-              child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+              ),
             ),
-            _round(Icons.chevron_left_rounded, _weeksBack < 7, () => setState(() {
-                  _weeksBack++;
-                  _weekDay = null;
-                })),
+            _round(
+              Icons.chevron_left_rounded,
+              _weeksBack < 7,
+              () => setState(() {
+                _weeksBack++;
+                _weekDay = null;
+              }),
+            ),
             const SizedBox(width: 6),
-            _round(Icons.chevron_right_rounded, _weeksBack > 0, () => setState(() {
-                  _weeksBack--;
-                  _weekDay = null;
-                })),
+            _round(
+              Icons.chevron_right_rounded,
+              _weeksBack > 0,
+              () => setState(() {
+                _weeksBack--;
+                _weekDay = null;
+              }),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -491,8 +553,10 @@ class _HomeLensCardState extends State<HomeLensCard> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                         decoration: BoxDecoration(color: KitColors.paper, borderRadius: BorderRadius.circular(6)),
-                        child: Text('${_m(share)}/day',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.dark)),
+                        child: Text(
+                          '${_m(share)}/day',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.dark),
+                        ),
                       ),
                       const Expanded(child: _Dashes()),
                     ],
@@ -529,12 +593,14 @@ class _HomeLensCardState extends State<HomeLensCard> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Text(DateFormat('E').format(dates[i])[0],
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: sel == i || dates[i] == today ? Colors.white : AppColors.darkFaint,
-                                  )),
+                              Text(
+                                DateFormat('E').format(dates[i])[0],
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: sel == i || dates[i] == today ? Colors.white : AppColors.darkFaint,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -547,15 +613,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
         ),
         if (share > 0) ...[
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (total / (share * 7)).clamp(0.0, 1.0),
-              minHeight: 8,
-              backgroundColor: AppColors.darkCardRaised,
-              color: KitColors.paper,
-            ),
-          ),
+          ProgressBar(value: total / (share * 7), height: 8, color: KitColors.paper, track: AppColors.darkCardRaised),
         ],
         const SizedBox(height: 8),
         Text(
@@ -570,25 +628,25 @@ class _HomeLensCardState extends State<HomeLensCard> {
   }
 
   Widget _round(IconData icon, bool on, VoidCallback tap) => Semantics(
-        button: true,
-        enabled: on,
-        label: icon == Icons.chevron_left_rounded ? 'Earlier week' : 'Later week',
-        excludeSemantics: true,
-        child: SpringPress(
-          haptic: HapticKind.tap,
-          onTap: on ? tap : null,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 150),
-            opacity: on ? 1 : 0.35,
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: const BoxDecoration(color: KitColors.plateDark, shape: BoxShape.circle),
-              child: Icon(icon, size: 18, color: AppColors.darkMuted),
-            ),
-          ),
+    button: true,
+    enabled: on,
+    label: icon == Icons.chevron_left_rounded ? 'Earlier week' : 'Later week',
+    excludeSemantics: true,
+    child: SpringPress(
+      haptic: HapticKind.tap,
+      onTap: on ? tap : null,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: on ? 1 : 0.35,
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: const BoxDecoration(color: KitColors.plateDark, shape: BoxShape.circle),
+          child: Icon(icon, size: 18, color: AppColors.darkMuted),
         ),
-      );
+      ),
+    ),
+  );
 
   // ─── Today ────────────────────────────────────────────────────────────────
 
@@ -598,38 +656,42 @@ class _HomeLensCardState extends State<HomeLensCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Today · ${DateFormat('d MMM').format(DateTime.now())}',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+        Text(
+          'Today · ${DateFormat('d MMM').format(DateTime.now())}',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+        ),
         const SizedBox(height: 4),
         _bigNumber(spent, share > 0 ? 'of ${_m(share)} today\'s share' : 'spent today'),
         if (share > 0) ...[
           const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: (spent / share).clamp(0.0, 1.0)),
-              duration: const Duration(milliseconds: 700),
-              curve: AppMotion.easeOut,
-              builder: (context, f, _) =>
-                  LinearProgressIndicator(value: f, minHeight: 14, backgroundColor: AppColors.darkCardRaised, color: AppColors.accent),
-            ),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: spent / share),
+            duration: const Duration(milliseconds: 700),
+            curve: AppMotion.easeOut,
+            builder:
+                (context, f, _) =>
+                    ProgressBar(value: f, height: 14, color: AppColors.accent, track: AppColors.darkCardRaised),
           ),
           const SizedBox(height: 10),
           Text.rich(
-            TextSpan(children: [
-              TextSpan(
-                text: spent <= share ? _m(share - spent) : _m(spent - share),
-                style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800),
-              ),
-              TextSpan(text: spent <= share ? ' still free today. ' : ' over today\'s share. '),
-              TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).'),
-            ]),
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: spent <= share ? _m(share - spent) : _m(spent - share),
+                  style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800),
+                ),
+                TextSpan(text: spent <= share ? ' still free today. ' : ' over today\'s share. '),
+                TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).'),
+              ],
+            ),
             style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
           ),
         ] else ...[
           const SizedBox(height: 8),
-          const Text('Add this month\'s income to see today\'s share.',
-              style: TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2))),
+          const Text(
+            'Add this month\'s income to see today\'s share.',
+            style: TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+          ),
         ],
         if (d.today.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -652,69 +714,28 @@ class _HomeLensCardState extends State<HomeLensCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(d.today[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
-                        Text(d.today[i].sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+                        Text(
+                          d.today[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                        ),
+                        Text(
+                          d.today[i].sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.darkFaint),
+                        ),
                       ],
                     ),
                   ),
-                  Text('−${_m(d.today[i].amount)}',
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                  Text(
+                    '−${_m(d.today[i].amount)}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+                  ),
                 ],
               ),
             ),
-        ],
-        if (d.usual.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < d.usual.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Semantics(
-                      button: true,
-                      label: 'Add ${d.usual[i].label} ${_m(d.usual[i].amount)}',
-                      excludeSemantics: true,
-                      child: SpringPress(
-                        haptic: HapticKind.none,
-                        onTap: () => widget.onUsual(i),
-                        child: Container(
-                          height: 32,
-                          padding: const EdgeInsets.only(left: 5, right: 11),
-                          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 22,
-                                height: 22,
-                                decoration: const BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
-                                child: Icon(d.usual[i].icon, size: 13, color: AppColors.accent),
-                              ),
-                              const SizedBox(width: 6),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 110),
-                                child: Text('${d.usual[i].label} ${_m(d.usual[i].amount)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         ],
       ],
     );
@@ -731,9 +752,10 @@ class _Dashes extends StatelessWidget {
 class _DashPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
-      ..strokeWidth = 1.5;
+    final p =
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.5)
+          ..strokeWidth = 1.5;
     for (var x = 0.0; x < size.width; x += 7) {
       canvas.drawLine(Offset(x, 1), Offset(math.min(x + 3.5, size.width), 1), p);
     }

@@ -2,7 +2,7 @@
 /// entry that went into it (tap one to edit it). Opened by tapping a budget.
 library;
 
-import '../widgets/block_bar.dart';
+import '../widgets/progress_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -170,7 +170,7 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        BlockBar(
+                        ProgressBar(
                           value: spent / (limit <= 0 ? 1 : limit),
                           height: 10,
                           track: AppColors.darkCardRaised,
