@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import 'morph_text.dart';
 
 /// Greys for categories, darkest first: on white cards, and on the dark hero card.
 class KitColors {
@@ -35,6 +36,7 @@ class KitColors {
   static const plateDark = Color(0xFF1E201C);
   static const track = Color(0xFFE3E5DD);
   static const paper = Color(0xFFF1F2EC);
+  static const divider = Color(0xFFF0F1EC);
 
   static Color light(int i) => onLight[i.clamp(0, onLight.length - 1)];
   static Color dark(int i) => onDark[i.clamp(0, onDark.length - 1)];
@@ -734,37 +736,97 @@ class DayHeader extends StatelessWidget {
   final String? total;
   final EdgeInsets padding;
 
-  const DayHeader(this.label, {super.key, this.total, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 2)});
+  /// When set, the total plays the edit ("dust") animation when it changes.
+  final Object? morphId;
+
+  const DayHeader(this.label, {super.key, this.total, this.morphId, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 2)});
 
   @override
   Widget build(BuildContext context) {
+    const totalStyle = TextStyle(
+        fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.text, fontFeatures: [FontFeature.tabularFigures()]);
     return Padding(
       padding: padding,
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label.toUpperCase(),
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.9,
-                color: AppColors.mutedLight,
-              ),
-            ),
+            child: Text(label.toUpperCase(),
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.9, color: AppColors.mutedLight)),
           ),
-          if (total != null)
-            Text(
-              total!,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: AppColors.text,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
+          if (total != null) morphId != null ? MorphText(id: morphId!, total!, style: totalStyle) : Text(total!, style: totalStyle),
         ],
       ),
     );
+  }
+}
+
+/// Tabs and filters, styled like the nav bar: a dark track with a lime pill that slides to
+/// the picked one. Use for every switch between a few views or filters.
+class SegmentTabs extends StatelessWidget {
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+  final double height;
+
+  const SegmentTabs({super.key, required this.labels, required this.index, required this.onChanged, this.height = 44});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth - 8) / labels.length;
+      return Container(
+        height: height,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(height / 2)),
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: AppMotion.easeInOut,
+              left: w * index,
+              top: 0,
+              bottom: 0,
+              width: w,
+              child: Container(
+                decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(height / 2)),
+              ),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == index,
+                      label: labels[i],
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (i == index) return;
+                          AppHaptics.tap();
+                          onChanged(i);
+                        },
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 200),
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: i == index ? AppColors.dark : AppColors.darkMuted,
+                            ),
+                            child: Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    });
   }
 }

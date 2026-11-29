@@ -1,4 +1,5 @@
 import '../widgets/morph_text.dart';
+import '../widgets/ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'group_form_screen.dart';
 import '../theme/motion.dart';
@@ -88,7 +89,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
           AppToast.error(context, result.error ?? 'Failed to load groups');
         }
       });
-      
+
       ApiService.getFriends().then((res) {
         if (res.isSuccess && mounted) {
           setState(() {
@@ -96,7 +97,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
           });
         }
       });
-      
+
       ApiService.getGroupInvitations().then((res) {
         if (res.isSuccess && mounted) {
           setState(() => _groupInvitations = res.data!);
@@ -131,19 +132,35 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card, border: Border.all(color: AppColors.accent.withOpacity(0.3))),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppShadows.card,
+        border: Border.all(color: AppColors.accent.withOpacity(0.3)),
+      ),
       child: Column(
         children: [
           Row(
             children: [
-              Container(width: 40, height: 40, decoration: BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle), child: Icon(Icons.groups_rounded, color: AppColors.accent, size: 20)),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: AppColors.accentSoft, shape: BoxShape.circle),
+                child: Icon(Icons.groups_rounded, color: AppColors.accent, size: 20),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(inv['group_name'] ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text)),
-                    Text('Invited by ${inv['invited_by']}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    Text(
+                      inv['group_name'] ?? '',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text),
+                    ),
+                    Text(
+                      'Invited by ${inv['invited_by']}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                    ),
                   ],
                 ),
               ),
@@ -186,21 +203,35 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(20), boxShadow: AppShadows.card),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppShadows.card,
+      ),
       child: Row(
         children: [
-          UserAvatar(
-            initial: u['initial'] ?? '?',
-            avatarUrl: u['avatar_url'],
-            size: 40,
-          ),
+          UserAvatar(initial: u['initial'] ?? '?', avatarUrl: u['avatar_url'], size: 40),
           const SizedBox(width: 12),
-          Expanded(child: Text(u['display_name'] ?? u['username'] ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text))),
+          Expanded(
+            child: Text(
+              u['display_name'] ?? u['username'] ?? '',
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text),
+            ),
+          ),
           if (isReceived) ...[
-            IconButton(onPressed: () => _handleFriendAction(req['id'], 'reject'), icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20)),
-            IconButton(onPressed: () => _handleFriendAction(req['id'], 'accept'), icon: Icon(Icons.check_rounded, color: AppColors.success, size: 20)),
+            IconButton(
+              onPressed: () => _handleFriendAction(req['id'], 'reject'),
+              icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20),
+            ),
+            IconButton(
+              onPressed: () => _handleFriendAction(req['id'], 'accept'),
+              icon: Icon(Icons.check_rounded, color: AppColors.success, size: 20),
+            ),
           ] else
-            TextButton(onPressed: () => _handleFriendAction(req['id'], 'cancel'), child: const Text('Cancel', style: TextStyle(color: AppColors.muted, fontSize: 12))),
+            TextButton(
+              onPressed: () => _handleFriendAction(req['id'], 'cancel'),
+              child: const Text('Cancel', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+            ),
         ],
       ),
     );
@@ -212,58 +243,68 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
       backgroundColor: AppColors.card,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, ss) {
-          final hasGroupInvites = _groupInvitations.isNotEmpty;
-          final hasFriendRequests = _pendingReceived.isNotEmpty;
-          
-          return Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Center(
-                  child: Text('Pending Requests', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text)),
-                ),
-                const SizedBox(height: 24),
-                
-                if (!hasGroupInvites && !hasFriendRequests)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(child: Text('No pending requests.', style: TextStyle(color: AppColors.muted))),
-                  )
-                else ...[
-                  if (hasGroupInvites) ...[
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8), 
-                      child: Text('Group Invitations', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text))
+      builder:
+          (ctx) => StatefulBuilder(
+            builder: (ctx, ss) {
+              final hasGroupInvites = _groupInvitations.isNotEmpty;
+              final hasFriendRequests = _pendingReceived.isNotEmpty;
+
+              return Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+                      ),
                     ),
-                    ..._groupInvitations.map((inv) => _buildInviteCard(inv, true)),
                     const SizedBox(height: 16),
-                  ],
-                  if (hasFriendRequests) ...[
-                    const Padding(
-                      padding: EdgeInsets.only(left: 4, bottom: 8), 
-                      child: Text('Friend Requests', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text))
+                    const Center(
+                      child: Text(
+                        'Pending Requests',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text),
+                      ),
                     ),
-                    ..._pendingReceived.map((req) => _buildFriendRequestCard(req, true)),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
+
+                    if (!hasGroupInvites && !hasFriendRequests)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
+                        child: Center(child: Text('No pending requests.', style: TextStyle(color: AppColors.muted))),
+                      )
+                    else ...[
+                      if (hasGroupInvites) ...[
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            'Group Invitations',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text),
+                          ),
+                        ),
+                        ..._groupInvitations.map((inv) => _buildInviteCard(inv, true)),
+                        const SizedBox(height: 16),
+                      ],
+                      if (hasFriendRequests) ...[
+                        const Padding(
+                          padding: EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            'Friend Requests',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text),
+                          ),
+                        ),
+                        ..._pendingReceived.map((req) => _buildFriendRequestCard(req, true)),
+                        const SizedBox(height: 16),
+                      ],
+                    ],
                   ],
-                ],
-              ],
-            ),
-          );
-        }
-      ),
+                ),
+              );
+            },
+          ),
     );
   }
 
@@ -332,46 +373,56 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
               ),
               if (widget.onBack != null) const SplitSwitcher(current: 'groups'),
 
-        // Content
-        Expanded(
-          child:
-              _isLoading && _groups.isEmpty
-                  ? _buildSkeleton()
-                  : _groups.isEmpty
-                  ? _buildEmptyState()
-                  : RefreshIndicator(
-                    onRefresh: _loadGroups,
-                    color: AppColors.dark,
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                      itemCount: _groups.length + 2,
-                      itemBuilder: (_, i) => i == 0
-                          ? _buildOverview()
-                          : i > _groups.length
-                              ? const NavBottomSpace()
-                              : _buildGroupCard(i - 1),
-                    ),
-                  ),
-            ),
-          ],
+              // Content
+              Expanded(
+                child:
+                    _isLoading && _groups.isEmpty
+                        ? _buildSkeleton()
+                        : _groups.isEmpty
+                        ? _buildEmptyState()
+                        : RefreshIndicator(
+                          onRefresh: _loadGroups,
+                          color: AppColors.dark,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                            itemCount: _groups.length + 2,
+                            itemBuilder:
+                                (_, i) =>
+                                    i == 0
+                                        ? Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            _buildOverview(),
+                                            SectionHeader(
+                                              'Groups',
+                                              count: _groups.length,
+                                              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                                            ),
+                                          ],
+                                        )
+                                        : i > _groups.length
+                                        ? const NavBottomSpace()
+                                        : _buildGroupCard(i - 1),
+                          ),
+                        ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildSkeleton() {
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
       itemCount: 4,
-      itemBuilder: (_, __) => Container(
-        height: 100,
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: AppColors.card.withOpacity(0.5),
-          borderRadius: BorderRadius.circular(20),
-        ),
-      ),
+      itemBuilder:
+          (_, __) => Container(
+            height: 100,
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(color: AppColors.card.withOpacity(0.5), borderRadius: BorderRadius.circular(20)),
+          ),
     );
   }
 
@@ -394,11 +445,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
           const SizedBox(height: 20),
           const Text(
             'No groups yet',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.text,
-            ),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text),
           ),
           const SizedBox(height: 8),
           const Text(
@@ -424,11 +471,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                   SizedBox(width: 8),
                   Text(
                     'Create Group',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.dark,
-                    ),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.dark),
                   ),
                 ],
               ),
@@ -455,19 +498,13 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     Widget stat(IconData icon, String label, double value) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.darkCard,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-        ),
+        decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(AppRadius.lg)),
         child: Row(
           children: [
             Container(
               width: 28,
               height: 28,
-              decoration: BoxDecoration(
-                color: AppColors.darkCardRaised,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
               child: Icon(icon, size: 14, color: AppColors.accent),
             ),
             const SizedBox(width: 10),
@@ -475,20 +512,14 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    style: const TextStyle(fontSize: 11, color: AppColors.darkMuted),
-                  ),
+                  Text(label, style: const TextStyle(fontSize: 11, color: AppColors.darkMuted)),
                   const SizedBox(height: 2),
-                  MorphText(id: 'groups-$label', 
+                  MorphText(
+                    id: 'groups-$label',
                     '$_currencySymbol${NumberFormat.decimalPattern('en_IN').format(value.round())}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                 ],
               ),
@@ -510,24 +541,18 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          MorphText(id: 'groups-overall', 
+          MorphText(
+            id: 'groups-overall',
             'Overall balance · $acceptedCount ${acceptedCount == 1 ? 'group' : 'groups'}',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.darkMuted,
-            ),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.darkMuted),
           ),
           const SizedBox(height: 4),
-          MorphText(id: 'groups-overall', 
+          MorphText(
+            id: 'groups-overall',
             net.abs() < 0.5
                 ? 'All settled up'
                 : '${net > 0 ? '+' : '−'}$_currencySymbol${NumberFormat.decimalPattern('en_IN').format(net.abs().round())}',
-            style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.bold,
-              color: AppColors.accent,
-            ),
+            style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: AppColors.accent),
           ),
           const SizedBox(height: 16),
           Row(
@@ -547,7 +572,6 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     final netBalance = double.tryParse(group['net_balance'].toString()) ?? 0;
     final memberCount = group['total_members'] ?? 0;
 
-
     final canEditDelete = group['is_accepted'] == true && group['created_by_id'] == _myId;
 
     final snapKey = _groupSnapKeys.putIfAbsent(group['id'], () => GlobalKey<ThanosSnapWidgetState>());
@@ -561,10 +585,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => SplitGroupDetailScreen(
-                groupId: group['id'] as int,
-                groupName: group['name'] as String,
-              ),
+              builder: (_) => SplitGroupDetailScreen(groupId: group['id'] as int, groupName: group['name'] as String),
             ),
           );
           _loadGroups();
@@ -580,10 +601,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                   Container(
                     width: 48,
                     height: 48,
-                    decoration: const BoxDecoration(
-                      color: AppColors.categoryFill,
-                      shape: BoxShape.circle,
-                    ),
+                    decoration: const BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
                     child: MorphIcon(
                       id: group['id'],
                       _getIconData(group['icon'] ?? 'groups'),
@@ -596,28 +614,22 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        MorphText(id: group['id'], 
+                        MorphText(
+                          id: group['id'],
                           group['name'] ?? 'Group',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.text,
-                          ),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text),
                         ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
                             const Icon(Icons.people_alt_outlined, size: 13, color: AppColors.muted),
                             const SizedBox(width: 4),
-                            MorphText(id: group['id'], 
+                            MorphText(
+                              id: group['id'],
                               '$memberCount ${memberCount == 1 ? 'member' : 'members'}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.muted,
-                              ),
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                             ),
                           ],
                         ),
@@ -635,11 +647,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                       ),
                       child: const Text(
                         'Invited',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppColors.muted,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.bold),
                       ),
                     )
                   else
@@ -658,17 +666,10 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                         child: Container(
                           height: 44,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(22),
-                          ),
+                          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(22)),
                           child: const Text(
                             'Decline',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: AppColors.muted,
-                            ),
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.muted),
                           ),
                         ),
                       ),
@@ -680,17 +681,10 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                         child: Container(
                           height: 44,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.dark,
-                            borderRadius: BorderRadius.circular(22),
-                          ),
+                          decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(22)),
                           child: Text(
                             'Accept',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              color: AppColors.accent,
-                            ),
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.accent),
                           ),
                         ),
                       ),
@@ -730,27 +724,18 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     return Container(
       constraints: const BoxConstraints(minWidth: 64),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.lg)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (value == '✓')
             Icon(Icons.check_rounded, size: 18, color: fg)
           else
-            MorphText(id: id, 
-              value,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg),
-            ),
-          MorphText(id: id, 
+            MorphText(id: id, value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg)),
+          MorphText(
+            id: id,
             caption,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: fg.withValues(alpha: 0.75),
-            ),
+            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: fg.withValues(alpha: 0.75)),
           ),
         ],
       ),
@@ -763,7 +748,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
 
   void _deleteGroup(GlobalKey<ThanosSnapWidgetState> snapKey, Map<String, dynamic> group) async {
     final netBalance = double.tryParse(group['net_balance'].toString()) ?? 0;
-    
+
     if (netBalance.abs() >= 0.01) {
       AppHaptics.confirm();
       _showTopMessage('Settle all balances before deleting group.', isError: true);
@@ -772,14 +757,18 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
 
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Group'),
-        content: const Text('Are you sure you want to delete this group?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: AppColors.error))),
-        ],
-      ),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('Delete Group'),
+            content: const Text('Are you sure you want to delete this group?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Delete', style: TextStyle(color: AppColors.error)),
+              ),
+            ],
+          ),
     );
 
     if (confirm == true) {
@@ -797,7 +786,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
 
   Future<void> _handleCardAction(int groupId, String action) async {
     setState(() => _isLoading = true);
-    
+
     final invRes = await ApiService.getSplitInvitations();
     if (invRes.isSuccess) {
       final invitations = List<Map<String, dynamic>>.from(invRes.data!['invitations']);
@@ -811,7 +800,7 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
         }
       }
     }
-    
+
     if (mounted) setState(() => _isLoading = false);
     _showTopMessage('Failed to $action invitation', isError: true);
   }
@@ -819,48 +808,41 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
   void _showTopMessage(String message, {bool isError = false}) {
     final overlay = Overlay.of(context);
     final entry = OverlayEntry(
-      builder: (context) => Positioned(
-        top: MediaQuery.of(context).padding.top + 20,
-        left: 20,
-        right: 20,
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.text,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.2),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+      builder:
+          (context) => Positioned(
+            top: MediaQuery.of(context).padding.top + 20,
+            left: 20,
+            right: 20,
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.text,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 10, offset: const Offset(0, 4)),
+                  ],
                 ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isError ? Icons.error_outline_rounded : Icons.check_circle_outline,
-                  color: AppColors.accent,
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: TextStyle(
+                child: Row(
+                  children: [
+                    Icon(
+                      isError ? Icons.error_outline_rounded : Icons.check_circle_outline,
                       color: AppColors.accent,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      size: 20,
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        message,
+                        style: TextStyle(color: AppColors.accent, fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
     );
 
     overlay.insert(entry);
@@ -905,10 +887,7 @@ class _GroupTileState extends State<_GroupTile> {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.xxl),
-        boxShadow: AppShadows.card,
-      ),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.xxl), boxShadow: AppShadows.card),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.xxl),
         child: EspereSwipeAction(
@@ -941,10 +920,7 @@ class _GroupTileState extends State<_GroupTile> {
               color: AppColors.card,
               border: Border.all(color: AppColors.border.withOpacity(0.1)),
             ),
-            child: InkWell(
-              onTap: widget.onTap,
-              child: widget.child,
-            ),
+            child: InkWell(onTap: widget.onTap, child: widget.child),
           ),
         ),
       ),

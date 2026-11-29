@@ -912,7 +912,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (cats.isEmpty) return const SizedBox.shrink();
     final total = cats.fold<double>(0, (a, c) => a + c.$3);
     final sym = d.currencySymbol;
-    final mark = l.isThisMonth ? l.day / l.days : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -984,7 +983,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       amount: _money(c.$3.roundToDouble(), sym),
                       share: '${(c.$3 / total * 100).round()}%',
                       budgetFraction: hasBudget ? b.spent / b.limit : null,
-                      mark: hasBudget ? mark : null,
+                      mark: null,
                       note:
                           !hasBudget
                               ? null

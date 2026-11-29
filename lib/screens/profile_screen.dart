@@ -2,6 +2,7 @@
 /// SECURITY rows, and Log out.
 library;
 
+import '../widgets/ui_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../theme/motion.dart';
@@ -61,10 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ('PKR', 'Rs', 'Pakistani Rupee (PKR)'),
   ];
 
-  static const _themes = [
-    ('light', 'Light'),
-    ('dark', 'Dark'),
-  ];
+  static const _themes = [('light', 'Light'), ('dark', 'Dark')];
 
   @override
   void initState() {
@@ -88,10 +86,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _openAutoTrack() async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const AutoTrackSettingsScreen()),
-    );
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AutoTrackSettingsScreen()));
     await _loadAutoTrack();
   }
 
@@ -123,7 +118,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else {
       if (mounted) setState(() => _isLoading = false);
     }
-    
+
     // Load local settings
     final prefs = await SharedPreferences.getInstance();
     if (mounted) {
@@ -162,15 +157,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // No usable connection (offline, slow or server hiccup): save locally and
     // sync in the background - the user should not notice any difference.
-    final unreachable = !ConnectivityService.isOnline ||
-        (!result.isSuccess && probe != null && !probe.permanent);
+    final unreachable = !ConnectivityService.isOnline || (!result.isSuccess && probe != null && !probe.permanent);
     if (unreachable) {
-      await SyncService.queueOperation(
-        action: 'update',
-        entity: 'profile',
-        data: data,
-        entityId: _user?.id ?? 0,
-      );
+      await SyncService.queueOperation(action: 'update', entity: 'profile', data: data, entityId: _user?.id ?? 0);
 
       if (_user != null) {
         final newUserJson = _user!.toJson();
@@ -191,9 +180,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // New currency symbol everywhere (app screens, home widget, quick-add popup).
     if (result.isSuccess || savedLocally) {
-      final symbol = _currencies
-          .firstWhere((c) => c.$1 == _currency, orElse: () => _currencies.first)
-          .$2;
+      final symbol = _currencies.firstWhere((c) => c.$1 == _currency, orElse: () => _currencies.first).$2;
       await CacheService.setCurrencySymbol(symbol);
       await WidgetService.setCurrencySymbol(symbol);
       SyncService.syncAll(); // pulls fresh numbers formatted by the server (when online)
@@ -246,17 +233,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               lockAspectRatio: true,
               hideBottomControls: false,
             ),
-            IOSUiSettings(
-              title: 'Crop Avatar',
-              aspectRatioLockEnabled: true,
-              resetAspectRatioEnabled: false,
-            ),
+            IOSUiSettings(title: 'Crop Avatar', aspectRatioLockEnabled: true, resetAspectRatioEnabled: false),
           ],
         );
 
         if (croppedFile != null && croppedFile.path.isNotEmpty) {
           setState(() => _isLoading = true);
-          
+
           final oldAvatarUrl = _getAvatarUrl();
           final result = await ApiService.uploadAvatar(croppedFile.path);
           if (result.isSuccess) {
@@ -290,9 +273,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       backgroundColor: AppColors.card,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         final maxHeight = MediaQuery.of(context).size.height * 0.85;
         return ConstrainedBox(
@@ -306,22 +287,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Container(
                   width: 40,
                   height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
                 ),
                 const SizedBox(height: 16),
                 const Text(
                   'Select Currency',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.text,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text),
                 ),
                 const SizedBox(height: 24),
-                
+
                 Flexible(
                   child: ListView.builder(
                     shrinkWrap: true,
@@ -338,14 +312,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         },
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.accentSoft
-                                : AppColors.surface,
+                            color: isSelected ? AppColors.accentSoft : AppColors.surface,
                             borderRadius: BorderRadius.circular(AppRadius.lg),
                             border: Border.all(
                               color: isSelected ? AppColors.accent : AppColors.border,
@@ -357,10 +326,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Container(
                                 width: 36,
                                 height: 36,
-                                decoration: BoxDecoration(
-                                  color: AppColors.surface,
-                                  shape: BoxShape.circle,
-                                ),
+                                decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
                                 alignment: Alignment.center,
                                 child: Text(
                                   c.$2,
@@ -382,8 +348,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               ),
-                              if (isSelected)
-                                const Icon(Icons.check_rounded, color: AppColors.dark, size: 20),
+                              if (isSelected) const Icon(Icons.check_rounded, color: AppColors.dark, size: 20),
                             ],
                           ),
                         ),
@@ -410,90 +375,89 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: AppColors.background,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, ss) => Container(
-          padding: EdgeInsets.fromLTRB(24, 12, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 48,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const Text('Change Password', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.text)),
-              const SizedBox(height: 24),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    EspereInput(
-                      controller: oldPasswordCtrl,
-                      label: 'Current Password',
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 16),
-                    EspereInput(
-                      controller: newPasswordCtrl,
-                      label: 'New Password',
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 16),
-                    EspereInput(
-                      controller: confirmPasswordCtrl,
-                      label: 'Confirm New Password',
-                      obscureText: true,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: isChanging
-                      ? null
-                      : () async {
-                          if (newPasswordCtrl.text != confirmPasswordCtrl.text) {
-                            AppToast.error(context, 'Passwords do not match');
-                            return;
-                          }
-                          ss(() => isChanging = true);
-                          final res = await ApiService.changePassword(
-                            oldPasswordCtrl.text,
-                            newPasswordCtrl.text,
-                          );
-                          ss(() => isChanging = false);
-                          
-                          if (res.isSuccess) {
-                            if (mounted) Navigator.pop(context);
-                            AppToast.success(context, res.data ?? 'Password updated');
-                          } else {
-                            AppToast.error(context, res.error ?? 'Error');
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    backgroundColor: AppColors.dark,
-                    foregroundColor: AppColors.accent,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      builder:
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, ss) => Container(
+                  padding: EdgeInsets.fromLTRB(24, 12, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 24),
+                        decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
+                      ),
+                      const Text(
+                        'Change Password',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.text),
+                      ),
+                      const SizedBox(height: 24),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EspereInput(controller: oldPasswordCtrl, label: 'Current Password', obscureText: true),
+                            const SizedBox(height: 16),
+                            EspereInput(controller: newPasswordCtrl, label: 'New Password', obscureText: true),
+                            const SizedBox(height: 16),
+                            EspereInput(
+                              controller: confirmPasswordCtrl,
+                              label: 'Confirm New Password',
+                              obscureText: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 56,
+                        child: ElevatedButton(
+                          onPressed:
+                              isChanging
+                                  ? null
+                                  : () async {
+                                    if (newPasswordCtrl.text != confirmPasswordCtrl.text) {
+                                      AppToast.error(context, 'Passwords do not match');
+                                      return;
+                                    }
+                                    ss(() => isChanging = true);
+                                    final res = await ApiService.changePassword(
+                                      oldPasswordCtrl.text,
+                                      newPasswordCtrl.text,
+                                    );
+                                    ss(() => isChanging = false);
+
+                                    if (res.isSuccess) {
+                                      if (mounted) Navigator.pop(context);
+                                      AppToast.success(context, res.data ?? 'Password updated');
+                                    } else {
+                                      AppToast.error(context, res.error ?? 'Error');
+                                    }
+                                  },
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            backgroundColor: AppColors.dark,
+                            foregroundColor: AppColors.accent,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ),
+                          child:
+                              isChanging
+                                  ? const CircularProgressIndicator(color: AppColors.dark)
+                                  : const Text(
+                                    'Update Password',
+                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                                  ),
+                        ),
+                      ),
+                    ],
                   ),
-                  child: isChanging
-                      ? const CircularProgressIndicator(color: AppColors.dark)
-                      : const Text('Update Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
-              ),
-            ],
           ),
-        ),
-      ),
     );
   }
 
@@ -509,11 +473,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final avatar = _user?.avatar ?? '';
     if (avatar.isEmpty) return '';
     if (avatar.startsWith('http')) return avatar;
-    
+
     final base = _baseUrl ?? 'http://10.0.2.2:8000';
     final b = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
     final a = avatar.startsWith('/') ? avatar : '/$avatar';
-    
+
     return '$b$a';
   }
 
@@ -562,22 +526,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  /// "MONEY" etc. above a white group card.
+  /// "Money" etc. above a white group card.
   Widget _group(String title, List<Widget> rows) {
     final children = <Widget>[];
     for (var i = 0; i < rows.length; i++) {
-      if (i > 0) children.add(const Divider(height: 1, thickness: 1, color: Color(0xFFF0F1EC)));
+      if (i > 0) children.add(const Divider(height: 1, thickness: 1, color: KitColors.divider));
       children.add(rows[i]);
     }
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.only(top: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-            child: Text(title, style: AppText.label.copyWith(letterSpacing: 0.6)),
-          ),
+          SectionHeader(title, padding: const EdgeInsets.fromLTRB(4, 12, 4, 10)),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
@@ -626,28 +587,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(label, style: AppText.rowTitle),
-                      if (hint != null) ...[
-                        const SizedBox(height: 1),
-                        Text(hint, style: AppText.rowSub),
-                      ],
+                      if (hint != null) ...[const SizedBox(height: 1), Text(hint, style: AppText.rowSub)],
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
                 if (on != null) ...[
                   if (value != null) ...[
-                    Text(value,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: on ? AppColors.text : AppColors.mutedLight,
-                        )),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: on ? AppColors.text : AppColors.mutedLight,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                   ],
                   GestureDetector(onTap: onToggle ?? onTap, child: _switch(on)),
                 ] else ...[
                   if (value != null)
-                    Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                    Text(
+                      value,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted),
+                    ),
                   const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.muted),
                 ],
               ],
@@ -661,16 +624,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _avatar(double size) {
     final initials = _user?.initials ?? '?';
     final fallback = Center(
-      child: Text(initials,
-          style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w800, color: AppColors.dark)),
+      child: Text(
+        initials,
+        style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w800, color: AppColors.dark),
+      ),
     );
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-      child: _getAvatarUrl().isNotEmpty
-          ? ClipOval(child: CachedAvatarImage(url: _getAvatarUrl(), size: size, fallback: fallback))
-          : fallback,
+      child:
+          _getAvatarUrl().isNotEmpty
+              ? ClipOval(child: CachedAvatarImage(url: _getAvatarUrl(), size: size, fallback: fallback))
+              : fallback,
     );
   }
 
@@ -687,7 +653,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                MorphText(id: 'me', 
+                MorphText(
+                  id: 'me',
                   _user?.displayName ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -696,8 +663,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Icon(synced ? Icons.cloud_done_rounded : Icons.cloud_upload_rounded,
-                        size: 15, color: AppColors.accent),
+                    Icon(
+                      synced ? Icons.cloud_done_rounded : Icons.cloud_upload_rounded,
+                      size: 15,
+                      color: AppColors.accent,
+                    ),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
@@ -720,7 +690,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(color: const Color(0xFF262924), borderRadius: BorderRadius.circular(19)),
-              child: const Text('Edit', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+              child: const Text(
+                'Edit',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
             ),
           ),
         ],
@@ -748,61 +721,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.card,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Column(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: Image.asset(AppIconService.logoAsset(name), width: 88, height: 88),
+      builder:
+          (ctx) => AlertDialog(
+            backgroundColor: AppColors.card,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            title: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(26),
+                  child: Image.asset(AppIconService.logoAsset(name), width: 88, height: 88),
+                ),
+                const SizedBox(height: 16),
+                Text('Make the app icon $name too?', textAlign: TextAlign.center, style: AppText.section),
+              ],
+            ),
+            content: const Text(
+              'The Espere icon on your phone will change to this colour. On some phones the icon on '
+              'the home screen is removed when it changes; add it again from the app list.',
+              textAlign: TextAlign.center,
+              style: AppText.rowSub,
+            ),
+            actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          foregroundColor: AppColors.dark,
+                          side: const BorderSide(color: AppColors.border, width: 1.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text(
+                          'Not now',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          backgroundColor: AppColors.dark,
+                          foregroundColor: AppColors.accent,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text(
+                          'Change icon',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text('Make the app icon $name too?', textAlign: TextAlign.center, style: AppText.section),
-        ]),
-        content: const Text(
-          'The Espere icon on your phone will change to this colour. On some phones the icon on '
-          'the home screen is removed when it changes; add it again from the app list.',
-          textAlign: TextAlign.center,
-          style: AppText.rowSub,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        actions: [
-          Row(children: [
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: AppColors.dark,
-                    side: const BorderSide(color: AppColors.border, width: 1.5),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Not now', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    backgroundColor: AppColors.dark,
-                    foregroundColor: AppColors.accent,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Change icon', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-                ),
-              ),
-            ),
-          ]),
-        ],
-      ),
     );
     if (yes != true) return;
     final ok = await AppIconService.set(name);
@@ -821,85 +809,91 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.card,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, ss) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('App colour', style: AppText.section),
-                const SizedBox(height: 4),
-                const Text('Used for buttons, the selected tab and highlights.', style: AppText.rowSub),
-                const SizedBox(height: 18),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 16,
-                  children: [
-                    for (var i = 0; i < AppAccent.options.length; i++)
-                      Semantics(
-                        button: true,
-                        selected: i == AppAccent.index,
-                        label: AppAccent.options[i].name,
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          onTap: () async {
-                            AppHaptics.tap();
-                            await AppAccent.set(i);
-                            ss(() {});
-                            if (mounted) setState(() {});
-                          },
-                          child: SizedBox(
-                            width: 64,
-                            child: Column(
-                              children: [
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
-                                  width: 52,
-                                  height: 52,
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: i == AppAccent.index ? AppColors.dark : Colors.transparent,
-                                      width: 2,
+      builder:
+          (ctx) => StatefulBuilder(
+            builder:
+                (ctx, ss) => SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('App colour', style: AppText.section),
+                        const SizedBox(height: 4),
+                        const Text('Used for buttons, the selected tab and highlights.', style: AppText.rowSub),
+                        const SizedBox(height: 18),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 16,
+                          children: [
+                            for (var i = 0; i < AppAccent.options.length; i++)
+                              Semantics(
+                                button: true,
+                                selected: i == AppAccent.index,
+                                label: AppAccent.options[i].name,
+                                excludeSemantics: true,
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    AppHaptics.tap();
+                                    await AppAccent.set(i);
+                                    ss(() {});
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: SizedBox(
+                                    width: 64,
+                                    child: Column(
+                                      children: [
+                                        AnimatedContainer(
+                                          duration: const Duration(milliseconds: 160),
+                                          width: 52,
+                                          height: 52,
+                                          padding: const EdgeInsets.all(4),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: i == AppAccent.index ? AppColors.dark : Colors.transparent,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              color: AppAccent.options[i].color,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child:
+                                                i == AppAccent.index
+                                                    ? const Icon(Icons.check_rounded, size: 22, color: AppColors.dark)
+                                                    : null,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          AppAccent.options[i].name,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: i == AppAccent.index ? FontWeight.w700 : FontWeight.w500,
+                                            color: AppColors.text,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  child: Container(
-                                    decoration: BoxDecoration(color: AppAccent.options[i].color, shape: BoxShape.circle),
-                                    child: i == AppAccent.index
-                                        ? const Icon(Icons.check_rounded, size: 22, color: AppColors.dark)
-                                        : null,
-                                  ),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  AppAccent.options[i].name,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: i == AppAccent.index ? FontWeight.w700 : FontWeight.w500,
-                                    color: AppColors.text,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
+                          ],
                         ),
-                      ),
-                  ],
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
-                ),
-              ],
-            ),
           ),
-        ),
-      ),
     );
     if (AppAccent.index == before) return;
     AppIconService.setSplash(AppAccent.current.name); // the start-up splash follows the colour
@@ -927,58 +921,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Edit profile', style: AppText.section),
-              const SizedBox(height: 16),
-              Center(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _pickImage();
-                  },
-                  child: Stack(
-                    children: [
-                      _avatar(80),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: AppColors.dark,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
+      builder:
+          (ctx) => Padding(
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(ctx).viewInsets.bottom),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Edit profile', style: AppText.section),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _pickImage();
+                      },
+                      child: Stack(
+                        children: [
+                          _avatar(80),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: AppColors.dark,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                              ),
+                              child: Icon(Icons.photo_camera_rounded, size: 14, color: AppColors.accent),
+                            ),
                           ),
-                          child: Icon(Icons.photo_camera_rounded, size: 14, color: AppColors.accent),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  const Center(child: Text('Tap to change photo', style: AppText.rowSub)),
+                  const SizedBox(height: 16),
+                  EspereInput(label: 'First name', hint: 'First name', controller: _firstNameController),
+                  const SizedBox(height: 12),
+                  EspereInput(label: 'Last name', hint: 'Last name', controller: _lastNameController),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              const Center(child: Text('Tap to change photo', style: AppText.rowSub)),
-              const SizedBox(height: 16),
-              EspereInput(label: 'First name', hint: 'First name', controller: _firstNameController),
-              const SizedBox(height: 12),
-              EspereInput(label: 'Last name', hint: 'Last name', controller: _lastNameController),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
     );
     if (saved == true) {
       await _save();
@@ -990,21 +985,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// On/off switch drawn like the app's switches (ink track, lime knob).
   Widget _switch(bool on) => AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 46,
-        height: 28,
-        padding: const EdgeInsets.all(3),
-        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: on ? AppColors.dark : const Color(0xFFDADDD5),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(color: on ? AppColors.accent : Colors.white, shape: BoxShape.circle),
-        ),
-      );
+    duration: const Duration(milliseconds: 180),
+    width: 46,
+    height: 28,
+    padding: const EdgeInsets.all(3),
+    alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+    decoration: BoxDecoration(
+      color: on ? AppColors.dark : const Color(0xFFDADDD5),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(color: on ? AppColors.accent : Colors.white, shape: BoxShape.circle),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1013,149 +1008,154 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
-            : Column(
-                children: [
-                  EspereHeader(title: 'Settings', onBack: () => Navigator.pop(context)),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-                      children: [
-                        _profileCard(),
-                        _group('MONEY', [
-                          _row(
-                            icon: Icons.currency_rupee_rounded,
-                            label: 'Currency',
-                            hint: currentCurrency.$3,
-                            value: _currency,
-                            onTap: _showCurrencyPicker,
-                          ),
-                          _row(
-                            icon: Icons.category_rounded,
-                            label: 'Categories',
-                            hint: 'Names and icons',
-                            value: _categoryCount > 0 ? '$_categoryCount' : null,
-                            onTap: () async {
-                              await Navigator.pushNamed(context, '/categories');
-                              _loadCounts();
-                            },
-                          ),
-                          _row(
-                            icon: Icons.pie_chart_rounded,
-                            label: 'Reports',
-                            hint: 'Where your money goes',
-                            onTap: () => Navigator.push(
-                                context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
-                          ),
-                          if (_autoTrackAvailable)
+        child:
+            _isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
+                : Column(
+                  children: [
+                    EspereHeader(title: 'Settings', onBack: () => Navigator.pop(context)),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                        children: [
+                          _profileCard(),
+                          _group('Money', [
                             _row(
-                              icon: Icons.bolt_rounded,
-                              label: 'Auto-track payments',
-                              hint: 'From UPI & bank notifications',
-                              on: _autoTrackOn,
-                              onTap: _toggleAutoTrack,
+                              icon: Icons.currency_rupee_rounded,
+                              label: 'Currency',
+                              hint: currentCurrency.$3,
+                              value: _currency,
+                              onTap: _showCurrencyPicker,
                             ),
-                        ]),
-                        _group('LOOK', [
-                          _row(
-                            icon: Icons.palette_rounded,
-                            label: 'App colour',
-                            hint: 'Buttons and highlights',
-                            value: AppAccent.current.name,
-                            onTap: _pickAccent,
-                          ),
-                          if (AppIconService.supported)
                             _row(
-                              icon: Icons.apps_rounded,
-                              label: 'App icon',
-                              hint: (_iconName ?? 'Lime') == AppAccent.current.name
-                                  ? 'Matches your app colour'
-                                  : 'Tap to match ${AppAccent.current.name}',
-                              value: _iconName ?? 'Lime',
-                              onTap: () => _offerIcon(fromRow: true),
+                              icon: Icons.category_rounded,
+                              label: 'Categories',
+                              hint: 'Names and icons',
+                              value: _categoryCount > 0 ? '$_categoryCount' : null,
+                              onTap: () async {
+                                await Navigator.pushNamed(context, '/categories');
+                                _loadCounts();
+                              },
                             ),
-                          _row(
-                            icon: Icons.auto_awesome_rounded,
-                            label: 'Delete animation',
-                            hint: 'Entries fade away when deleted',
-                            on: _shredderAnimation,
-                            onTap: () async {
-                              setState(() => _shredderAnimation = !_shredderAnimation);
-                              final prefs = await SharedPreferences.getInstance();
-                              await prefs.setBool('enable_shredder_anim', _shredderAnimation);
-                            },
-                          ),
-                          _row(
-                            icon: Icons.auto_fix_high_rounded,
-                            label: 'Edit animation',
-                            hint: 'Only what changed turns to dust',
-                            on: EditAnimation.enabled,
-                            onTap: () async {
-                              AppHaptics.tap();
-                              await EditAnimation.set(!EditAnimation.enabled);
-                              if (mounted) setState(() {});
-                            },
-                          ),
-                        ]),
-                        _group('REMINDERS', [
-                          _row(
-                            icon: Icons.donut_large_rounded,
-                            label: 'Budget alerts',
-                            hint: 'When a budget is 80% used or over',
-                            on: _budgetAlerts,
-                            onTap: () async {
-                              AppHaptics.tap();
-                              setState(() => _budgetAlerts = !_budgetAlerts);
-                              await BudgetService.setAlerts(_budgetAlerts);
-                            },
-                          ),
-                          for (final slot in ReminderSlot.values)
                             _row(
-                              icon: slot == ReminderSlot.morning ? Icons.wb_sunny_rounded : Icons.nightlight_round,
-                              label: slot == ReminderSlot.morning ? 'Morning reminder' : 'Night reminder',
-                              hint: _reminders[slot]!.on
-                                  ? 'At ${DailyReminders.label(_reminders[slot]!.minutes)} · tap to change'
-                                  : 'Off',
-                              on: _reminders[slot]!.on,
-                              onTap: () => _pickReminderTime(slot),
-                              onToggle: () => _setReminder(
-                                slot,
-                                ReminderSetting(!_reminders[slot]!.on, _reminders[slot]!.minutes),
+                              icon: Icons.pie_chart_rounded,
+                              label: 'Reports',
+                              hint: 'Where your money goes',
+                              onTap:
+                                  () =>
+                                      Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
+                            ),
+                            if (_autoTrackAvailable)
+                              _row(
+                                icon: Icons.bolt_rounded,
+                                label: 'Auto-track payments',
+                                hint: 'From UPI & bank notifications',
+                                on: _autoTrackOn,
+                                onTap: _toggleAutoTrack,
                               ),
+                          ]),
+                          _group('Look', [
+                            _row(
+                              icon: Icons.palette_rounded,
+                              label: 'App colour',
+                              hint: 'Buttons and highlights',
+                              value: AppAccent.current.name,
+                              onTap: _pickAccent,
                             ),
-                        ]),
-                        _group('SPREAD THE WORD', [
-                          _row(
-                            icon: Icons.share_rounded,
-                            label: 'Share Espere',
-                            hint: 'Invite friends to track and split together',
-                            onTap: _shareApp,
+                            if (AppIconService.supported)
+                              _row(
+                                icon: Icons.apps_rounded,
+                                label: 'App icon',
+                                hint:
+                                    (_iconName ?? 'Lime') == AppAccent.current.name
+                                        ? 'Matches your app colour'
+                                        : 'Tap to match ${AppAccent.current.name}',
+                                value: _iconName ?? 'Lime',
+                                onTap: () => _offerIcon(fromRow: true),
+                              ),
+                            _row(
+                              icon: Icons.auto_awesome_rounded,
+                              label: 'Delete animation',
+                              hint: 'Entries fade away when deleted',
+                              on: _shredderAnimation,
+                              onTap: () async {
+                                setState(() => _shredderAnimation = !_shredderAnimation);
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setBool('enable_shredder_anim', _shredderAnimation);
+                              },
+                            ),
+                            _row(
+                              icon: Icons.auto_fix_high_rounded,
+                              label: 'Edit animation',
+                              hint: 'Only what changed turns to dust',
+                              on: EditAnimation.enabled,
+                              onTap: () async {
+                                AppHaptics.tap();
+                                await EditAnimation.set(!EditAnimation.enabled);
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          ]),
+                          _group('Reminders', [
+                            _row(
+                              icon: Icons.donut_large_rounded,
+                              label: 'Budget alerts',
+                              hint: 'When a budget is 80% used or over',
+                              on: _budgetAlerts,
+                              onTap: () async {
+                                AppHaptics.tap();
+                                setState(() => _budgetAlerts = !_budgetAlerts);
+                                await BudgetService.setAlerts(_budgetAlerts);
+                              },
+                            ),
+                            for (final slot in ReminderSlot.values)
+                              _row(
+                                icon: slot == ReminderSlot.morning ? Icons.wb_sunny_rounded : Icons.nightlight_round,
+                                label: slot == ReminderSlot.morning ? 'Morning reminder' : 'Night reminder',
+                                hint:
+                                    _reminders[slot]!.on
+                                        ? 'At ${DailyReminders.label(_reminders[slot]!.minutes)} · tap to change'
+                                        : 'Off',
+                                on: _reminders[slot]!.on,
+                                onTap: () => _pickReminderTime(slot),
+                                onToggle:
+                                    () => _setReminder(
+                                      slot,
+                                      ReminderSetting(!_reminders[slot]!.on, _reminders[slot]!.minutes),
+                                    ),
+                              ),
+                          ]),
+                          _group('Spread the word', [
+                            _row(
+                              icon: Icons.share_rounded,
+                              label: 'Share Espere',
+                              hint: 'Invite friends to track and split together',
+                              onTap: _shareApp,
+                            ),
+                          ]),
+                          _group('Security', [
+                            _row(
+                              icon: Icons.lock_rounded,
+                              label: 'Change password',
+                              hint: _user?.email,
+                              onTap: _showChangePasswordDialog,
+                            ),
+                          ]),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 48,
+                            child: TextButton.icon(
+                              onPressed: _isSaving ? null : _logout,
+                              icon: const Icon(Icons.logout_rounded, size: 20),
+                              label: const Text('Log out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                              style: TextButton.styleFrom(foregroundColor: AppColors.dark),
+                            ),
                           ),
-                        ]),
-                        _group('SECURITY', [
-                          _row(
-                            icon: Icons.lock_rounded,
-                            label: 'Change password',
-                            hint: _user?.email,
-                            onTap: _showChangePasswordDialog,
-                          ),
-                        ]),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 48,
-                          child: TextButton.icon(
-                            onPressed: _isSaving ? null : _logout,
-                            icon: const Icon(Icons.logout_rounded, size: 20),
-                            label: const Text('Log out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                            style: TextButton.styleFrom(foregroundColor: AppColors.dark),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
       ),
     );
   }
