@@ -16,6 +16,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
@@ -739,21 +740,39 @@ class DayHeader extends StatelessWidget {
   /// When set, the total plays the edit ("dust") animation when it changes.
   final Object? morphId;
 
-  const DayHeader(this.label, {super.key, this.total, this.morphId, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 2)});
+  const DayHeader(
+    this.label, {
+    super.key,
+    this.total,
+    this.morphId,
+    this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 2),
+  });
 
   @override
   Widget build(BuildContext context) {
     const totalStyle = TextStyle(
-        fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.text, fontFeatures: [FontFeature.tabularFigures()]);
+      fontSize: 11.5,
+      fontWeight: FontWeight.w800,
+      color: AppColors.text,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
     return Padding(
       padding: padding,
       child: Row(
         children: [
           Expanded(
-            child: Text(label.toUpperCase(),
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.9, color: AppColors.mutedLight)),
+            child: Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.9,
+                color: AppColors.mutedLight,
+              ),
+            ),
           ),
-          if (total != null) morphId != null ? MorphText(id: morphId!, total!, style: totalStyle) : Text(total!, style: totalStyle),
+          if (total != null)
+            morphId != null ? MorphText(id: morphId!, total!, style: totalStyle) : Text(total!, style: totalStyle),
         ],
       ),
     );
@@ -772,61 +791,114 @@ class SegmentTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, box) {
-      final w = (box.maxWidth - 8) / labels.length;
-      return Container(
-        height: height,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(height / 2)),
-        child: Stack(
-          children: [
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 260),
-              curve: AppMotion.easeInOut,
-              left: w * index,
-              top: 0,
-              bottom: 0,
-              width: w,
-              child: Container(
-                decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(height / 2)),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = (box.maxWidth - 8) / labels.length;
+        return Container(
+          height: height,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(height / 2)),
+          child: Stack(
+            children: [
+              SpringSlot(
+                index: index,
+                width: w,
+                child: Container(
+                  decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(height / 2)),
+                ),
               ),
-            ),
-            Row(
-              children: [
-                for (var i = 0; i < labels.length; i++)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == index,
-                      label: labels[i],
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (i == index) return;
-                          AppHaptics.tap();
-                          onChanged(i);
-                        },
-                        child: Center(
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 200),
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontFamily,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: i == index ? AppColors.dark : AppColors.darkMuted,
+              Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == index,
+                        label: labels[i],
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (i == index) return;
+                            onChanged(i);
+                          },
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 200),
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontFamily,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: i == index ? AppColors.dark : AppColors.darkMuted,
+                              ),
+                              child: Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
                             ),
-                            child: Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The sliding indicator of a tab bar, moved on the same spring as the nav bar pill
+/// ([AppMotion.move]): it travels to the new tab with a little overshoot and gives one
+/// light tick when it lands. Put it first in the tab bar's [Stack].
+class SpringSlot extends StatefulWidget {
+  final int index;
+  final double width;
+  final Widget child;
+
+  const SpringSlot({super.key, required this.index, required this.width, required this.child});
+
+  @override
+  State<SpringSlot> createState() => _SpringSlotState();
+}
+
+class _SpringSlotState extends State<SpringSlot> with SingleTickerProviderStateMixin {
+  late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
+  bool _landed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _pos.addListener(() {
+      if (!_landed && (_pos.value - widget.index).abs() < 0.08) {
+        _landed = true;
+        AppHaptics.land();
+      }
     });
+  }
+
+  @override
+  void didUpdateWidget(SpringSlot old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _landed = false;
+      _pos.animateWith(SpringSimulation(AppMotion.move, _pos.value, widget.index.toDouble(), _pos.velocity));
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pos,
+      builder:
+          (context, child) =>
+              Positioned(left: widget.width * _pos.value, top: 0, bottom: 0, width: widget.width, child: child!),
+      child: widget.child,
+    );
   }
 }

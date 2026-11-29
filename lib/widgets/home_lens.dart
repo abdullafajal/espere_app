@@ -5,8 +5,7 @@
 ///   gone, one sentence on the pace, and Spent / Earned / vs last month.
 /// - Week: seven days against the daily share (income ÷ days); tap a day to read it; go
 ///   back week by week.
-/// - Today: today against today's share, today's entries, and the usual buys as
-///   one-tap chips.
+/// - Today: today against today's share and today's entries.
 ///
 /// Swipe the card or tap the tabs. An earlier month shows only the Month view.
 library;
@@ -110,7 +109,6 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   void _show(int l) {
     if (l == _lens || l < 0 || l > 2) return;
-    AppHaptics.tap();
     setState(() {
       _forward = l > _lens ? 1 : -1;
       _lens = l;
@@ -222,12 +220,8 @@ class _HomeLensCardState extends State<HomeLensCard> {
           decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
           child: Stack(
             children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: AppMotion.easeInOut,
-                left: w * _lens,
-                top: 0,
-                bottom: 0,
+              SpringSlot(
+                index: _lens,
                 width: w,
                 child: Container(
                   decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13)),
@@ -315,14 +309,18 @@ class _HomeLensCardState extends State<HomeLensCard> {
       sentence = 'You\'ve spent ${_m(-d.left)} more than $name\'s income.';
     } else if (!d.isThisMonth) {
       sentence = 'You kept ${(d.left / d.income * 100).round()}% of $name\'s income.';
-    } else if (used <= time!) {
-      sentence =
-          'On pace: ${(used * 100).round()}% of income used, ${(time * 100).round()}% of the month gone. '
-          'You can spend ${_m(d.left / daysLeft)} a day till the ${d.days}th.';
     } else {
+      // A plan that leaves savings: aim to keep a fifth of the income (or what's already
+      // under pace, if more); if that's out of reach, keep half of what's left.
+      final pace = d.income * time! - d.spent;
+      var keep = math.max(d.income * 0.2, pace);
+      if (keep >= d.left) keep = d.left / 2;
+      final perDay = (d.left - keep) / daysLeft;
+      final pct = (keep / d.income * 100).round();
       sentence =
-          'Ahead of the month: ${(used * 100).round()}% of income used with ${(time * 100).round()}% gone. '
-          'Keep it under ${_m(d.left / daysLeft)} a day.';
+          used <= time
+              ? 'You\'re ${_m(pace)} under pace. Keep to ${_m(perDay)} a day and you\'ll save ${_m(keep)} ($pct% of your income) this month.'
+              : 'You\'re ${_m(-pace)} ahead of the month. Spend up to ${_m(perDay)} a day to still save ${_m(keep)} ($pct% of your income).';
     }
     final vsLast = d.lastMonthSameDay;
     return Column(
@@ -720,65 +718,6 @@ class _HomeLensCardState extends State<HomeLensCard> {
                 ],
               ),
             ),
-        ],
-        if (d.usual.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < d.usual.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Semantics(
-                      button: true,
-                      label: 'Add ${d.usual[i].label} ${_m(d.usual[i].amount)}',
-                      excludeSemantics: true,
-                      child: SpringPress(
-                        haptic: HapticKind.none,
-                        onTap: () => widget.onUsual(i),
-                        child: Container(
-                          height: 32,
-                          padding: const EdgeInsets.only(left: 5, right: 11),
-                          decoration: BoxDecoration(
-                            color: KitColors.plateDark,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 22,
-                                height: 22,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.darkCardRaised,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(d.usual[i].icon, size: 13, color: AppColors.accent),
-                              ),
-                              const SizedBox(width: 6),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 110),
-                                child: Text(
-                                  '${d.usual[i].label} ${_m(d.usual[i].amount)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         ],
       ],
     );
