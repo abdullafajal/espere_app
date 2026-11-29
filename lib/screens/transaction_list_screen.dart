@@ -49,7 +49,6 @@ class TransactionListScreenState extends State<TransactionListScreen> {
 
   final _searchController = TextEditingController();
 
-
   @override
   void initState() {
     super.initState();
@@ -74,18 +73,16 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     if (mounted && (cachedCats != null || cachedTxns != null)) {
       setState(() {
         if (cachedCats != null) {
-          _categories = (cachedCats['categories'] as List)
-              .map((c) => CategoryModel.fromJson(c as Map<String, dynamic>))
-              .toList();
-          _currencySymbol =
-              (cachedCats['currency_symbol'] as String?) ?? '₹';
+          _categories =
+              (cachedCats['categories'] as List).map((c) => CategoryModel.fromJson(c as Map<String, dynamic>)).toList();
+          _currencySymbol = (cachedCats['currency_symbol'] as String?) ?? '₹';
         }
         if (cachedTxns != null) {
-          _transactions = (cachedTxns['transactions'] as List)
-              .map((t) => TransactionModel.fromJson(t as Map<String, dynamic>))
-              .toList();
-          _currencySymbol =
-              (cachedTxns['currency_symbol'] as String?) ?? _currencySymbol;
+          _transactions =
+              (cachedTxns['transactions'] as List)
+                  .map((t) => TransactionModel.fromJson(t as Map<String, dynamic>))
+                  .toList();
+          _currencySymbol = (cachedTxns['currency_symbol'] as String?) ?? _currencySymbol;
         }
       });
     }
@@ -102,11 +99,10 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     // 1. Always check cache first to show optimistic updates
     final cached = await CacheService.getCachedTransactions();
     if (cached != null && mounted) {
-      var list = (cached['transactions'] as List)
-          .map((t) => TransactionModel.fromJson(t as Map<String, dynamic>))
-          .toList();
+      var list =
+          (cached['transactions'] as List).map((t) => TransactionModel.fromJson(t as Map<String, dynamic>)).toList();
 
-      // UI-level De-duplication: 
+      // UI-level De-duplication:
       // Prevents showing duplicates if sync race conditions occurred in the past.
       final seenKeys = <String>{};
       final uniqueList = <TransactionModel>[];
@@ -130,17 +126,19 @@ class TransactionListScreenState extends State<TransactionListScreen> {
       }
       if (_searchQuery.isNotEmpty) {
         final query = _searchQuery.toLowerCase();
-        list = list.where((t) {
-          return t.notes.toLowerCase().contains(query) ||
-              t.category.name.toLowerCase().contains(query) ||
-              t.amount.toString().contains(query);
-        }).toList();
+        list =
+            list.where((t) {
+              return t.notes.toLowerCase().contains(query) ||
+                  t.category.name.toLowerCase().contains(query) ||
+                  t.amount.toString().contains(query);
+            }).toList();
       }
       if (!_showAll) {
         final monthStr = DateFormat('yyyy-MM').format(_currentMonth);
-        list = list.where((t) {
-          return DateFormat('yyyy-MM').format(t.date) == monthStr;
-        }).toList();
+        list =
+            list.where((t) {
+              return DateFormat('yyyy-MM').format(t.date) == monthStr;
+            }).toList();
       }
 
       // Sort by date (descending) + ID (descending) for deterministic order
@@ -163,10 +161,12 @@ class TransactionListScreenState extends State<TransactionListScreen> {
         final totalSpend = expenses.fold(0.0, (sum, t) => sum + (double.tryParse(t.amount.toString()) ?? 0));
         final totalIncome = incomes.fold(0.0, (sum, t) => sum + (double.tryParse(t.amount.toString()) ?? 0));
         final now = DateTime.now();
-        final todaySpend = expenses.where((t) {
-          final d = t.date.toLocal();
-          return d.year == now.year && d.month == now.month && d.day == now.day;
-        }).fold(0.0, (sum, t) => sum + (double.tryParse(t.amount.toString()) ?? 0));
+        final todaySpend = expenses
+            .where((t) {
+              final d = t.date.toLocal();
+              return d.year == now.year && d.month == now.month && d.day == now.day;
+            })
+            .fold(0.0, (sum, t) => sum + (double.tryParse(t.amount.toString()) ?? 0));
         final avgDaily = totalSpend / (now.day > 0 ? now.day : 1);
 
         WidgetService.syncQuickAddFinancialMetrics(
@@ -219,27 +219,17 @@ class TransactionListScreenState extends State<TransactionListScreen> {
       context: context,
       builder:
           (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.xxl),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xxl)),
             title: const Text('Delete Transaction'),
-            content: const Text(
-              'Are you sure you want to delete this transaction?',
-            ),
+            content: const Text('Are you sure you want to delete this transaction?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: AppColors.muted),
-                ),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.muted)),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(
-                  'Delete',
-                  style: TextStyle(color: AppColors.error),
-                ),
+                child: const Text('Delete', style: TextStyle(color: AppColors.error)),
               ),
             ],
           ),
@@ -249,50 +239,46 @@ class TransactionListScreenState extends State<TransactionListScreen> {
       if (snapKey != null) {
         await snapKey.currentState?.startSnap();
       }
-      
+
       AppHaptics.confirm();
-      
+
       // Offline mode: queue deletion
-      await SyncService.queueOperation(
-        action: 'delete',
-        entity: 'transaction',
-        entityId: id,
-      );
+      await SyncService.queueOperation(action: 'delete', entity: 'transaction', entityId: id);
 
       // Trigger sync if online
       if (ConnectivityService.isOnline) {
         SyncService.syncAll();
       }
 
-        // ─── Optimistic Update ──────────────────────────────────────────
-        final txn = _transactions.firstWhere((t) => t.id == id);
-        await CacheService.reverseDashboardImpact(
-          txn.type, 
-          double.tryParse(txn.amount) ?? 0.0, 
-          id,
-          categoryName: txn.category.name,
+      // ─── Optimistic Update ──────────────────────────────────────────
+      final txn = _transactions.firstWhere((t) => t.id == id);
+      await CacheService.reverseDashboardImpact(
+        txn.type,
+        double.tryParse(txn.amount) ?? 0.0,
+        id,
+        categoryName: txn.category.name,
+      );
+      // Reverse budget impact if expense
+      if (txn.type == 'expense') {
+        await CacheService.updateBudgetOptimistically(
+          txn.category.id,
+          double.tryParse(txn.amount) ?? 0.0,
+          isDelete: true,
         );
-        // Reverse budget impact if expense
-        if (txn.type == 'expense') {
-          await CacheService.updateBudgetOptimistically(
-            txn.category.id, 
-            double.tryParse(txn.amount) ?? 0.0, 
-            isDelete: true
-          );
-        }
-        // Also remove from transaction cache
-        final cachedTxns = await CacheService.getCachedTransactions();
-        if (cachedTxns != null) {
-          final list = List<Map<String, dynamic>>.from(cachedTxns['transactions'] ?? []);
-          list.removeWhere((t) => t['id'] == id);
-          // The list already holds every unsynced entry; re-adding "unsynced" items
-          // here would bring back a deleted offline-created transaction.
-          await CacheService.cacheTransactions({
-            'transactions': list,
-            'currency_symbol': cachedTxns['currency_symbol'],
-          }, preserveUnsynced: false);
-        }
-        // ───────────────────────────────────────────────────────────────
+      }
+      // Also remove from transaction cache
+      final cachedTxns = await CacheService.getCachedTransactions();
+      if (cachedTxns != null) {
+        final list = List<Map<String, dynamic>>.from(cachedTxns['transactions'] ?? []);
+        list.removeWhere((t) => t['id'] == id);
+        // The list already holds every unsynced entry; re-adding "unsynced" items
+        // here would bring back a deleted offline-created transaction.
+        await CacheService.cacheTransactions({
+          'transactions': list,
+          'currency_symbol': cachedTxns['currency_symbol'],
+        }, preserveUnsynced: false);
+      }
+      // ───────────────────────────────────────────────────────────────
 
       // Update local UI immediately
       setState(() {
@@ -374,13 +360,11 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                 // The three filters share the full width.
                 SegmentTabs(
                   labels: const ['All', 'Spent', 'Received'],
+                  icons: const [Icons.receipt_long_rounded, Icons.north_east_rounded, Icons.south_west_rounded],
                   index: const ['', 'expense', 'income'].indexOf(_typeFilter).clamp(0, 2),
                   onChanged: (i) => _setType(const ['', 'expense', 'income'][i]),
                 ),
-                if (_filterSummary != null) ...[
-                  const SizedBox(height: 10),
-                  _filterBar(_filterSummary!),
-                ],
+                if (_filterSummary != null) ...[const SizedBox(height: 10), _filterBar(_filterSummary!)],
                 const SizedBox(height: 14),
                 if (_isLoading && _transactions.isEmpty)
                   SizedBox(height: 360, child: _buildSkeleton())
@@ -403,30 +387,27 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     final thisMonth = !_showAll && _currentMonth.year == now.year && _currentMonth.month == now.month;
     final cat = _categoryFilter == null ? null : _categories.where((c) => c.id == _categoryFilter).firstOrNull?.name;
     if (thisMonth && cat == null) return null;
-    return [
-      _showAll ? 'All time' : DateFormat('MMMM yyyy').format(_currentMonth),
-      if (cat != null) cat,
-    ].join(' · ');
+    return [_showAll ? 'All time' : DateFormat('MMMM yyyy').format(_currentMonth), if (cat != null) cat].join(' · ');
   }
 
   Widget _filterBar(String text) => Row(
-        children: [
-          const Icon(Icons.tune_rounded, size: 16, color: AppColors.muted),
-          const SizedBox(width: 6),
-          Expanded(child: Text(text, style: AppText.rowSub.copyWith(fontWeight: FontWeight.w600))),
-          TextButton(
-            onPressed: () {
-              setState(() {
-                _categoryFilter = null;
-                _showAll = false;
-                _currentMonth = DateTime.now();
-              });
-              _loadTransactions();
-            },
-            child: const Text('Clear'),
-          ),
-        ],
-      );
+    children: [
+      const Icon(Icons.tune_rounded, size: 16, color: AppColors.muted),
+      const SizedBox(width: 6),
+      Expanded(child: Text(text, style: AppText.rowSub.copyWith(fontWeight: FontWeight.w600))),
+      TextButton(
+        onPressed: () {
+          setState(() {
+            _categoryFilter = null;
+            _showAll = false;
+            _currentMonth = DateTime.now();
+          });
+          _loadTransactions();
+        },
+        child: const Text('Clear'),
+      ),
+    ],
+  );
 
   Widget _searchRow() {
     return Row(
@@ -450,17 +431,18 @@ class TransactionListScreenState extends State<TransactionListScreen> {
               decoration: InputDecoration(
                 hintText: 'Search',
                 prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppColors.muted),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: () {
-                          _searchController.clear();
-                          _searchQuery = '';
-                          _loadTransactions();
-                        },
-                      ),
+                suffixIcon:
+                    _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () {
+                            _searchController.clear();
+                            _searchQuery = '';
+                            _loadTransactions();
+                          },
+                        ),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(23), borderSide: BorderSide.none),
                 enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(23), borderSide: BorderSide.none),
                 focusedBorder: OutlineInputBorder(
@@ -497,90 +479,98 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.card,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Filters', style: AppText.section),
-              const SizedBox(height: 14),
-              const Text('PERIOD', style: AppText.label),
-              const SizedBox(height: 8),
-              StatefulBuilder(builder: (ctx, ss) {
-                void go(VoidCallback f) {
-                  f();
-                  ss(() {});
-                }
+      builder:
+          (ctx) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Filters', style: AppText.section),
+                  const SizedBox(height: 14),
+                  const Text('PERIOD', style: AppText.label),
+                  const SizedBox(height: 8),
+                  StatefulBuilder(
+                    builder: (ctx, ss) {
+                      void go(VoidCallback f) {
+                        f();
+                        ss(() {});
+                      }
 
-                return Container(
-                  height: 48,
-                  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24)),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous month',
-                        onPressed: () => go(_prevMonth),
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      Expanded(
-                        child: Text(
-                          _showAll ? 'All time' : DateFormat('MMMM yyyy').format(_currentMonth),
-                          textAlign: TextAlign.center,
-                          style: AppText.rowTitle,
+                      return Container(
+                        height: 48,
+                        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24)),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Previous month',
+                              onPressed: () => go(_prevMonth),
+                              icon: const Icon(Icons.chevron_left_rounded),
+                            ),
+                            Expanded(
+                              child: Text(
+                                _showAll ? 'All time' : DateFormat('MMMM yyyy').format(_currentMonth),
+                                textAlign: TextAlign.center,
+                                style: AppText.rowTitle,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Next month',
+                              onPressed: () => go(_nextMonth),
+                              icon: const Icon(Icons.chevron_right_rounded),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: EspereFilterChip(
+                                label: 'All time',
+                                active: _showAll,
+                                dropdown: false,
+                                onTap: () => go(_toggleAll),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next month',
-                        onPressed: () => go(_nextMonth),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: EspereFilterChip(
-                          label: 'All time',
-                          active: _showAll,
-                          dropdown: false,
-                          onTap: () => go(_toggleAll),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              }),
-              const SizedBox(height: 16),
-              const Text('CATEGORY', style: AppText.label),
-              const SizedBox(height: 4),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
-                  child: Icon(IconMapper.map(_categories.where((c) => c.id == _categoryFilter).firstOrNull?.icon ?? 'category'),
-                      size: 20, color: AppColors.dark),
-                ),
-                title: Text(
-                  _categories.where((c) => c.id == _categoryFilter).firstOrNull?.name ?? 'All categories',
-                  style: AppText.rowTitle,
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _showCategoryPicker();
-                },
+                  const SizedBox(height: 16),
+                  const Text('CATEGORY', style: AppText.label),
+                  const SizedBox(height: 4),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
+                      child: Icon(
+                        IconMapper.map(
+                          _categories.where((c) => c.id == _categoryFilter).firstOrNull?.icon ?? 'category',
+                        ),
+                        size: 20,
+                        color: AppColors.dark,
+                      ),
+                    ),
+                    title: Text(
+                      _categories.where((c) => c.id == _categoryFilter).firstOrNull?.name ?? 'All categories',
+                      style: AppText.rowTitle,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showCategoryPicker();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
     );
   }
 
@@ -594,7 +584,11 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
-        decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl), boxShadow: AppShadows.soft),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(AppRadius.xxl),
+          boxShadow: AppShadows.soft,
+        ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -602,23 +596,27 @@ class TransactionListScreenState extends State<TransactionListScreen> {
             DayHeader(_dayLabel(day), total: _signed(net), morphId: day),
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0) const Divider(height: 1, indent: 68, endIndent: 16, color: AppColors.border),
-              Builder(builder: (context) {
-                final txn = items[i];
-                final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
-                return ThanosSnapWidget(
-                  key: snapKey,
-                  child: TransactionTile(
-                    transaction: txn,
-                    currencySymbol: _currencySymbol,
-                    showActions: true,
-                    card: false,
-                    timeOnly: true,
-                    onTap: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                    onEdit: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                    onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
-                  ),
-                );
-              }),
+              Builder(
+                builder: (context) {
+                  final txn = items[i];
+                  final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
+                  return ThanosSnapWidget(
+                    key: snapKey,
+                    child: TransactionTile(
+                      transaction: txn,
+                      currencySymbol: _currencySymbol,
+                      showActions: true,
+                      card: false,
+                      timeOnly: true,
+                      onTap:
+                          () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
+                      onEdit:
+                          () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
+                      onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
+                    ),
+                  );
+                },
+              ),
             ],
             const SizedBox(height: 4),
           ],
@@ -635,34 +633,24 @@ class TransactionListScreenState extends State<TransactionListScreen> {
       context: context,
       backgroundColor: AppColors.card,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, ss) {
             return Padding(
-              padding: EdgeInsets.fromLTRB(
-                  24, 16, 24, 24 + MediaQuery.of(ctx).viewInsets.bottom),
+              padding: EdgeInsets.fromLTRB(24, 16, 24, 24 + MediaQuery.of(ctx).viewInsets.bottom),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                    decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
                   ),
                   const SizedBox(height: 20),
                   const Text(
                     'Select Category',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.text,
-                    ),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text),
                   ),
                   const SizedBox(height: 16),
                   // Search bar
@@ -670,17 +658,13 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                     controller: searchCtrl,
                     onChanged: (v) {
                       ss(() {
-                        filtered = _categories
-                            .where((c) =>
-                                c.name.toLowerCase().contains(v.toLowerCase()))
-                            .toList();
+                        filtered = _categories.where((c) => c.name.toLowerCase().contains(v.toLowerCase())).toList();
                       });
                     },
                     style: const TextStyle(fontSize: 14, color: AppColors.text),
                     decoration: InputDecoration(
                       hintText: 'Search categories...',
-                      prefixIcon: const Icon(Icons.search,
-                          size: 18, color: AppColors.muted),
+                      prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.muted),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(AppRadius.xl),
                         borderSide: BorderSide.none,
@@ -694,10 +678,7 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                   // All categories option (only if search is empty)
                   if (searchCtrl.text.isEmpty)
                     ListTile(
-                      leading: Icon(
-                        Icons.all_inclusive,
-                        color: AppColors.accent,
-                      ),
+                      leading: Icon(Icons.all_inclusive, color: AppColors.accent),
                       title: const Text('All Categories'),
                       onTap: () {
                         setState(() => _categoryFilter = null);
@@ -705,13 +686,10 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                         _loadTransactions();
                       },
                     ),
-                  if (searchCtrl.text.isEmpty)
-                    const Divider(color: AppColors.border),
+                  if (searchCtrl.text.isEmpty) const Divider(color: AppColors.border),
                   Flexible(
                     child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.of(context).size.height * 0.6,
-                      ),
+                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: filtered.length,
@@ -721,15 +699,8 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                             leading: Container(
                               width: 38,
                               height: 38,
-                              decoration: const BoxDecoration(
-                                color: AppColors.categoryFill,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                IconMapper.map(cat.icon),
-                                size: 19,
-                                color: AppColors.categoryInk,
-                              ),
+                              decoration: const BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
+                              child: Icon(IconMapper.map(cat.icon), size: 19, color: AppColors.categoryInk),
                             ),
                             title: Text(cat.name),
                             selected: _categoryFilter == cat.id,
@@ -892,29 +863,32 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     final period = _showAll ? 'all time' : 'in ${DateFormat('MMM').format(_currentMonth)}';
 
     Widget stat(IconData icon, String label, String value, Color color) => Padding(
-          padding: const EdgeInsets.all(4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Icon(icon, size: 16, color: AppColors.darkMuted),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(label,
-                        style: const TextStyle(fontSize: 12, color: AppColors.darkMuted), overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+              Icon(icon, size: 16, color: AppColors.darkMuted),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: 12, color: AppColors.darkMuted),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
-        );
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+          ),
+        ],
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -936,29 +910,17 @@ class TransactionListScreenState extends State<TransactionListScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.receipt_long_rounded,
-              size: 80,
-              color: AppColors.muted,
-            ),
+            const Icon(Icons.receipt_long_rounded, size: 80, color: AppColors.muted),
             const SizedBox(height: 24),
             const Text(
               'No Transactions Yet',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.text),
             ),
             const SizedBox(height: 8),
             const Text(
               'You have not added any transactions for this period. Add one to see it here.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.muted,
-                height: 1.5,
-              ),
+              style: TextStyle(fontSize: 14, color: AppColors.muted, height: 1.5),
             ),
             const SizedBox(height: 32),
             SizedBox(
@@ -966,26 +928,15 @@ class TransactionListScreenState extends State<TransactionListScreen> {
               height: 52,
               child: ElevatedButton.icon(
                 onPressed: () {
-                  TransactionFormScreen.show(
-                    context,
-                    onSaved: _loadTransactions,
-                  );
+                  TransactionFormScreen.show(context, onSaved: _loadTransactions);
                 },
                 icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text(
-                  'Add Transaction',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                label: const Text('Add Transaction', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.accent,
                   foregroundColor: AppColors.dark,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.xxl),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xxl)),
                 ),
               ),
             ),

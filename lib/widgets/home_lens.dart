@@ -224,59 +224,14 @@ class _HomeLensCardState extends State<HomeLensCard> {
     );
   }
 
-  Widget _tabs() {
-    const names = ['Month', 'Week', 'Today'];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 6) / 3;
-        return Container(
-          height: 38,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
-          child: Stack(
-            children: [
-              SpringSlot(
-                index: _lens,
-                width: w,
-                child: Container(
-                  decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13)),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: i == _lens,
-                        label: names[i],
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _show(i),
-                          child: Center(
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: i == _lens ? Colors.white : AppColors.darkMuted,
-                              ),
-                              child: Text(names[i]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _tabs() => SegmentTabs(
+    labels: const ['Month', 'Week', 'Today'],
+    icons: const [Icons.calendar_month_rounded, Icons.view_week_rounded, Icons.today_rounded],
+    index: _lens,
+    onChanged: _show,
+    height: 52,
+    track: KitColors.plateDark,
+  );
 
   Widget _monthChip() {
     final now = DateTime.now();
@@ -289,9 +244,9 @@ class _HomeLensCardState extends State<HomeLensCard> {
         haptic: HapticKind.none,
         onTap: widget.onPickMonth,
         child: Container(
-          height: 38,
+          height: 52,
           padding: const EdgeInsets.only(left: 11, right: 7),
-          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(26)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -476,7 +431,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   // ─── Week ─────────────────────────────────────────────────────────────────
 
-  /// Room on the right of the week chart for the daily share's amount.
+  /// Room on the left of the week chart for the daily share's amount.
   static const _gutter = 66.0;
 
   Widget _week() {
@@ -547,7 +502,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
             clipBehavior: Clip.none,
             children: [
               // The daily share: a dashed line over the bars, its amount in a gutter on
-              // the right so it never sits on a bar.
+              // the left so it never sits on a bar.
               if (share > 0)
                 Positioned(
                   left: 0,
@@ -556,13 +511,11 @@ class _HomeLensCardState extends State<HomeLensCard> {
                   height: 16,
                   child: Row(
                     children: [
-                      const Expanded(child: _Dashes()),
-                      const SizedBox(width: 6),
                       SizedBox(
                         width: _gutter - 6,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
+                          alignment: Alignment.centerLeft,
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                             decoration: BoxDecoration(color: KitColors.paper, borderRadius: BorderRadius.circular(6)),
@@ -573,11 +526,13 @@ class _HomeLensCardState extends State<HomeLensCard> {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 6),
+                      const Expanded(child: _Dashes()),
                     ],
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.only(right: _gutter),
+                padding: const EdgeInsets.only(left: _gutter),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
