@@ -283,8 +283,10 @@ class MiniBar extends StatelessWidget {
                   parts: [(0, f, over ? AppColors.dark : AppColors.accent)],
                   track: KitColors.plate,
                   mark: mark,
+                  // No ring on row bars: the same grey tick reads on the track, on lime and
+                  // on ink, and doesn't cut the bar (which left a stub after it when over).
                   markColor: AppColors.mutedLight,
-                  markRing: AppColors.card,
+                  markRing: Colors.transparent,
                 ),
               ),
         ),
