@@ -1,0 +1,649 @@
+/// The shared pieces every screen is built from, so Home, Activity, Budgets, Split and
+/// Reports look and behave the same:
+///
+/// - [SectionHeader]: a title with an optional count and a small "See all ›" pill.
+/// - [Plate]: the soft panel a picture sits on inside a card (dark inside dark cards).
+/// - [ShareBar]: one bar split into parts (spent by category, left in lime), with an
+///   optional mark for how much of the month has gone.
+/// - [MiniBar]: the thin budget bar under a row, with the same month-gone mark.
+/// - [InsightCard]: topic, one big number, one line of why, a picture, one action.
+/// - [CategoryUsageRow]: round icon, name, budget bar, amount and share; taps open the
+///   category's biggest entries in place.
+/// - [DayHeader]: "TODAY · −₹801", above a day's entries.
+/// - [CardAction]: the full-width button at the bottom of a card.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+
+/// Greys for categories, darkest first: on white cards, and on the dark hero card.
+class KitColors {
+  KitColors._();
+  static const onLight = [Color(0xFF141414), Color(0xFF5B6058), Color(0xFF8E938A), Color(0xFFB9BDB5), Color(0xFFD5D7CF)];
+  static const onDark = [Color(0xFFF1F2EC), Color(0xFFB9BDB5), Color(0xFF8E938A), Color(0xFF6D7268), Color(0xFF4A4E45)];
+  static const plate = Color(0xFFF2F3EE);
+  static const plateDark = Color(0xFF1E201C);
+  static const track = Color(0xFFE3E5DD);
+  static const paper = Color(0xFFF1F2EC);
+
+  static Color light(int i) => onLight[i.clamp(0, onLight.length - 1)];
+  static Color dark(int i) => onDark[i.clamp(0, onDark.length - 1)];
+}
+
+/// A section title, with an optional count badge and a small action pill.
+class SectionHeader extends StatelessWidget {
+  final String title;
+  final int? count;
+  final String? action;
+  final VoidCallback? onAction;
+  final EdgeInsets padding;
+
+  const SectionHeader(
+    this.title, {
+    super.key,
+    this.count,
+    this.action,
+    this.onAction,
+    this.padding = const EdgeInsets.fromLTRB(4, 22, 4, 10),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.2, color: AppColors.text)),
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(8)),
+              child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accent)),
+            ),
+          ],
+          const Spacer(),
+          if (action != null)
+            Semantics(
+              button: true,
+              label: action,
+              excludeSemantics: true,
+              child: SpringPress(
+                haptic: HapticKind.tap,
+                onTap: onAction,
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.only(left: 11, right: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.card,
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: const [BoxShadow(color: Color(0x0A141414), blurRadius: 8, offset: Offset(0, 2))],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(action!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.text)),
+                      const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.text),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The soft panel a picture sits on inside a card.
+class Plate extends StatelessWidget {
+  final Widget child;
+  final bool dark;
+  final EdgeInsets padding;
+
+  const Plate({super.key, required this.child, this.dark = false, this.padding = const EdgeInsets.fromLTRB(12, 10, 12, 10)});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(color: dark ? KitColors.plateDark : KitColors.plate, borderRadius: BorderRadius.circular(16)),
+      child: child,
+    );
+  }
+}
+
+/// A part of a [ShareBar].
+class BarPart {
+  final double value;
+  final Color color;
+  const BarPart(this.value, this.color);
+}
+
+/// One bar made of parts, with an optional white mark (e.g. how much of the month has
+/// gone, 0–1). The parts grow in from the left when they first show.
+class ShareBar extends StatelessWidget {
+  final List<BarPart> parts;
+  final double height;
+  final double? mark;
+  final Color track;
+  final Color markColor;
+  final Color markRing;
+
+  const ShareBar({
+    super.key,
+    required this.parts,
+    this.height = 12,
+    this.mark,
+    this.track = KitColors.track,
+    this.markColor = Colors.white,
+    this.markRing = AppColors.dark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final total = parts.fold<double>(0, (a, p) => a + p.value);
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      return SizedBox(
+        height: height + 14,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            Container(
+              height: height,
+              decoration: BoxDecoration(color: track, borderRadius: BorderRadius.circular(height / 2)),
+            ),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: AppMotion.easeOut,
+              builder: (context, t, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(height / 2),
+                child: SizedBox(
+                  width: w * t,
+                  height: height,
+                  child: OverflowBox(
+                    alignment: Alignment.centerLeft,
+                    minWidth: w,
+                    maxWidth: w,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < parts.length; i++)
+                          if (parts[i].value > 0 && total > 0)
+                            Container(
+                              width: (w - 2.0 * (parts.length - 1)) * parts[i].value / total,
+                              height: height,
+                              margin: EdgeInsets.only(right: i == parts.length - 1 ? 0 : 2),
+                              color: parts[i].color,
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (mark != null)
+              Positioned(
+                left: (w * mark!.clamp(0.0, 1.0) - 1.5).clamp(0.0, w - 3),
+                top: 0,
+                bottom: 0,
+                child: Container(
+                  width: 3,
+                  decoration: BoxDecoration(
+                    color: markColor,
+                    borderRadius: BorderRadius.circular(2),
+                    boxShadow: [BoxShadow(color: markRing, spreadRadius: 2.5)],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+/// The thin bar under a row: spent of a budget (lime, or ink when over), with a grey
+/// mark for how much of the month has gone.
+class MiniBar extends StatelessWidget {
+  final double fraction;
+  final bool over;
+  final double? mark;
+  final double height;
+
+  const MiniBar({super.key, required this.fraction, this.over = false, this.mark, this.height = 5});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      return SizedBox(
+        height: height + 6,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            Container(height: height, decoration: BoxDecoration(color: KitColors.plate, borderRadius: BorderRadius.circular(height))),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: fraction.clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 700),
+              curve: AppMotion.easeOut,
+              builder: (context, f, _) => Container(
+                width: w * f,
+                height: height,
+                decoration: BoxDecoration(color: over ? AppColors.dark : AppColors.accent, borderRadius: BorderRadius.circular(height)),
+              ),
+            ),
+            if (mark != null)
+              Positioned(
+                left: (w * mark!.clamp(0.0, 1.0) - 1).clamp(0.0, w - 2),
+                top: 0,
+                bottom: 0,
+                child: Container(width: 2, decoration: BoxDecoration(color: AppColors.mutedLight, borderRadius: BorderRadius.circular(1))),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+/// The full-width button at the bottom of a card: label on the left, an icon on the right.
+class CardAction extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool onDark;
+
+  const CardAction({super.key, required this.label, this.icon = Icons.chevron_right_rounded, this.onTap, this.onDark = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: SpringPress(
+        haptic: HapticKind.tap,
+        onTap: onTap,
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.only(left: 14, right: 7),
+          decoration: BoxDecoration(color: onDark ? AppColors.accent : KitColors.plate, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.text)),
+              ),
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: onDark ? const Color(0x1A141414) : AppColors.card,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 18, color: AppColors.text),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One "worth knowing" card: topic, one big number, one line of why, a picture on a
+/// plate, one action. The most urgent one is [dark].
+class InsightCard extends StatelessWidget {
+  final IconData icon;
+  final String topic;
+  final String? badge;
+  final String value;
+  final String? unit;
+  final InlineSpan why;
+  final Widget picture;
+  final String action;
+  final IconData actionIcon;
+  final VoidCallback? onAction;
+  final bool dark;
+  final double? width;
+
+  const InsightCard({
+    super.key,
+    required this.icon,
+    required this.topic,
+    this.badge,
+    required this.value,
+    this.unit,
+    required this.why,
+    required this.picture,
+    required this.action,
+    this.actionIcon = Icons.chevron_right_rounded,
+    this.onAction,
+    this.dark = false,
+    this.width,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = dark ? AppColors.darkMuted : AppColors.muted;
+    return Container(
+      width: width,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: dark ? AppColors.dark : AppColors.card,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: dark ? AppShadows.elevated : AppShadows.soft,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(color: dark ? AppColors.accent : KitColors.plate, shape: BoxShape.circle),
+                child: Icon(icon, size: 16, color: AppColors.dark),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(topic.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: dark ? AppColors.darkMuted : AppColors.mutedLight)),
+              ),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(9)),
+                  child: Text(badge!.toUpperCase(),
+                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: AppColors.dark)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(value,
+                    style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1.1,
+                        height: 1,
+                        color: dark ? Colors.white : AppColors.text,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+                if (unit != null) ...[
+                  const SizedBox(width: 6),
+                  Text(unit!, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: muted)),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 36,
+            child: Text.rich(
+              why,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600, color: muted),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(height: 72, child: Plate(dark: dark, child: Center(child: picture))),
+          const SizedBox(height: 8),
+          CardAction(label: action, icon: actionIcon, onTap: onAction, onDark: dark),
+        ],
+      ),
+    );
+  }
+}
+
+/// Two labels at the ends of a bar on a plate.
+class PlateLabels extends StatelessWidget {
+  final String left;
+  final String right;
+  final bool dark;
+  final bool strongRight;
+
+  const PlateLabels(this.left, this.right, {super.key, this.dark = false, this.strongRight = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final faint = dark ? AppColors.darkMuted : AppColors.mutedLight;
+    return Row(
+      children: [
+        Expanded(child: Text(left, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: faint))),
+        Text(right,
+            style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: strongRight ? (dark ? AppColors.accent : AppColors.text) : faint)),
+      ],
+    );
+  }
+}
+
+/// A category's month: round icon (with its colour dot), name, budget bar, amount and
+/// share. Tap to show its biggest entries in place.
+class CategoryUsageRow extends StatefulWidget {
+  final IconData icon;
+  final Color dot;
+  final String name;
+  final String amount;
+  final String share;
+  final String? note;
+  final double? budgetFraction; // spent ÷ budget (null: no budget)
+  final double? mark;
+  final List<(String, String)> top;
+
+  const CategoryUsageRow({
+    super.key,
+    required this.icon,
+    required this.dot,
+    required this.name,
+    required this.amount,
+    required this.share,
+    this.note,
+    this.budgetFraction,
+    this.mark,
+    this.top = const [],
+  });
+
+  @override
+  State<CategoryUsageRow> createState() => _CategoryUsageRowState();
+}
+
+class _CategoryUsageRowState extends State<CategoryUsageRow> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final over = (widget.budgetFraction ?? 0) > 1;
+    return Semantics(
+      button: widget.top.isNotEmpty,
+      expanded: widget.top.isEmpty ? null : _open,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.top.isEmpty
+            ? null
+            : () {
+                AppHaptics.tap();
+                setState(() => _open = !_open);
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          decoration: const BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
+                          child: Center(child: Icon(widget.icon, size: 18, color: AppColors.categoryInk)),
+                        ),
+                        Positioned(
+                          right: -1,
+                          bottom: -1,
+                          child: Container(
+                            width: 11,
+                            height: 11,
+                            decoration: BoxDecoration(
+                              color: widget.dot,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.card, width: 2),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(widget.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text)),
+                            ),
+                            if (over) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(7)),
+                                child: Text('OVER', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: AppColors.accent)),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (widget.budgetFraction != null) ...[
+                          const SizedBox(height: 4),
+                          MiniBar(fraction: widget.budgetFraction!, over: over, mark: widget.mark),
+                        ],
+                        if (widget.note != null) ...[
+                          const SizedBox(height: 2),
+                          Text(widget.note!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(widget.amount,
+                          style: const TextStyle(
+                              fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.text, fontFeatures: [FontFeature.tabularFigures()])),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(widget.share, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                          if (widget.top.isNotEmpty)
+                            AnimatedRotation(
+                              turns: _open ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 200),
+                              curve: AppMotion.easeOut,
+                              child: const Icon(Icons.expand_more_rounded, size: 16, color: AppColors.mutedLight),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: AppMotion.easeOut,
+                alignment: Alignment.topCenter,
+                child: !_open
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 46, top: 8),
+                        child: Column(
+                          children: [
+                            for (final (label, value) in widget.top)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                                    ),
+                                    Text(value,
+                                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.text)),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "TODAY · −₹801" above a day's entries.
+class DayHeader extends StatelessWidget {
+  final String label;
+  final String? total;
+  final EdgeInsets padding;
+
+  const DayHeader(this.label, {super.key, this.total, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 2)});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label.toUpperCase(),
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.9, color: AppColors.mutedLight)),
+          ),
+          if (total != null)
+            Text(total!,
+                style: const TextStyle(
+                    fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.text, fontFeatures: [FontFeature.tabularFigures()])),
+        ],
+      ),
+    );
+  }
+}

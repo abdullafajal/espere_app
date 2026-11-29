@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:espere_app/widgets/budget_deck.dart';
-import 'package:espere_app/widgets/budget_watch.dart';
 import 'package:intl/intl.dart';
 import 'package:espere_app/theme/app_theme.dart';
 
@@ -30,6 +29,10 @@ void main() {
   });
 
   testWidgets('home', (t) => shot(t, 'home', const DashboardScreen()));
+  testWidgets('home_week', (t) => shot(t, 'home_week', const DashboardScreen(), act: (t) async {
+        await t.tap(find.bySemanticsLabel('Week'));
+        await t.pumpAndSettle();
+      }));
   testWidgets('nav_small', (t) => shot(t, 'nav_small', MediaQuery(
         data: const MediaQueryData(size: Size(320, 200), textScaler: TextScaler.linear(1.3)),
         child: Column(children: [
@@ -97,9 +100,9 @@ void main() {
       AppAccent.debugIndex = 0;
     }
   });
-  testWidgets('home_ring_tap', (t) => shot(t, 'home_ring_tap', const DashboardScreen(), act: (t) async {
-        final bars = find.bySemanticsLabel(RegExp(r'^[A-Z]: '));
-        await t.tap(bars.at(3));
+  testWidgets('home_today', (t) => shot(t, 'home_today', const DashboardScreen(), act: (t) async {
+        await t.tap(find.bySemanticsLabel('Today'));
+        await t.pumpAndSettle();
       }));
   testWidgets('home_long', (t) => shot(t, 'home_long', const DashboardScreen(), size: const Size(390, 2400)));
   testWidgets('quick_add', (t) => shot(t, 'quick_add', const QuickAddScreen(), scaffold: false));
@@ -182,15 +185,7 @@ void main() {
     final prefs = Map<String, Object>.from(baseCache())
       ..['cache_transactions'] = jsonEncode({'transactions': txns, 'currency_symbol': '₹'})
       ..['cache_budgets'] = jsonEncode({'budgets': bs, 'overall': {'amount': '20000.00'}, 'currency_symbol': '₹'});
-    return shot(t, 'home_watch_over', const DashboardScreen(), prefs: prefs, size: const Size(390, 2600),
-        act: (t) async {
-      await t.ensureVisible(find.byType(BudgetWatchDeck));
-      await t.pumpAndSettle();
-      await t.drag(find.byType(BudgetWatchDeck), const Offset(-320, 0));
-      for (var i = 0; i < 20; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-      }
-    });
+    return shot(t, 'home_watch_over', const DashboardScreen(), prefs: prefs, size: const Size(390, 2600));
   });
   // "Budgets" on Home with none set, and with every budget well within its limit.
   for (final none in [true, false]) {
