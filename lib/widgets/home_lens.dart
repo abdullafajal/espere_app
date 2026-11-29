@@ -319,7 +319,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
       final pct = (keep / d.income * 100).round();
       sentence =
           used <= time
-              ? 'You\'re ${_m(pace)} under pace. Keep to ${_m(perDay)} a day and you\'ll save ${_m(keep)} ($pct% of your income) this month.'
+              ? 'You\'re ${_m(pace)} under pace. Spend up to ${_m(perDay)} a day and you\'ll save ${_m(keep)} ($pct% of your income) this month.'
               : 'You\'re ${_m(-pace)} ahead of the month. Spend up to ${_m(perDay)} a day to still save ${_m(keep)} ($pct% of your income).';
     }
     final vsLast = d.lastMonthSameDay;
