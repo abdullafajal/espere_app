@@ -30,6 +30,9 @@ void main() {
   });
 
   testWidgets('home', (t) => shot(t, 'home', const DashboardScreen()));
+  testWidgets('home_share_info', (t) => shot(t, 'home_share_info', const DashboardScreen(), act: (t) async {
+        await t.tap(find.byIcon(Icons.info_outline_rounded));
+      }));
   testWidgets('nav_small', (t) => shot(t, 'nav_small', MediaQuery(
         data: const MediaQueryData(size: Size(320, 200), textScaler: TextScaler.linear(1.3)),
         child: Column(children: [

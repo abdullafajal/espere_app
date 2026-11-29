@@ -557,10 +557,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
             bars: bars,
             labels: labels,
             highlight: highlight,
-            avg: _isThisMonth ? avgDaily : (bars.isEmpty ? 0 : bars.fold<double>(0, (a, b) => a + b) / bars.length),
+            income: income,
+            days: DateUtils.getDaysInMonth(_month.year, _month.month),
             symbol: d.currencySymbol,
-            limit: _isThisMonth ? limit : 0,
-            monthSpent: spent,
           ),
           const SizedBox(height: 10),
           Row(
@@ -592,39 +591,34 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
   }
 
-  /// The ring (always in the app colour): the picked day's spending (today by default)
-  /// against the daily average,
-  /// with a message beside it and the week's bars below the message. Tap a bar to see that
-  /// day in the ring. For an earlier month the bars are weeks, against the weekly average.
+  /// The ring: the picked day's spending (today by default) against that day's share of
+  /// the month's income (income ÷ days in the month), with a line saying what it means and
+  /// the week's bars beside it (a dashed line marks the share). Tap a bar to see that day;
+  /// tap the ring for how the share is worked out. For an earlier month the bars are weeks
+  /// and the share is a week's. With no income that month there is no ring: the bars take
+  /// the whole width.
   Widget _dayRing({
     required List<double> bars,
     required List<String> labels,
     required int highlight,
-    required double avg,
+    required double income,
+    required int days,
     required String symbol,
-    double limit = 0,
-    double monthSpent = 0,
   }) {
     if (bars.isEmpty) return const SizedBox(height: 8);
     final sel = (_selBar ?? highlight).clamp(0, bars.length - 1);
     final value = bars[sel];
-    // With a monthly budget, today is measured against what is safe to spend today:
-    // the budget left at the start of today spread over the days left (today included).
+    final daily = income > 0 ? income / days : 0.0;
+    final share = _isThisMonth ? daily : daily * 7; // each bar is a day, or a week
+    final hasShare = share > 0;
+    final over = hasShare && value > share;
+    final fraction = !hasShare ? 0.0 : (value / share).clamp(0.0, 1.0);
+    final maxBar = math.max(bars.fold<double>(0, math.max), share);
     final isToday = _isThisMonth && sel == bars.length - 1;
-    final now = DateTime.now();
-    final daysLeft = DateTime(now.year, now.month + 1, 0).day - now.day + 1;
-    final safe = isToday && limit > 0 ? math.max(0.0, (limit - (monthSpent - value)) / daysLeft) : 0.0;
-    final useSafe = isToday && limit > 0;
-    if (useSafe) avg = safe;
-    final over = avg > 0 && value > avg;
-    final fraction = avg <= 0 ? (value > 0 ? 1.0 : 0.0) : (value / avg).clamp(0.0, 1.0);
-    // Always the app colour, even over the average (only the message says so).
-    final color = AppColors.accent;
-    final maxBar = bars.fold<double>(0, math.max);
     final String caption;
     if (_isThisMonth) {
       caption =
-          sel == bars.length - 1
+          isToday
               ? 'TODAY'
               : sel == bars.length - 2
               ? 'YESTERDAY'
@@ -632,84 +626,200 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     } else {
       caption = '${sel < labels.length ? labels[sel] : ''} ${DateFormat('MMM').format(_month)}'.toUpperCase();
     }
-    final unit = _isThisMonth ? 'daily' : 'weekly';
-    final diff = (avg - value).abs();
+    final diff = _money((share - value).abs().roundToDouble(), symbol);
+    final period = _isThisMonth ? (isToday ? 'today' : 'that day') : 'that week';
     final String message;
-    if (useSafe) {
-      message =
-          safe <= 0
-              ? 'The month\'s budget is used up.'
-              : over
-              ? '${_money(diff.roundToDouble(), symbol)} over what is safe for today.'
-              : 'You can still spend ${_money(diff.roundToDouble(), symbol)} today and stay on budget.';
+    if (!hasShare) {
+      final when = isToday
+          ? 'Today'
+          : _isThisMonth
+          ? caption[0] + caption.substring(1).toLowerCase()
+          : '${sel < labels.length ? labels[sel] : ''} ${DateFormat('MMM').format(_month)}';
+      message = '$when: ${_money(value.roundToDouble(), symbol)} spent. Add ${_isThisMonth ? 'this' : 'that'} '
+          'month\'s income to see a daily limit.';
     } else if (value <= 0) {
-      message = _isThisMonth && sel == bars.length - 1 ? 'Nothing spent yet today.' : 'Nothing spent.';
-    } else if (avg <= 0) {
-      message = 'Spent ${_money(value.roundToDouble(), symbol)}.';
+      message = isToday
+          ? 'Nothing spent yet today. ${_money(share.roundToDouble(), symbol)} to spend.'
+          : 'Nothing spent $period.';
     } else if (over) {
-      message = '${_money(diff.roundToDouble(), symbol)} more than your $unit average.';
+      message = '$diff over $period\'s share of your income.';
     } else {
-      message = '${_money(diff.roundToDouble(), symbol)} less than your $unit average. Nice!';
+      message = isToday ? '$diff left for today from your income.' : '$diff under $period\'s share of your income.';
+    }
+
+    final messageText = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: Text(
+        message,
+        key: ValueKey(message),
+        maxLines: 2,
+        style: const TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+      ),
+    );
+
+    // The bars; taller when they have the whole width.
+    final barsBox = SizedBox(
+      height: hasShare ? 54 : 84,
+      child: LayoutBuilder(builder: (context, box) {
+        final top = hasShare ? 36.0 : 62.0;
+        final lineY = box.maxHeight - 18 - (maxBar <= 0 ? 0 : top * (share / maxBar));
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            if (hasShare)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: lineY,
+                child: CustomPaint(size: const Size(double.infinity, 1.5), painter: _DashPainter()),
+              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(bars.length, (i) {
+                final on = i == sel;
+                final h = maxBar <= 0 ? 6.0 : math.max(6.0, top * (bars[i] / maxBar));
+                final barColor = on ? AppColors.accent : AppColors.darkCardRaised;
+                return Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: on,
+                    label: '${i < labels.length ? labels[i] : ''}: ${_money(bars[i], symbol)}',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (i == sel) return;
+                        AppHaptics.tap();
+                        setState(() => _selBar = i);
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 450),
+                            curve: Curves.easeOutBack,
+                            width: on ? (hasShare ? 10 : 14) : (hasShare ? 8 : 12),
+                            height: h,
+                            decoration: BoxDecoration(color: barColor, borderRadius: BorderRadius.circular(6)),
+                          ),
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              i < labels.length ? labels[i] : '',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: on ? barColor : AppColors.darkFaint,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
+        );
+      }),
+    );
+
+    if (!hasShare) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [messageText, const SizedBox(height: 10), barsBox]);
     }
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 116,
-          height: 116,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: fraction),
-            duration: const Duration(milliseconds: 650),
-            curve: Curves.easeOutBack,
-            builder:
-                (context, f, child) => CustomPaint(
-                  painter: _RingPainter(fraction: f.clamp(0.0, 1.0), color: color, track: AppColors.darkCardRaised),
-                  child: child,
-                ),
-            child: Padding(
-              // Keeps the text inside the ring; long amounts shrink to fit.
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+        Semantics(
+          button: true,
+          label: 'Daily limit from income. Shows how it is worked out',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _explainShare(income: income, days: days, daily: daily, spent: value, isToday: isToday, symbol: symbol),
+            child: SizedBox(
+              width: 116,
+              height: 116,
+              child: Stack(
                 children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      caption,
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                        color: AppColors.darkMuted,
+                  Positioned.fill(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: fraction),
+                      duration: const Duration(milliseconds: 650),
+                      curve: Curves.easeOutBack,
+                      builder: (context, f, child) => CustomPaint(
+                        painter: _RingPainter(
+                          fraction: f.clamp(0.0, 1.0),
+                          color: AppColors.accent,
+                          track: AppColors.darkCardRaised,
+                        ),
+                        child: child,
+                      ),
+                      child: Padding(
+                        // Keeps the text inside the ring; long amounts shrink to fit.
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                caption,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.6,
+                                  color: AppColors.darkMuted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: MorphText(
+                                id: 'home-ring-$sel',
+                                _money(value.roundToDouble(), symbol),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'of ${_money(share.roundToDouble(), symbol)} a ${_isThisMonth ? 'day' : 'week'}',
+                                maxLines: 1,
+                                style: const TextStyle(fontSize: 10, color: AppColors.darkFaint),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: MorphText(
-                      id: 'home-ring-$sel',
-                      _money(value.roundToDouble(), symbol),
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                        color: Colors.white,
+                  // Says there's more to know: tap for how the share is worked out.
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: AppColors.darkCardRaised,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.dark, width: 2),
                       ),
+                      child: const Icon(Icons.info_outline_rounded, size: 13, color: AppColors.darkMuted),
                     ),
                   ),
-                  if (avg > 0)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'of ${_money(avg.roundToDouble(), symbol)} ${useSafe ? 'safe' : 'avg'}',
-                        maxLines: 1,
-                        style: const TextStyle(fontSize: 10, color: AppColors.darkFaint),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -719,73 +829,86 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            children: [messageText, const SizedBox(height: 10), barsBox],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// How the ring's daily limit is worked out, in plain words.
+  void _explainShare({
+    required double income,
+    required int days,
+    required double daily,
+    required double spent,
+    required bool isToday,
+    required String symbol,
+  }) {
+    AppHaptics.tap();
+    final month = DateFormat('MMMM').format(_month);
+    final left = daily - spent;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+        decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl)),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Text(
-                  message,
-                  key: ValueKey(message),
-                  maxLines: 2,
-                  style: TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
                 ),
               ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 54,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: List.generate(bars.length, (i) {
-                    final on = i == sel;
-                    final h = maxBar <= 0 ? 6.0 : math.max(6.0, 36 * (bars[i] / maxBar));
-                    final barColor = on ? AppColors.accent : AppColors.darkCardRaised;
-                    return Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: on,
-                        label: '${i < labels.length ? labels[i] : ''}: ${_money(bars[i], symbol)}',
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (i == sel) return;
-                            AppHaptics.tap();
-                            setState(() => _selBar = i);
-                          },
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 450),
-                                curve: Curves.easeOutBack,
-                                width: on ? 10 : 8,
-                                height: h,
-                                decoration: BoxDecoration(color: barColor, borderRadius: BorderRadius.circular(5)),
-                              ),
-                              const SizedBox(height: 4),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  i < labels.length ? labels[i] : '',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: on ? barColor : AppColors.darkFaint,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+              const SizedBox(height: 14),
+              const Text('Your daily limit', style: AppText.section),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('$month income ${_money(income, symbol)} ÷ $days days',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted)),
+                    const SizedBox(height: 4),
+                    Text('= ${_money(daily.roundToDouble(), symbol)} a day',
+                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.text)),
+                  ],
                 ),
+              ),
+              if (_isThisMonth) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '${isToday ? 'Today' : 'That day'} you spent ${_money(spent.roundToDouble(), symbol)}'
+                  '${left >= 0 ? ' · ${_money(left.roundToDouble(), symbol)} left' : ' · ${_money((-left).roundToDouble(), symbol)} over'}.',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'Spend about this much a day and the month\'s spending stays within what you earned. '
+                'The dashed line on the bars marks it.',
+                style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Got it')),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -1379,4 +1502,20 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) => old.fraction != fraction || old.color != color || old.track != track;
+}
+
+/// The dashed line on the Home bars at the income share.
+class _DashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Colors.white.withValues(alpha: 0.45)
+      ..strokeWidth = 1.5;
+    for (var x = 0.0; x < size.width; x += 7) {
+      canvas.drawLine(Offset(x, 0), Offset(math.min(x + 3.5, size.width), 0), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => false;
 }
