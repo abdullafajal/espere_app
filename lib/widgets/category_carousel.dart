@@ -6,7 +6,7 @@
 /// Split "new expense" screen, so picking a category feels the same everywhere.
 library;
 
-import 'block_bar.dart';
+import 'progress_bar.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -523,7 +523,7 @@ class _CategoryListSheetState extends State<_CategoryListSheet> {
                 ],
               ),
             ),
-            if (c.used != null) SizedBox(width: 64, child: BlockBar(value: c.used!, height: 5)),
+            if (c.used != null) SizedBox(width: 64, child: ProgressBar(value: c.used!, height: 5)),
           ],
         ),
       ),

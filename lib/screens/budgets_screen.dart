@@ -1,4 +1,4 @@
-import '../widgets/block_bar.dart';
+import '../widgets/progress_bar.dart';
 import 'package:flutter/material.dart';
 import '../theme/motion.dart';
 import '../widgets/espere_header.dart';
@@ -339,11 +339,11 @@ class BudgetsScreenState extends State<BudgetsScreen> {
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: BlockBar(
+            child: ProgressBar(
               value: limit <= 0 ? 0 : spent / limit,
               height: 8,
               track: AppColors.border,
-              color: AppColors.dark,
+              color: limit > 0 && spent > limit ? AppColors.dark : AppColors.accent,
             ),
           ),
           const SizedBox(height: 6),

@@ -3,9 +3,9 @@
 ///
 /// - [SectionHeader]: a title with an optional count and a small "See all ›" pill.
 /// - [Plate]: the soft panel a picture sits on inside a card (dark inside dark cards).
-/// - [ShareBar]: one bar split into parts (spent by category, left in lime), always
-///   drawn as blocks (never a plain line), with an optional month-gone mark.
-/// - [MiniBar]: the thin budget bar under a row, in blocks, with the same mark.
+/// - [ShareBar]: one smooth round-ended bar split into parts (spent by category, left in
+///   lime), with an optional month-gone mark.
+/// - [MiniBar]: the thin budget bar under a row, with the same mark.
 /// - [InsightCard]: topic, one big number, one line of why, a picture, one action.
 /// - [CategoryUsageRow]: round icon, name, budget bar, amount and share; taps open the
 ///   category's biggest entries in place.
@@ -153,62 +153,49 @@ class BarPart {
   const BarPart(this.value, this.color);
 }
 
-/// Paints progress the app's way: a row of rounded blocks (never a plain line), each
-/// filled to the exact share it covers, so 61% is six blocks and a tenth of the seventh.
-/// [parts] are (from, to, colour) in 0–1; [mark] is an optional tick (e.g. how much of
-/// the month has gone).
-class BlocksPainter extends CustomPainter {
+/// Paints progress the app's way: one smooth bar with round ends (never blocks or a
+/// hairline), filled to the exact share. [parts] are (from, to, colour) in 0–1 and sit side
+/// by side with a hair-thin gap; [mark] is an optional tick (how much of the month has gone).
+class BarPainter extends CustomPainter {
   final List<(double, double, Color)> parts;
-  final int blocks;
-  final double gap;
   final Color track;
   final double reveal;
   final double? mark;
   final Color markColor;
   final Color markRing;
+  final double gap;
 
-  BlocksPainter({
+  BarPainter({
     required this.parts,
-    required this.blocks,
     required this.track,
-    this.gap = 2.5,
     this.reveal = 1,
     this.mark,
     this.markColor = Colors.white,
     this.markRing = AppColors.dark,
+    this.gap = 2,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = size.height;
-    final w = (size.width - gap * (blocks - 1)) / blocks;
-    final r = Radius.circular(math.min(3.5, h / 2));
+    final h = size.height, w = size.width;
+    final whole = RRect.fromLTRBR(0, 0, w, h, Radius.circular(h / 2));
+    canvas.drawRRect(whole, Paint()..color = track);
+    canvas.save();
+    canvas.clipRRect(whole);
     final upTo = reveal.clamp(0.0, 1.0);
-    for (var k = 0; k < blocks; k++) {
-      final x = k * (w + gap);
-      final rr = RRect.fromLTRBR(x, 0, x + w, h, r);
-      canvas.drawRRect(rr, Paint()..color = track);
-      final from = k / blocks, to = (k + 1) / blocks;
-      canvas.save();
-      canvas.clipRRect(rr);
-      for (final (a, b, c) in parts) {
-        final s = math.max(a, from), e = math.min(math.min(b, upTo), to);
-        if (e <= s) continue;
-        final px = x + (s - from) * blocks * w, pe = x + (e - from) * blocks * w;
-        canvas.drawRect(Rect.fromLTRB(px, 0, pe, h), Paint()..color = c);
-      }
-      canvas.restore();
+    for (var i = 0; i < parts.length; i++) {
+      final (a, b, c) = parts[i];
+      final e = math.min(b, upTo);
+      if (e <= a) continue;
+      // A hair-thin gap after each part except the last one showing.
+      final last = i == parts.length - 1 || parts[i + 1].$1 >= upTo;
+      final right = e * w - (last ? 0 : gap);
+      if (right <= a * w) continue;
+      canvas.drawRRect(RRect.fromLTRBR(a * w, 0, right, h, Radius.circular(h / 2)), Paint()..color = c);
     }
+    canvas.restore();
     if (mark != null) {
-      final m = mark!.clamp(0.0, 1.0);
-      // Sit in the gap between blocks nearest the mark, so it never cuts a block in two.
-      final k = (m * blocks).round().clamp(0, blocks);
-      final mx =
-          k == 0
-              ? 0.0
-              : k == blocks
-              ? size.width
-              : k * (w + gap) - gap / 2;
+      final mx = (mark!.clamp(0.0, 1.0) * w).clamp(1.5, w - 1.5);
       final line = RRect.fromLTRBR(mx - 1.5, -5, mx + 1.5, h + 5, const Radius.circular(2));
       canvas.drawRRect(line.inflate(2.5), Paint()..color = markRing);
       canvas.drawRRect(line, Paint()..color = markColor);
@@ -216,19 +203,18 @@ class BlocksPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(BlocksPainter old) =>
-      old.reveal != reveal || old.mark != mark || old.parts != parts || old.blocks != blocks || old.track != track;
+  bool shouldRepaint(BarPainter old) =>
+      old.reveal != reveal || old.mark != mark || old.parts != parts || old.track != track;
 }
 
-/// One bar made of parts (spent by category, then what's left), drawn as blocks, with an
-/// optional mark for how much of the month has gone. Grows in from the left once.
+/// One bar made of parts (spent by category, then what's left), as one smooth bar, with
+/// an optional mark for how much of the month has gone. Grows in from the left once.
 class ShareBar extends StatelessWidget {
   final List<BarPart> parts;
   final double height;
   final double? mark;
   final Color track;
   final Color markRing;
-  final int blocks;
 
   const ShareBar({
     super.key,
@@ -237,7 +223,6 @@ class ShareBar extends StatelessWidget {
     this.mark,
     this.track = KitColors.track,
     this.markRing = AppColors.dark,
-    this.blocks = 20,
   });
 
   @override
@@ -261,14 +246,7 @@ class ShareBar extends StatelessWidget {
           builder:
               (context, t, _) => CustomPaint(
                 size: Size(double.infinity, height),
-                painter: BlocksPainter(
-                  parts: spans,
-                  blocks: blocks,
-                  track: track,
-                  reveal: t,
-                  mark: mark,
-                  markRing: markRing,
-                ),
+                painter: BarPainter(parts: spans, track: track, reveal: t, mark: mark, markRing: markRing),
               ),
         ),
       ),
@@ -276,8 +254,8 @@ class ShareBar extends StatelessWidget {
   }
 }
 
-/// The thin bar under a row: spent of a budget in blocks (lime, or ink when over), with a
-/// grey mark for how much of the month has gone.
+/// The thin bar under a row: spent of a budget (lime, or ink when over), with a grey mark
+/// for how much of the month has gone.
 class MiniBar extends StatelessWidget {
   final double fraction;
   final bool over;
@@ -298,9 +276,8 @@ class MiniBar extends StatelessWidget {
           builder:
               (context, f, _) => CustomPaint(
                 size: Size(double.infinity, height),
-                painter: BlocksPainter(
+                painter: BarPainter(
                   parts: [(0, f, over ? AppColors.dark : AppColors.accent)],
-                  blocks: 10,
                   track: KitColors.plate,
                   mark: mark,
                   markColor: AppColors.mutedLight,

@@ -33,7 +33,7 @@ import '../services/receipt_service.dart';
 import '../services/transaction_store.dart';
 import '../services/budget_service.dart';
 import '../widgets/home_lens.dart';
-import '../widgets/block_bar.dart';
+import '../widgets/progress_bar.dart';
 import '../widgets/ui_kit.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -728,7 +728,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
               style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.mutedLight),
             ),
           ),
-          Expanded(child: BlockBar(value: v / mx, height: 10, color: c, track: KitColors.track)),
+          Expanded(child: ProgressBar(value: v / mx, height: 10, color: c, track: KitColors.track)),
           SizedBox(
             width: 54,
             child: Text(

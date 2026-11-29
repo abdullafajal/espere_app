@@ -15,14 +15,21 @@ the app must look and behave the same everywhere. Read this before touching UI.
   or `KitColors` and reuse it.
 
 ### Progress and bars
-- **Never a plain/straight line bar.** No `LinearProgressIndicator`, no
-  `FractionallySizedBox` bars, no thin `Container` lines for progress.
-- Use the block bars, which fill to the exact share (61% = six blocks and a tenth):
-  - `BlockBar` (`lib/widgets/block_bar.dart`) — one value (budgets, limits, a week's share).
-  - `ShareBar` (`ui_kit.dart`) — several parts in one bar (spent by category, left in lime),
-    with an optional month-gone mark.
+- **One bar style everywhere: a smooth bar with round ends**, filled to the exact share
+  (the owner picked this over blocks and capsules). No block/segmented bars, no
+  `LinearProgressIndicator`, no hairline `Container` lines, no hand-made bars.
+- Use only:
+  - `ProgressBar` (`lib/widgets/progress_bar.dart`) — one value (budgets, limits, a
+    week's or today's share).
+  - `ShareBar` (`ui_kit.dart`) — several parts in one bar (spent by category, what's left
+    in lime) side by side with a hair-thin gap, with an optional month-gone mark.
   - `MiniBar` (`ui_kit.dart`) — the thin bar under a row, with the month-gone mark.
-- Bars always show the exact share, never rounded to whole blocks.
+  - Anything custom-drawn goes through `BarPainter` (`ui_kit.dart`).
+- The month-gone mark is a white tick with a ring (grey on white cards), never a line
+  across the whole card.
+- Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
+  the same rule on every screen (not dark at 80%).
+- Bars show the exact share, never rounded.
 - Charts (vertical bars, lines) are fine; they are not progress bars.
 
 ### Icons
@@ -84,7 +91,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
 3. Screen previews: `flutter test test_preview/screens_preview_test.dart --update-goldens --plain-name <name>`
    (goldens are git-ignored); look at the ones you changed.
 4. Grep for the things above before pushing, e.g.
-   `grep -rn "LinearProgressIndicator\|FractionallySizedBox\|Colors.orange\|Color(0xFF" lib/screens lib/widgets`.
+   `grep -rn "LinearProgressIndicator\|BlockBar\|Colors.orange\|Color(0xFF" lib/screens lib/widgets`.
 
 ## Releases
 - **Bump `version:` in `pubspec.yaml` (both name and build number) for every change that

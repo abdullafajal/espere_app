@@ -18,7 +18,7 @@ import 'package:intl/intl.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
-import 'block_bar.dart';
+import 'progress_bar.dart';
 import 'ui_kit.dart';
 
 /// A category's spending in the month (largest first).
@@ -597,7 +597,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
         ),
         if (share > 0) ...[
           const SizedBox(height: 10),
-          BlockBar(value: total / (share * 7), height: 8, color: KitColors.paper, track: AppColors.darkCardRaised),
+          ProgressBar(value: total / (share * 7), height: 8, color: KitColors.paper, track: AppColors.darkCardRaised),
         ],
         const SizedBox(height: 8),
         Text(
@@ -654,7 +654,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
             curve: AppMotion.easeOut,
             builder:
                 (context, f, _) =>
-                    BlockBar(value: f, height: 14, color: AppColors.accent, track: AppColors.darkCardRaised),
+                    ProgressBar(value: f, height: 14, color: AppColors.accent, track: AppColors.darkCardRaised),
           ),
           const SizedBox(height: 10),
           Text.rich(
