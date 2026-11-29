@@ -33,6 +33,12 @@ void main() {
         await t.tap(find.bySemanticsLabel('Week'));
         await t.pumpAndSettle();
       }));
+  testWidgets('home_week_tap', (t) => shot(t, 'home_week_tap', const DashboardScreen(), act: (t) async {
+        await t.tap(find.bySemanticsLabel('Week'));
+        await t.pumpAndSettle();
+        await t.tap(find.bySemanticsLabel(RegExp(r'^\w+day \d+ \w+: ')).at(5));
+        await t.pumpAndSettle();
+      }));
   testWidgets('nav_small', (t) => shot(t, 'nav_small', MediaQuery(
         data: const MediaQueryData(size: Size(320, 200), textScaler: TextScaler.linear(1.3)),
         child: Column(children: [
