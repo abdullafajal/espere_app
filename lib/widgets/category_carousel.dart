@@ -247,7 +247,7 @@ class _CategoryCarouselState extends State<CategoryCarousel> with SingleTickerPr
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: item.note != null ? FontWeight.w700 : FontWeight.w500,
-                        color: item.note != null ? const Color(0xFF1D6B45) : AppColors.muted,
+                        color: item.note != null ? AppColors.text : AppColors.muted,
                       ),
                     ),
                   ),
@@ -274,7 +274,7 @@ class _CategoryCarouselState extends State<CategoryCarousel> with SingleTickerPr
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: item.note != null ? FontWeight.w700 : FontWeight.w500,
-                        color: item.note != null ? const Color(0xFF1D6B45) : AppColors.muted,
+                        color: item.note != null ? AppColors.text : AppColors.muted,
                       ),
                     );
                   },
