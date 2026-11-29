@@ -37,6 +37,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - **Category icons are always circles**: `AppColors.categoryFill` background,
   `AppColors.categoryInk` icon. Never a rounded square, never dark or coloured when a
   budget is over. A small colour dot on the circle is allowed (category colour in a chart).
+- Row icons everywhere else (Settings rows, list rows) are circles too, on `AppColors.surface`.
 - Material Rounded icons only.
 
 ### Money and numbers

@@ -578,7 +578,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Container(
                   width: 38,
                   height: 38,
-                  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
                   child: Icon(icon, size: 21, color: AppColors.dark),
                 ),
                 const SizedBox(width: 12),
