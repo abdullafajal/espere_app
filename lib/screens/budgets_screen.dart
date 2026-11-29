@@ -401,10 +401,10 @@ class BudgetsScreenState extends State<BudgetsScreen> {
     final all = _all;
     int count(String k) => all.where((b) => _kind(b) == k).length;
     final options = [
-      ('all', 'All ${all.length}'),
-      if (count('over') > 0) ('over', 'Over ${count('over')}'),
-      if (count('near') > 0) ('near', 'Close ${count('near')}'),
-      if (count('ok') > 0) ('ok', 'On track ${count('ok')}'),
+      ('all', 'All ${all.length}', Icons.donut_large_rounded),
+      if (count('over') > 0) ('over', 'Over ${count('over')}', Icons.trending_up_rounded),
+      if (count('near') > 0) ('near', 'Close ${count('near')}', Icons.hourglass_bottom_rounded),
+      if (count('ok') > 0) ('ok', 'On track ${count('ok')}', Icons.thumb_up_rounded),
     ];
     if (!options.any((o) => o.$1 == _filter)) _filter = 'all';
     return Padding(
@@ -412,6 +412,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
       child: SegmentTabs(
         labels: [for (final o in options) o.$2],
+        icons: [for (final o in options) o.$3],
         index: options.indexWhere((o) => o.$1 == _filter),
         onChanged:
             (i) => setState(() {

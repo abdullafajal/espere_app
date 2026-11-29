@@ -64,8 +64,10 @@ the app must look and behave the same everywhere. Read this before touching UI.
 ### Buttons and controls
 - Save / Add / Update buttons are text only — **no tick icon**.
 - Everything pressable is wrapped in `SpringPress` (scales down a little and springs back).
-- Tabs and segmented switches look like the nav bar: dark track, raised indicator that
-  slides (`AppMotion.easeInOut`).
+- Tabs and segmented switches look and move like the nav bar: use `SegmentTabs`
+  (`ui_kit.dart`) with an icon for every tab. Dark track; the accent pill rides the spring
+  (`AppMotion.move`) to the picked tab, which widens and shows icon + label in a row; the
+  others show a muted icon over a small label. One haptic tick when it lands.
 - Picking a category uses `CategoryCarousel` everywhere (most-used first, loops), never a
   dropdown or grid.
 - Swipeable decks/carousels show a swipe icon with "Swipe" next to their dots and nudge

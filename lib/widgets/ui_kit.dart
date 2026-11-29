@@ -781,89 +781,35 @@ class DayHeader extends StatelessWidget {
   }
 }
 
-/// Tabs and filters, styled like the nav bar: a dark track with a lime pill that slides to
-/// the picked one. Use for every switch between a few views or filters.
-class SegmentTabs extends StatelessWidget {
+/// A tab switch that looks and moves like the bottom nav bar: a dark track, and the
+/// accent pill rides the app's spring ([AppMotion.move]) to the picked tab. The picked
+/// tab widens and shows its icon and label in a row; the others show a muted icon over a
+/// small label. One light tick when the pill lands.
+class SegmentTabs extends StatefulWidget {
   final List<String> labels;
+  final List<IconData> icons;
   final int index;
   final ValueChanged<int> onChanged;
   final double height;
 
-  const SegmentTabs({super.key, required this.labels, required this.index, required this.onChanged, this.height = 44});
+  /// The track colour; defaults to ink. Inside a dark card, pass [KitColors.plateDark].
+  final Color? track;
+
+  const SegmentTabs({
+    super.key,
+    required this.labels,
+    required this.icons,
+    required this.index,
+    required this.onChanged,
+    this.height = 56,
+    this.track,
+  }) : assert(labels.length == icons.length);
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 8) / labels.length;
-        return Container(
-          height: height,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(height / 2)),
-          child: Stack(
-            children: [
-              SpringSlot(
-                index: index,
-                width: w,
-                child: Container(
-                  decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(height / 2)),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < labels.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: i == index,
-                        label: labels[i],
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (i == index) return;
-                            onChanged(i);
-                          },
-                          child: Center(
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: i == index ? AppColors.dark : AppColors.darkMuted,
-                              ),
-                              child: Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  State<SegmentTabs> createState() => _SegmentTabsState();
 }
 
-/// The sliding indicator of a tab bar, moved on the same spring as the nav bar pill
-/// ([AppMotion.move]): it travels to the new tab with a little overshoot and gives one
-/// light tick when it lands. Put it first in the tab bar's [Stack].
-class SpringSlot extends StatefulWidget {
-  final int index;
-  final double width;
-  final Widget child;
-
-  const SpringSlot({super.key, required this.index, required this.width, required this.child});
-
-  @override
-  State<SpringSlot> createState() => _SpringSlotState();
-}
-
-class _SpringSlotState extends State<SpringSlot> with SingleTickerProviderStateMixin {
+class _SegmentTabsState extends State<SegmentTabs> with SingleTickerProviderStateMixin {
   late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
   bool _landed = true;
 
@@ -879,7 +825,7 @@ class _SpringSlotState extends State<SpringSlot> with SingleTickerProviderStateM
   }
 
   @override
-  void didUpdateWidget(SpringSlot old) {
+  void didUpdateWidget(SegmentTabs old) {
     super.didUpdateWidget(old);
     if (old.index != widget.index) {
       _landed = false;
@@ -895,12 +841,122 @@ class _SpringSlotState extends State<SpringSlot> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _pos,
-      builder:
-          (context, child) =>
-              Positioned(left: widget.width * _pos.value, top: 0, bottom: 0, width: widget.width, child: child!),
-      child: widget.child,
+    final n = widget.labels.length;
+    return Container(
+      height: widget.height,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: widget.track ?? AppColors.dark,
+        borderRadius: BorderRadius.circular(widget.height / 2),
+      ),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.1,
+        child: AnimatedBuilder(
+          animation: _pos,
+          builder: (context, _) {
+            final p = _pos.value;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (var i = 0; i < n; i++) _item(i, (1 - (p - i).abs()).clamp(0.0, 1.0))],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// `a` (0-1): how much of the pill is on this tab, exactly like a nav bar slot.
+  Widget _item(int i, double a) {
+    final label = widget.labels[i];
+    final icon = widget.icons[i];
+    final selected = i == widget.index;
+    return Expanded(
+      flex: (1000 + 900 * a).round(),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: SpringPress(
+          haptic: HapticKind.none,
+          onTap: selected ? null : () => widget.onChanged(i),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (a > 0)
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: a,
+                    child: Transform.scale(
+                      scale: 0.82 + 0.18 * a,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          borderRadius: BorderRadius.circular(widget.height / 2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (a < 1)
+                Opacity(
+                  opacity: 1 - a,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 19, color: AppColors.darkMuted),
+                        const SizedBox(height: 1),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
+                            color: AppColors.darkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (a > 0)
+                Opacity(
+                  opacity: a,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 19, color: AppColors.dark),
+                          const SizedBox(width: 5),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.dark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

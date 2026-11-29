@@ -224,59 +224,14 @@ class _HomeLensCardState extends State<HomeLensCard> {
     );
   }
 
-  Widget _tabs() {
-    const names = ['Month', 'Week', 'Today'];
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 6) / 3;
-        return Container(
-          height: 38,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
-          child: Stack(
-            children: [
-              SpringSlot(
-                index: _lens,
-                width: w,
-                child: Container(
-                  decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13)),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < 3; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: i == _lens,
-                        label: names[i],
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _show(i),
-                          child: Center(
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: i == _lens ? Colors.white : AppColors.darkMuted,
-                              ),
-                              child: Text(names[i]),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _tabs() => SegmentTabs(
+    labels: const ['Month', 'Week', 'Today'],
+    icons: const [Icons.calendar_month_rounded, Icons.view_week_rounded, Icons.today_rounded],
+    index: _lens,
+    onChanged: _show,
+    height: 52,
+    track: KitColors.plateDark,
+  );
 
   Widget _monthChip() {
     final now = DateTime.now();
@@ -289,9 +244,9 @@ class _HomeLensCardState extends State<HomeLensCard> {
         haptic: HapticKind.none,
         onTap: widget.onPickMonth,
         child: Container(
-          height: 38,
+          height: 52,
           padding: const EdgeInsets.only(left: 11, right: 7),
-          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(26)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -476,6 +431,9 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   // ─── Week ─────────────────────────────────────────────────────────────────
 
+  /// Room on the left of the week chart for the daily share's amount.
+  static const _gutter = 66.0;
+
   Widget _week() {
     final today = DateUtils.dateOnly(DateTime.now());
     final end = today.subtract(Duration(days: 7 * _weeksBack));
@@ -543,70 +501,91 @@ class _HomeLensCardState extends State<HomeLensCard> {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
+              // The daily share: a dashed line over the bars, its amount in a gutter on
+              // the left so it never sits on a bar.
               if (share > 0)
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 18 + chartH * share / maxV,
+                  bottom: 18 + chartH * share / maxV - 8,
+                  height: 16,
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(color: KitColors.paper, borderRadius: BorderRadius.circular(6)),
-                        child: Text(
-                          '${_m(share)}/day',
-                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.dark),
+                      SizedBox(
+                        width: _gutter - 6,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(color: KitColors.paper, borderRadius: BorderRadius.circular(6)),
+                            child: Text(
+                              '${_m(share)}/day',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.dark),
+                            ),
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 6),
                       const Expanded(child: _Dashes()),
                     ],
                   ),
                 ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: sel == i,
-                        label: '${DateFormat('EEEE d MMM').format(dates[i])}: ${_m(vals[i])}',
-                        excludeSemantics: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            AppHaptics.tap();
-                            setState(() => _weekDay = _weekDay == i ? null : i);
-                          },
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 450),
-                                curve: AppMotion.easeOut,
-                                width: 26,
-                                height: maxV <= 0 ? 6 : math.max(6, chartH * vals[i] / maxV),
-                                decoration: BoxDecoration(
-                                  color: share > 0 && vals[i] > share ? AppColors.accent : AppColors.darkCardRaised,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: sel == i ? Border.all(color: Colors.white, width: 2) : null,
+              Padding(
+                padding: const EdgeInsets.only(left: _gutter),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < 7; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: sel == i,
+                          label: '${DateFormat('EEEE d MMM').format(dates[i])}: ${_m(vals[i])}',
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              AppHaptics.tap();
+                              setState(() => _weekDay = _weekDay == i ? null : i);
+                            },
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 450),
+                                  curve: AppMotion.easeOut,
+                                  width: 26,
+                                  height: maxV <= 0 ? 6 : math.max(6, chartH * vals[i] / maxV),
+                                  // The tapped day fills with the accent; the rest step back.
+                                  decoration: BoxDecoration(
+                                    color:
+                                        sel == i
+                                            ? AppColors.accent
+                                            : sel != null
+                                            ? AppColors.darkCardRaised
+                                            : share > 0 && vals[i] > share
+                                            ? AppColors.accent
+                                            : AppColors.darkCardRaised,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                DateFormat('E').format(dates[i])[0],
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: sel == i || dates[i] == today ? Colors.white : AppColors.darkFaint,
+                                const SizedBox(height: 6),
+                                Text(
+                                  DateFormat('E').format(dates[i])[0],
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: sel == i || dates[i] == today ? Colors.white : AppColors.darkFaint,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -621,7 +600,7 @@ class _HomeLensCardState extends State<HomeLensCard> {
               ? '${vals.where((x) => x > share).length} of 7 days went over your daily share · '
                   'the week used ${(total / (share * 7) * 100).round()}% of its share.'
               : 'Add this month\'s income to see a daily share.',
-          style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+          style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: KitColors.paper),
         ),
       ],
     );
@@ -684,13 +663,13 @@ class _HomeLensCardState extends State<HomeLensCard> {
                 TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).'),
               ],
             ),
-            style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+            style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: KitColors.paper),
           ),
         ] else ...[
           const SizedBox(height: 8),
           const Text(
             'Add this month\'s income to see today\'s share.',
-            style: TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+            style: TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: KitColors.paper),
           ),
         ],
         if (d.today.isNotEmpty) ...[
