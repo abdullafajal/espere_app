@@ -983,7 +983,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       amount: _money(c.$3.roundToDouble(), sym),
                       share: '${(c.$3 / total * 100).round()}%',
                       budgetFraction: hasBudget ? b.spent / b.limit : null,
-                      mark: null,
+                      mark: hasBudget && l.isThisMonth ? l.day / l.days : null,
                       note:
                           !hasBudget
                               ? null

@@ -23,11 +23,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
     week's or today's share).
   - `ShareBar` (`ui_kit.dart`) — several parts in one bar (spent by category, what's left
     in lime) side by side with a hair-thin gap, with an optional month-gone mark.
-  - `MiniBar` (`ui_kit.dart`) — the thin bar under a row, with the month-gone mark.
+  - `MiniBar` (`ui_kit.dart`) — the thin bar under a row (Home rows, Budgets list), with the month-gone mark.
   - Anything custom-drawn goes through `BarPainter` (`ui_kit.dart`).
-- The month-gone mark (a white tick with a ring) appears only on a bar that has a label
-  saying what it is ("29 of 30 days gone"). Row bars (`MiniBar`, `ProgressBar` in lists)
-  are a plain bar with no tick, no end marks, nothing beside them.
+- The month-gone mark (a tick with a ring) is on **every** month bar of the current month,
+  the same on each: the big labelled bar ("29 of 30 days gone") and every row bar with a
+  budget (Home "Where it's going", Budgets list, via `MiniBar(mark:)`: a grey tick, no ring). Never on some rows
+  and not others; none for past months. Nothing else at a bar's end.
 - Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
   the same rule on every screen (not dark at 80%).
 - Bars show the exact share, never rounded.

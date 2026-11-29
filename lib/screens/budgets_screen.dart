@@ -40,6 +40,14 @@ class BudgetsScreenState extends State<BudgetsScreen> {
   final Map<int, GlobalKey<ThanosSnapWidgetState>> _budgetSnapKeys = {};
   DateTime _currentMonth = DateTime.now();
 
+  /// Share of the shown month that has gone (the tick on every budget bar); null unless
+  /// it's this month.
+  double? get _monthGone {
+    final now = DateTime.now();
+    if (now.year != _currentMonth.year || now.month != _currentMonth.month) return null;
+    return now.day / DateUtils.getDaysInMonth(now.year, now.month);
+  }
+
   /// The whole-month budget (limit 0 = none) and the month's spending.
   BudgetInfo _overall = const BudgetInfo(name: 'Month', limit: 0, spent: 0);
 
@@ -97,24 +105,27 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       final cat = b['category'];
       final id = int.tryParse(((cat is Map ? cat['id'] : null) ?? b['category_id'])?.toString() ?? '');
       final local = id == null ? null : _local[id];
-      out.add(local ??
-          BudgetInfo(
-            id: int.tryParse(b['id']?.toString() ?? ''),
-            categoryId: id,
-            name: (cat is Map ? cat['name'] : null)?.toString() ?? 'Category',
-            icon: (cat is Map ? cat['icon'] : null)?.toString() ?? 'category',
-            limit: double.tryParse(b['amount'].toString()) ?? 0,
-            spent: double.tryParse(b['spent']?.toString() ?? '') ?? 0,
-            repeat: b['repeat'] != false,
-            carried: double.tryParse(b['carried']?.toString() ?? '') ?? 0,
-          ));
+      out.add(
+        local ??
+            BudgetInfo(
+              id: int.tryParse(b['id']?.toString() ?? ''),
+              categoryId: id,
+              name: (cat is Map ? cat['name'] : null)?.toString() ?? 'Category',
+              icon: (cat is Map ? cat['icon'] : null)?.toString() ?? 'category',
+              limit: double.tryParse(b['amount'].toString()) ?? 0,
+              spent: double.tryParse(b['spent']?.toString() ?? '') ?? 0,
+              repeat: b['repeat'] != false,
+              carried: double.tryParse(b['carried']?.toString() ?? '') ?? 0,
+            ),
+      );
     }
     return out..sort(BudgetInfo.byUse);
   }
 
-  static String _kind(BudgetInfo b) => b.limit <= 0
-      ? 'ok'
-      : b.spent > b.limit
+  static String _kind(BudgetInfo b) =>
+      b.limit <= 0
+          ? 'ok'
+          : b.spent > b.limit
           ? 'over'
           : (b.fraction >= 0.8 ? 'near' : 'ok');
 
@@ -122,10 +133,11 @@ class BudgetsScreenState extends State<BudgetsScreen> {
 
   /// Runs [action] with the budget map behind a deck card.
   void _withBudget(BudgetInfo b, void Function(Map<String, dynamic>) action) {
-    final m = _budgets.where((x) {
-      final cat = x['category'];
-      return ((cat is Map ? cat['id'] : null) ?? x['category_id'])?.toString() == b.categoryId?.toString();
-    }).firstOrNull;
+    final m =
+        _budgets.where((x) {
+          final cat = x['category'];
+          return ((cat is Map ? cat['id'] : null) ?? x['category_id'])?.toString() == b.categoryId?.toString();
+        }).firstOrNull;
     if (m != null) action(m);
   }
 
@@ -137,15 +149,16 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       final List list = cached['budgets'] ?? [];
       final currentMonthStr = "${_currentMonth.year}-${_currentMonth.month.toString().padLeft(2, '0')}";
       setState(() {
-        _budgets = List<Map<String, dynamic>>.from(list).where((b) {
-          if (b['month'] == null) return true;
-          return b['month'].toString().startsWith(currentMonthStr);
-        }).toList()
-          ..sort((a, b) {
-            int cmp = (a['name'] ?? '').compareTo(b['name'] ?? '');
-            if (cmp != 0) return cmp;
-            return (b['id'] ?? 0).compareTo(a['id'] ?? 0);
-          });
+        _budgets =
+            List<Map<String, dynamic>>.from(list).where((b) {
+                if (b['month'] == null) return true;
+                return b['month'].toString().startsWith(currentMonthStr);
+              }).toList()
+              ..sort((a, b) {
+                int cmp = (a['name'] ?? '').compareTo(b['name'] ?? '');
+                if (cmp != 0) return cmp;
+                return (b['id'] ?? 0).compareTo(a['id'] ?? 0);
+              });
         _currencySymbol = (cached['currency_symbol'] as String?) ?? '₹';
       });
     }
@@ -159,15 +172,16 @@ class BudgetsScreenState extends State<BudgetsScreen> {
         final List list = res.data!['budgets'] ?? [];
         final currentMonthStr = "${_currentMonth.year}-${_currentMonth.month.toString().padLeft(2, '0')}";
         setState(() {
-          _budgets = List<Map<String, dynamic>>.from(list).where((b) {
-            if (b['month'] == null) return true;
-            return b['month'].toString().startsWith(currentMonthStr);
-          }).toList()
-            ..sort((a, b) {
-              int cmp = (a['name'] ?? '').compareTo(b['name'] ?? '');
-              if (cmp != 0) return cmp;
-              return (b['id'] ?? 0).compareTo(a['id'] ?? 0);
-            });
+          _budgets =
+              List<Map<String, dynamic>>.from(list).where((b) {
+                  if (b['month'] == null) return true;
+                  return b['month'].toString().startsWith(currentMonthStr);
+                }).toList()
+                ..sort((a, b) {
+                  int cmp = (a['name'] ?? '').compareTo(b['name'] ?? '');
+                  if (cmp != 0) return cmp;
+                  return (b['id'] ?? 0).compareTo(a['id'] ?? 0);
+                });
           _currencySymbol = (res.data!['currency_symbol'] as String?) ?? '₹';
         });
         await CacheService.cacheBudgets(res.data!);
@@ -187,24 +201,18 @@ class BudgetsScreenState extends State<BudgetsScreen> {
     if (cachedCats != null && mounted) {
       setState(() {
         final List catsRaw = cachedCats['categories'] ?? [];
-        _categories =
-            catsRaw
-                .map<Map<String, dynamic>>((c) => Map<String, dynamic>.from(c))
-                .toList();
+        _categories = catsRaw.map<Map<String, dynamic>>((c) => Map<String, dynamic>.from(c)).toList();
       });
     }
     if (mounted) setState(() => _isLoadingCats = false);
-    
+
     // 2. Fetch from API silently
     if (ConnectivityService.isOnline) {
       final res = await ApiService.getCategories();
       if (res.isSuccess && mounted && !await SyncService.hasPending('category')) {
         setState(() {
           final List catsRaw = res.data!['categories'] ?? [];
-          _categories =
-              catsRaw
-                  .map<Map<String, dynamic>>((c) => Map<String, dynamic>.from(c))
-                  .toList();
+          _categories = catsRaw.map<Map<String, dynamic>>((c) => Map<String, dynamic>.from(c)).toList();
         });
         CacheService.cacheCategories(res.data!);
       }
@@ -233,10 +241,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       builder:
           (ctx) => AlertDialog(
             backgroundColor: AppColors.card,
-            title: const Text(
-              'Delete Budget',
-              style: TextStyle(color: AppColors.text),
-            ),
+            title: const Text('Delete Budget', style: TextStyle(color: AppColors.text)),
             content: const Text(
               'Are you sure you want to delete this budget?',
               style: TextStyle(color: AppColors.muted),
@@ -244,17 +249,11 @@ class BudgetsScreenState extends State<BudgetsScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: AppColors.muted),
-                ),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.muted)),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(
-                  'Delete',
-                  style: TextStyle(color: AppColors.error),
-                ),
+                child: const Text('Delete', style: TextStyle(color: AppColors.error)),
               ),
             ],
           ),
@@ -263,11 +262,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
     if (confirm == true) {
       await snapKey.currentState?.startSnap();
       // Offline mode: queue deletion
-      await SyncService.queueOperation(
-        action: 'delete',
-        entity: 'budget',
-        entityId: id,
-      );
+      await SyncService.queueOperation(action: 'delete', entity: 'budget', entityId: id);
 
       // Remove from cache
       await CacheService.removeBudgetFromCache(id);
@@ -300,12 +295,13 @@ class BudgetsScreenState extends State<BudgetsScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => BudgetDetailScreen(
-          budget: budget,
-          month: _currentMonth,
-          currencySymbol: _currencySymbol,
-          onEdit: () => _showBudgetForm(budget),
-        ),
+        builder:
+            (_) => BudgetDetailScreen(
+              budget: budget,
+              month: _currentMonth,
+              currencySymbol: _currencySymbol,
+              onEdit: () => _showBudgetForm(budget),
+            ),
       ),
     ).then((_) => _loadBudgets());
   }
@@ -365,7 +361,10 @@ class BudgetsScreenState extends State<BudgetsScreen> {
                   ),
                 ),
                 if (_isThisMonth)
-                  Text('$daysLeft ${daysLeft == 1 ? 'day' : 'days'} left', style: AppText.rowSub.copyWith(fontSize: 11.5)),
+                  Text(
+                    '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} left',
+                    style: AppText.rowSub.copyWith(fontSize: 11.5),
+                  ),
               ],
             ),
           ),
@@ -375,27 +374,27 @@ class BudgetsScreenState extends State<BudgetsScreen> {
   }
 
   Widget _statBox(String label, String value) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: AppShadows.soft,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: AppShadows.soft,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, maxLines: 1, style: AppText.rowSub.copyWith(fontSize: 11)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MorphText(id: 'bsum-$label', value, style: AppText.amount.copyWith(fontSize: 15)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, maxLines: 1, style: AppText.rowSub.copyWith(fontSize: 11)),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: MorphText(id: 'bsum-$label', value, style: AppText.amount.copyWith(fontSize: 15)),
-              ),
-            ],
-          ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   /// All / Over / Close / On track, with counts, as tabs like everywhere else.
   Widget _filters() {
@@ -414,38 +413,39 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       child: SegmentTabs(
         labels: [for (final o in options) o.$2],
         index: options.indexWhere((o) => o.$1 == _filter),
-        onChanged: (i) => setState(() {
-          _filter = options[i].$1;
-          _deckIndex = 0;
-        }),
+        onChanged:
+            (i) => setState(() {
+              _filter = options[i].$1;
+              _deckIndex = 0;
+            }),
       ),
     );
   }
 
   Widget _emptyCategories() => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl)),
-        child: Column(
-          children: [
-            const Text('No category budgets yet', style: AppText.rowTitle),
-            const SizedBox(height: 4),
-            const Text(
-              'Give Food, Travel or any category its own limit. It repeats every month.',
-              textAlign: TextAlign.center,
-              style: AppText.rowSub,
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 46,
-              child: ElevatedButton.icon(
-                onPressed: () => _showBudgetForm(),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Create budget'),
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl)),
+    child: Column(
+      children: [
+        const Text('No category budgets yet', style: AppText.rowTitle),
+        const SizedBox(height: 4),
+        const Text(
+          'Give Food, Travel or any category its own limit. It repeats every month.',
+          textAlign: TextAlign.center,
+          style: AppText.rowSub,
         ),
-      );
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 46,
+          child: ElevatedButton.icon(
+            onPressed: () => _showBudgetForm(),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Create budget'),
+          ),
+        ),
+      ],
+    ),
+  );
 
   /// Sets (or removes) the whole-month budget, with a suggestion from past months.
   Future<void> _setOverall() async {
@@ -461,12 +461,13 @@ class BudgetsScreenState extends State<BudgetsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _OverallSheet(
-        current: _overall.limit,
-        average: avg,
-        months: past.length,
-        currencySymbol: _currencySymbol,
-      ),
+      builder:
+          (_) => _OverallSheet(
+            current: _overall.limit,
+            average: avg,
+            months: past.length,
+            currencySymbol: _currencySymbol,
+          ),
     );
     if (amount == null) return;
     await BudgetService.setOverall(amount);
@@ -539,11 +540,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
                   DateFormat('MMMM yyyy').format(_currentMonth),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.text,
-                  ),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text),
                 ),
               ),
               GestureDetector(
@@ -560,68 +557,85 @@ class BudgetsScreenState extends State<BudgetsScreen> {
 
         // Content: the whole-month card, then the category budgets.
         Expanded(
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
-              : RefreshIndicator(
-                  onRefresh: _handleRefresh,
-                  color: AppColors.dark,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                    children: [
-                      _summary(),
-                      if (_budgets.isEmpty) ...[
-                        const SizedBox(height: 18),
-                        _emptyCategories(),
-                      ] else ...[
-                        _filters(),
-                        if (_shown.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(22),
-                            decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl)),
-                            child: const Text('No budgets in this group.', textAlign: TextAlign.center, style: AppText.rowSub),
-                          )
-                        else ...[
-                          BudgetDeck(
-                            items: _shown,
-                            index: _deckIndex.clamp(0, _shown.length - 1),
-                            onIndex: (i) => setState(() => _deckIndex = i),
-                            month: _currentMonth,
-                            symbol: _currencySymbol,
-                            onOpen: (b) => _withBudget(b, _openBudget),
-                            onEdit: (b) => _withBudget(b, _showBudgetForm),
-                            snapKeyFor: (b) => _budgetSnapKeys.putIfAbsent(b.id ?? -1, () => GlobalKey<ThanosSnapWidgetState>()),
-                            onDelete: (b) => _withBudget(b, (m) => _deleteBudget(
-                                _budgetSnapKeys.putIfAbsent(m['id'], () => GlobalKey<ThanosSnapWidgetState>()), m['id'])),
-                          ),
-                          SectionHeader('All budgets', count: _shown.length),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.card,
-                              borderRadius: BorderRadius.circular(AppRadius.xxl),
-                              boxShadow: AppShadows.soft,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (final (i, b) in _shown.indexed) ...[
-                                  if (i > 0) const Divider(height: 1, indent: 66, color: AppColors.border),
-                                  BudgetListRow(
-                                    budget: b,
-                                    current: i == _deckIndex.clamp(0, _shown.length - 1),
-                                    symbol: _currencySymbol,
-                                    onTap: () => setState(() => _deckIndex = i),
+          child:
+              _isLoading
+                  ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
+                  : RefreshIndicator(
+                    onRefresh: _handleRefresh,
+                    color: AppColors.dark,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                      children: [
+                        _summary(),
+                        if (_budgets.isEmpty) ...[
+                          const SizedBox(height: 18),
+                          _emptyCategories(),
+                        ] else ...[
+                          _filters(),
+                          if (_shown.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(22),
+                              decoration: BoxDecoration(
+                                color: AppColors.card,
+                                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                              ),
+                              child: const Text(
+                                'No budgets in this group.',
+                                textAlign: TextAlign.center,
+                                style: AppText.rowSub,
+                              ),
+                            )
+                          else ...[
+                            BudgetDeck(
+                              items: _shown,
+                              index: _deckIndex.clamp(0, _shown.length - 1),
+                              onIndex: (i) => setState(() => _deckIndex = i),
+                              month: _currentMonth,
+                              symbol: _currencySymbol,
+                              onOpen: (b) => _withBudget(b, _openBudget),
+                              onEdit: (b) => _withBudget(b, _showBudgetForm),
+                              snapKeyFor:
+                                  (b) =>
+                                      _budgetSnapKeys.putIfAbsent(b.id ?? -1, () => GlobalKey<ThanosSnapWidgetState>()),
+                              onDelete:
+                                  (b) => _withBudget(
+                                    b,
+                                    (m) => _deleteBudget(
+                                      _budgetSnapKeys.putIfAbsent(m['id'], () => GlobalKey<ThanosSnapWidgetState>()),
+                                      m['id'],
+                                    ),
                                   ),
-                                ],
-                              ],
                             ),
-                          ),
+                            SectionHeader('All budgets', count: _shown.length),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.card,
+                                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                                boxShadow: AppShadows.soft,
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  for (final (i, b) in _shown.indexed) ...[
+                                    if (i > 0) const Divider(height: 1, indent: 66, color: AppColors.border),
+                                    BudgetListRow(
+                                      budget: b,
+                                      current: i == _deckIndex.clamp(0, _shown.length - 1),
+                                      symbol: _currencySymbol,
+                                      onTap: () => setState(() => _deckIndex = i),
+                                      mark: _monthGone,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
+                        const SizedBox(height: 8),
+                        const NavBottomSpace(),
                       ],
-                      const SizedBox(height: 8),
-                      const NavBottomSpace(),
-                    ],
+                    ),
                   ),
-                ),
         ),
       ],
     );
@@ -668,10 +682,11 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
     final id = int.tryParse(_selectedCategoryId?.toString() ?? '');
     if (id == null) return;
     final (avg, months) = await BudgetService.suggestion(id);
-    if (mounted) setState(() {
-      _avg = avg;
-      _avgMonths = months.length;
-    });
+    if (mounted)
+      setState(() {
+        _avg = avg;
+        _avgMonths = months.length;
+      });
   }
 
   String _m(double v) =>
@@ -684,9 +699,10 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
       final amt = double.tryParse(widget.budget!['amount'].toString()) ?? 0;
       final carried = double.tryParse(widget.budget!['carried']?.toString() ?? '') ?? 0;
       // Edit the budget's own amount; the carried part is added again next month.
-      _amountController.text = (amt - carried) == (amt - carried).roundToDouble()
-          ? (amt - carried).round().toString()
-          : (amt - carried).toStringAsFixed(2);
+      _amountController.text =
+          (amt - carried) == (amt - carried).roundToDouble()
+              ? (amt - carried).round().toString()
+              : (amt - carried).toStringAsFixed(2);
       _repeat = widget.budget!['repeat'] != false;
       _carry = widget.budget!['carry_over'] == true;
 
@@ -712,9 +728,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
       context: context,
       backgroundColor: AppColors.card,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) {
         return _CategoryPickerSheet(
           categories: widget.categories,
@@ -746,7 +760,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
 
     final isUpdate = widget.budget != null;
     if (isUpdate) EditAnimation.arm();
-    
+
     // Prevent duplicate budgets for the same category in the current month
     if (!isUpdate) {
       final currentMonthStr = "${widget.currentMonth.year}-${widget.currentMonth.month.toString().padLeft(2, '0')}";
@@ -758,7 +772,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
           final bCatId = b['category']?['id'] ?? b['category_id'];
           return bMonth.startsWith(currentMonthStr) && bCatId.toString() == _selectedCategoryId.toString();
         });
-        
+
         if (exists) {
           AppToast.info(context, 'A budget for this category already exists this month.');
           return;
@@ -780,7 +794,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
     if (!isUpdate) {
       tempId = DateTime.now().millisecondsSinceEpoch;
     }
-    
+
     await SyncService.queueOperation(
       action: 'create', // backend handles upsert on POST
       entity: 'budget',
@@ -793,15 +807,14 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
       (c) => c['id'].toString() == _selectedCategoryId.toString(),
       orElse: () => {},
     );
-    
+
     double computedSpent = 0.0;
     if (!isUpdate) {
       final cachedTxns = await CacheService.getCachedTransactions();
       if (cachedTxns != null && cachedTxns['transactions'] != null) {
         final now = DateTime.now();
         for (final t in cachedTxns['transactions']) {
-          if (t['type'] == 'expense' && 
-              t['category']?['id']?.toString() == _selectedCategoryId.toString()) {
+          if (t['type'] == 'expense' && t['category']?['id']?.toString() == _selectedCategoryId.toString()) {
             final dateStr = t['date']?.toString();
             if (dateStr != null) {
               final d = DateTime.tryParse(dateStr);
@@ -813,7 +826,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
         }
       }
     }
-    
+
     final budgetAmount = double.tryParse(_amountController.text) ?? 0.0;
     final spentAmount = isUpdate ? (double.tryParse(widget.budget!['spent'].toString()) ?? 0.0) : computedSpent;
     final remainingAmount = budgetAmount - spentAmount;
@@ -838,7 +851,7 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
       'carry_over': _carry,
       'carried': 0,
     };
-    
+
     if (isUpdate) {
       await CacheService.updateBudgetInCache(widget.budget!['id'], newBudgetJson);
     } else {
@@ -853,225 +866,184 @@ class _BudgetFormSheetState extends State<_BudgetFormSheet> {
     if (mounted) {
       setState(() => _isSaving = false);
       AppHaptics.confirm();
-      AppToast.success(
-        context,
-        widget.budget == null ? 'Budget created.' : 'Budget updated.',
-      );
+      AppToast.success(context, widget.budget == null ? 'Budget created.' : 'Budget updated.');
       widget.onSuccess();
       Navigator.pop(context);
     }
   }
 
   Widget _switchRow(String title, String hint, bool on, ValueChanged<bool>? onChanged) => Opacity(
-        opacity: onChanged == null ? 0.45 : 1,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: AppText.rowTitle),
-                    Text(hint, style: AppText.rowSub),
-                  ],
-                ),
-              ),
-              Switch(
-                value: on,
-                onChanged: onChanged == null
+    opacity: onChanged == null ? 0.45 : 1,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(title, style: AppText.rowTitle), Text(hint, style: AppText.rowSub)],
+            ),
+          ),
+          Switch(
+            value: on,
+            onChanged:
+                onChanged == null
                     ? null
                     : (v) {
-                        AppHaptics.tap();
-                        onChanged(v);
-                      },
-              ),
-            ],
+                      AppHaptics.tap();
+                      onChanged(v);
+                    },
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     // Scrolls when the keyboard and the extra options do not fit.
-    return SingleChildScrollView(child: Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        24,
-        24,
-        MediaQuery.of(context).viewInsets.bottom + 32,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                widget.budget == null ? 'New Budget' : 'Edit Budget',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+    return SingleChildScrollView(
+      child: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(context).viewInsets.bottom + 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.budget == null ? 'New Budget' : 'Edit Budget',
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.text),
                 ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded, color: AppColors.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          if (widget.budget == null) ...[
-            const Text(
-              'Category',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-              ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: _showCategoryPicker,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                ),
-                child: Row(
-                  children: [
-                    if (_selectedCategoryId != null) ...[
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: AppColors.card,
-                          shape: BoxShape.circle,
+            const SizedBox(height: 24),
+            if (widget.budget == null) ...[
+              const Text(
+                'Category',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.text),
+              ),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: _showCategoryPicker,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                  ),
+                  child: Row(
+                    children: [
+                      if (_selectedCategoryId != null) ...[
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+                          child: Icon(IconMapper.map(_selectedCategoryIcon!), size: 16, color: AppColors.dark),
                         ),
-                        child: Icon(
-                          IconMapper.map(_selectedCategoryIcon!),
-                          size: 16,
-                          color: AppColors.dark,
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(
+                          _selectedCategoryName ?? 'Select category',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: _selectedCategoryId != null ? AppColors.text : AppColors.muted,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const Icon(Icons.expand_more_rounded, color: AppColors.muted),
                     ],
-                    Expanded(
-                      child: Text(
-                        _selectedCategoryName ?? 'Select category',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color:
-                              _selectedCategoryId != null
-                                  ? AppColors.text
-                                  : AppColors.muted,
-                        ),
-                      ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ] else ...[
+              // For update mode, show a small category badge instead of input
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+                      child: Icon(IconMapper.map(_selectedCategoryIcon!), size: 14, color: AppColors.dark),
                     ),
-                    const Icon(Icons.expand_more_rounded, color: AppColors.muted),
+                    const SizedBox(width: 8),
+                    Text(
+                      _selectedCategoryName ?? '',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.text),
+                    ),
                   ],
                 ),
               ),
+              const SizedBox(height: 20),
+            ],
+            EspereInput(
+              label: 'Monthly Limit',
+              hint: '0.00',
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              prefixText: widget.currencySymbol,
             ),
-            const SizedBox(height: 20),
-          ] else ...[
-            // For update mode, show a small category badge instead of input
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
+            if (_avg > 0) ...[
+              const SizedBox(height: 12),
+              _SuggestionBox(
+                text:
+                    'Last ${_avgMonths == 1 ? 'month' : '$_avgMonths months'} you spent about '
+                    '${_m(_avg)} a month on ${_selectedCategoryName ?? 'this'}.',
+                choices: BudgetService.suggestedChoices(_avg),
+                selected: double.tryParse(_amountController.text),
+                format: _m,
+                onPick: (v) => setState(() => _amountController.text = v.round().toString()),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      IconMapper.map(_selectedCategoryIcon!),
-                      size: 14,
-                      color: AppColors.dark,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _selectedCategoryName ?? '',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.text,
-                    ),
-                  ),
-                ],
-              ),
+            ],
+            const SizedBox(height: 8),
+            _switchRow(
+              'Repeat every month',
+              'Starts again on the 1st with the same amount',
+              _repeat,
+              (v) => setState(() => _repeat = v),
             ),
-            const SizedBox(height: 20),
-          ],
-          EspereInput(
-            label: 'Monthly Limit',
-            hint: '0.00',
-            controller: _amountController,
-            keyboardType: TextInputType.number,
-            prefixText: widget.currencySymbol,
-          ),
-          if (_avg > 0) ...[
-            const SizedBox(height: 12),
-            _SuggestionBox(
-              text: 'Last ${_avgMonths == 1 ? 'month' : '$_avgMonths months'} you spent about '
-                  '${_m(_avg)} a month on ${_selectedCategoryName ?? 'this'}.',
-              choices: BudgetService.suggestedChoices(_avg),
-              selected: double.tryParse(_amountController.text),
-              format: _m,
-              onPick: (v) => setState(() => _amountController.text = v.round().toString()),
+            _switchRow(
+              'Carry leftover to next month',
+              'Unspent money is added to next month',
+              _carry && _repeat,
+              _repeat ? (v) => setState(() => _carry = v) : null,
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              height: 54,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _save,
+                child:
+                    _isSaving
+                        ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(color: AppColors.dark, strokeWidth: 2),
+                        )
+                        : Text(widget.budget == null ? 'Create Budget' : 'Update Budget'),
+              ),
             ),
           ],
-          const SizedBox(height: 8),
-          _switchRow('Repeat every month', 'Starts again on the 1st with the same amount', _repeat,
-              (v) => setState(() => _repeat = v)),
-          _switchRow('Carry leftover to next month', 'Unspent money is added to next month', _carry && _repeat,
-              _repeat ? (v) => setState(() => _carry = v) : null),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: ElevatedButton(
-              onPressed: _isSaving ? null : _save,
-              child:
-                  _isSaving
-                      ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          color: AppColors.dark,
-                          strokeWidth: 2,
-                        ),
-                      )
-                      : Text(
-                        widget.budget == null
-                            ? 'Create Budget'
-                            : 'Update Budget',
-                      ),
-            ),
-          ),
-        ],
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -1080,11 +1052,7 @@ class _CategoryPickerSheet extends StatefulWidget {
   final int? selectedId;
   final ValueChanged<Map<String, dynamic>> onSelected;
 
-  const _CategoryPickerSheet({
-    required this.categories,
-    required this.selectedId,
-    required this.onSelected,
-  });
+  const _CategoryPickerSheet({required this.categories, required this.selectedId, required this.onSelected});
 
   @override
   State<_CategoryPickerSheet> createState() => _CategoryPickerSheetState();
@@ -1106,13 +1074,7 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
         _filtered = widget.categories;
       } else {
         _filtered =
-            widget.categories
-                .where(
-                  (c) => c['name'].toString().toLowerCase().contains(
-                    query.toLowerCase(),
-                  ),
-                )
-                .toList();
+            widget.categories.where((c) => c['name'].toString().toLowerCase().contains(query.toLowerCase())).toList();
       }
     });
   }
@@ -1130,31 +1092,19 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          16,
-          24,
-          24 + MediaQuery.of(context).viewInsets.bottom,
-        ),
+        padding: EdgeInsets.fromLTRB(24, 16, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
+              decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
             ),
             const SizedBox(height: 16),
             const Text(
               'Select Category',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.text),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1163,11 +1113,7 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
               style: const TextStyle(fontSize: 14, color: AppColors.text),
               decoration: InputDecoration(
                 hintText: 'Search categories...',
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  size: 18,
-                  color: AppColors.muted,
-                ),
+                prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.muted),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppRadius.xl),
                   borderSide: BorderSide.none,
@@ -1184,13 +1130,7 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
                       ? const Center(
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 32),
-                          child: Text(
-                            'No categories found',
-                            style: TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 14,
-                            ),
-                          ),
+                          child: Text('No categories found', style: TextStyle(color: AppColors.muted, fontSize: 14)),
                         ),
                       )
                       : ListView.builder(
@@ -1204,28 +1144,17 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
                             onTap: () => widget.onSelected(cat),
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 4),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                               decoration: BoxDecoration(
-                                color:
-                                    isSelected
-                                        ? AppColors.accentSoft
-                                        : Colors.transparent,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
+                                color: isSelected ? AppColors.accentSoft : Colors.transparent,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
                               ),
                               child: Row(
                                 children: [
                                   Container(
                                     width: 36,
                                     height: 36,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surface,
-                                      shape: BoxShape.circle,
-                                    ),
+                                    decoration: BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
                                     child: Icon(
                                       IconMapper.map(cat['icon'].toString()),
                                       size: 18,
@@ -1238,20 +1167,13 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
                                       cat['name'].toString(),
                                       style: TextStyle(
                                         fontSize: 14,
-                                        fontWeight:
-                                            isSelected
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
+                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                                         color: AppColors.text,
                                       ),
                                     ),
                                   ),
                                   if (isSelected)
-                                    const Icon(
-                                      Icons.check_circle_rounded,
-                                      size: 20,
-                                      color: AppColors.dark,
-                                    ),
+                                    const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.dark),
                                 ],
                               ),
                             ),
@@ -1286,8 +1208,9 @@ class _OverallSheet extends StatefulWidget {
 }
 
 class _OverallSheetState extends State<_OverallSheet> {
-  late final TextEditingController _c =
-      TextEditingController(text: widget.current > 0 ? widget.current.round().toString() : '');
+  late final TextEditingController _c = TextEditingController(
+    text: widget.current > 0 ? widget.current.round().toString() : '',
+  );
 
   @override
   void dispose() {
@@ -1332,7 +1255,8 @@ class _OverallSheetState extends State<_OverallSheet> {
           if (choices.isNotEmpty) ...[
             const SizedBox(height: 12),
             _SuggestionBox(
-              text: 'Last ${widget.months == 1 ? 'month' : '${widget.months} months'} you spent about '
+              text:
+                  'Last ${widget.months == 1 ? 'month' : '${widget.months} months'} you spent about '
                   '${_m(widget.average)} a month.',
               choices: choices,
               selected: double.tryParse(_c.text),
@@ -1347,10 +1271,7 @@ class _OverallSheetState extends State<_OverallSheet> {
                 Expanded(
                   child: SizedBox(
                     height: 52,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, 0.0),
-                      child: const Text('Remove'),
-                    ),
+                    child: OutlinedButton(onPressed: () => Navigator.pop(context, 0.0), child: const Text('Remove')),
                   ),
                 ),
                 const SizedBox(width: 10),

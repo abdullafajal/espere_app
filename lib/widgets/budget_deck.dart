@@ -16,8 +16,8 @@ import '../theme/motion.dart';
 import '../utils/icon_mapper.dart';
 import 'morph_text.dart';
 import 'spring_menu.dart';
-import 'progress_bar.dart';
 import 'thanos_snap_widget.dart';
+import 'ui_kit.dart';
 
 class BudgetDeck extends StatefulWidget {
   final List<BudgetInfo> items;
@@ -55,15 +55,11 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
   /// The front card's sideways offset in pixels. Driven by the finger while dragging and
   /// by a spring after letting go. Only the card transforms listen to it, so dragging
   /// does not rebuild the cards (or the screen).
-  late final AnimationController _dx = AnimationController.unbounded(
-    vsync: this,
-  );
+  late final AnimationController _dx = AnimationController.unbounded(vsync: this);
   double _width = 300;
   bool _flying = false;
-  bool _passed =
-      false; // the drag has gone far enough to change card (one tick when it does)
-  bool _touched =
-      false; // the user has dragged the deck (then no hint animation)
+  bool _passed = false; // the drag has gone far enough to change card (one tick when it does)
+  bool _touched = false; // the user has dragged the deck (then no hint animation)
 
   /// The day under the finger while pressing and sliding along the front card's strip
   /// (null otherwise). Only the strip and the line under it listen to it.
@@ -78,10 +74,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
 
   /// The front card's size: springs from a little smaller to full when a new budget comes
   /// to the front (after a swipe, or a tap in the list), like the nav pill landing.
-  late final AnimationController _land = AnimationController.unbounded(
-    vsync: this,
-    value: 1,
-  );
+  late final AnimationController _land = AnimationController.unbounded(vsync: this, value: 1);
   bool _ownChange = false; // the index change came from this deck's swipe
 
   void _landSpring({double from = 0.94, double velocity = 0}) {
@@ -104,11 +97,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
       _nudged = true;
       Future.delayed(const Duration(milliseconds: 700), () async {
         if (!mounted || _touched || _flying || _dx.isAnimating) return;
-        await _dx.animateTo(
-          -54,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-        );
+        await _dx.animateTo(-54, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
         if (!mounted || _touched || _flying) return;
         await _dx.animateWith(SpringSimulation(_spring, _dx.value, 0, 0));
       });
@@ -148,8 +137,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
     final v = d.primaryVelocity ?? 0;
     final x = _dx.value;
     _passed = false;
-    if (_n >= 2 &&
-        (x.abs() > _width * 0.28 || (v.abs() > 700 && v.sign == x.sign))) {
+    if (_n >= 2 && (x.abs() > _width * 0.28 || (v.abs() > 700 && v.sign == x.sign))) {
       _flyOut(x < 0 ? 1 : -1, v);
     } else {
       _dx.animateWith(SpringSimulation(_spring, x, 0, v));
@@ -162,13 +150,8 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
     _flying = true;
     final target = -dir * _width * 1.15;
     final speed = math.max(velocity.abs(), 1600.0);
-    final ms =
-        ((target - _dx.value).abs() / speed * 1000).clamp(120, 320).round();
-    await _dx.animateTo(
-      target,
-      duration: Duration(milliseconds: ms),
-      curve: Curves.easeOutCubic,
-    );
+    final ms = ((target - _dx.value).abs() / speed * 1000).clamp(120, 320).round();
+    await _dx.animateTo(target, duration: Duration(milliseconds: ms), curve: Curves.easeOutCubic);
     if (!mounted) return;
     _ownChange = true;
     widget.onIndex((_i + dir + _n) % _n);
@@ -199,33 +182,12 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
     final front = RepaintBoundary(
       // Delete plays the dust animation on the front card.
       child:
-          widget.snapKeyFor == null
-              ? frontCard
-              : ThanosSnapWidget(
-                key: widget.snapKeyFor!(items[i]),
-                child: frontCard,
-              ),
+          widget.snapKeyFor == null ? frontCard : ThanosSnapWidget(key: widget.snapKeyFor!(items[i]), child: frontCard),
     );
-    final next =
-        n > 1
-            ? RepaintBoundary(child: _card(items[(i + 1) % n], front: false))
-            : null;
-    final prev =
-        n > 1
-            ? RepaintBoundary(
-              child: _card(items[(i - 1 + n) % n], front: false),
-            )
-            : null;
-    final next2 =
-        n > 2
-            ? RepaintBoundary(child: _card(items[(i + 2) % n], front: false))
-            : null;
-    final prev2 =
-        n > 2
-            ? RepaintBoundary(
-              child: _card(items[(i - 2 + n) % n], front: false),
-            )
-            : null;
+    final next = n > 1 ? RepaintBoundary(child: _card(items[(i + 1) % n], front: false)) : null;
+    final prev = n > 1 ? RepaintBoundary(child: _card(items[(i - 1 + n) % n], front: false)) : null;
+    final next2 = n > 2 ? RepaintBoundary(child: _card(items[(i + 2) % n], front: false)) : null;
+    final prev2 = n > 2 ? RepaintBoundary(child: _card(items[(i - 2 + n) % n], front: false)) : null;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -258,10 +220,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                             offset: Offset(x, x.abs() * 0.04),
                             child: Transform.rotate(
                               angle: x / (_width * 6),
-                              child: Transform.scale(
-                                scale: _land.value,
-                                child: front,
-                              ),
+                              child: Transform.scale(scale: _land.value, child: front),
                             ),
                           ),
                           depth: 0,
@@ -323,10 +282,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                 ),
               )
           else
-            Text(
-              '${i + 1} of $n',
-              style: AppText.rowSub.copyWith(fontWeight: FontWeight.w700),
-            ),
+            Text('${i + 1} of $n', style: AppText.rowSub.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(width: 8),
           Text('Swipe', style: AppText.rowSub.copyWith(fontSize: 11.5)),
         ],
@@ -338,8 +294,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
     final over = b.spent > b.limit && b.limit > 0;
     final now = DateTime.now();
     final daysIn = DateTime(widget.month.year, widget.month.month + 1, 0).day;
-    final isThisMonth =
-        widget.month.year == now.year && widget.month.month == now.month;
+    final isThisMonth = widget.month.year == now.year && widget.month.month == now.month;
     final today = isThisMonth ? now.day : daysIn + 1;
     final daysLeft = isThisMonth ? daysIn - now.day + 1 : 0;
     final pct = (b.fraction * 100).round();
@@ -354,13 +309,9 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
           b.ranOutDay != null
               ? 'Ran out on ${b.ranOutDay} ${DateFormat('MMM').format(widget.month)}'
               : 'Over the limit';
-      footRight =
-          isThisMonth
-              ? '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} to go'
-              : '';
+      footRight = isThisMonth ? '$daysLeft ${daysLeft == 1 ? 'day' : 'days'} to go' : '';
     } else if (isThisMonth && daysLeft > 0) {
-      footLeft =
-          '${_m(b.left / daysLeft)} a day for $daysLeft ${daysLeft == 1 ? 'day' : 'days'}';
+      footLeft = '${_m(b.left / daysLeft)} a day for $daysLeft ${daysLeft == 1 ? 'day' : 'days'}';
       footRight = '$pct% used';
     } else {
       footLeft = '${_m(b.left)} was left';
@@ -374,16 +325,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
       decoration: BoxDecoration(
         color: AppColors.dark,
         borderRadius: BorderRadius.circular(26),
-        boxShadow:
-            front
-                ? const [
-                  BoxShadow(
-                    color: Color(0x33000000),
-                    blurRadius: 24,
-                    offset: Offset(0, 12),
-                  ),
-                ]
-                : null,
+        boxShadow: front ? const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 12))] : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,15 +335,8 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
               Container(
                 width: 40,
                 height: 40,
-                decoration: const BoxDecoration(
-                  color: AppColors.darkCardRaised,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  IconMapper.map(b.icon),
-                  size: 20,
-                  color: AppColors.accent,
-                ),
+                decoration: const BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
+                child: Icon(IconMapper.map(b.icon), size: 20, color: AppColors.accent),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -412,29 +347,19 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                       b.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                     Text(
                       repeatLine,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.darkMuted,
-                      ),
+                      style: const TextStyle(fontSize: 11, color: AppColors.darkMuted),
                     ),
                   ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: over ? AppColors.accent : AppColors.darkCardRaised,
                   borderRadius: BorderRadius.circular(14),
@@ -458,11 +383,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                   child: const SizedBox(
                     width: 36,
                     height: 40,
-                    child: Icon(
-                      Icons.more_vert_rounded,
-                      size: 20,
-                      color: AppColors.darkMuted,
-                    ),
+                    child: Icon(Icons.more_vert_rounded, size: 20, color: AppColors.darkMuted),
                   ),
                 )
               else
@@ -501,9 +422,7 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                     LayoutBuilder(
                       builder: (context, box) {
                         final stripW = box.maxWidth - 10;
-                        int dayAt(double x) =>
-                            (x / stripW * daysIn).floor().clamp(0, daysIn - 1) +
-                            1;
+                        int dayAt(double x) => (x / stripW * daysIn).floor().clamp(0, daysIn - 1) + 1;
                         void pick(double x) {
                           final d = dayAt(x);
                           if (d != _scrub.value) {
@@ -515,14 +434,10 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                         return GestureDetector(
                           // The whole strip takes the press, not only the bars.
                           behavior: HitTestBehavior.opaque,
-                          onLongPressStart:
-                              front ? (e) => pick(e.localPosition.dx) : null,
-                          onLongPressMoveUpdate:
-                              front ? (e) => pick(e.localPosition.dx) : null,
-                          onLongPressEnd:
-                              front ? (_) => _scrub.value = null : null,
-                          onLongPressCancel:
-                              front ? () => _scrub.value = null : null,
+                          onLongPressStart: front ? (e) => pick(e.localPosition.dx) : null,
+                          onLongPressMoveUpdate: front ? (e) => pick(e.localPosition.dx) : null,
+                          onLongPressEnd: front ? (_) => _scrub.value = null : null,
+                          onLongPressCancel: front ? () => _scrub.value = null : null,
                           child: Padding(
                             padding: const EdgeInsets.only(right: 10),
                             // This budget's spending by day: each day's bar as tall as that day's spending
@@ -537,21 +452,13 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                                     if (d > 1) const SizedBox(width: 2.5),
                                     Expanded(
                                       child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
+                                        mainAxisAlignment: MainAxisAlignment.end,
                                         children: [
                                           Container(
                                             height:
                                                 (b.daily[d] ?? 0) <= 0
                                                     ? 4
-                                                    : 8 +
-                                                        34 *
-                                                            ((b.daily[d] ?? 0) /
-                                                                    maxDay)
-                                                                .clamp(
-                                                                  0.0,
-                                                                  1.0,
-                                                                ),
+                                                    : 8 + 34 * ((b.daily[d] ?? 0) / maxDay).clamp(0.0, 1.0),
                                             decoration: BoxDecoration(
                                               color:
                                                   d == scrub
@@ -560,24 +467,18 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                                                       ? AppColors.darkCard
                                                       : (b.daily[d] ?? 0) <= 0
                                                       ? AppColors.darkCardRaised
-                                                      : (b.ranOutDay != null &&
-                                                          d > b.ranOutDay!)
+                                                      : (b.ranOutDay != null && d > b.ranOutDay!)
                                                       ? Colors.white
                                                       : AppColors.accent,
-                                              borderRadius:
-                                                  BorderRadius.circular(2),
+                                              borderRadius: BorderRadius.circular(2),
                                             ),
                                           ),
                                           const SizedBox(height: 3),
                                           Container(
                                             height: 2,
                                             decoration: BoxDecoration(
-                                              color:
-                                                  d == today
-                                                      ? Colors.white
-                                                      : Colors.transparent,
-                                              borderRadius:
-                                                  BorderRadius.circular(1),
+                                              color: d == today ? Colors.white : Colors.transparent,
+                                              borderRadius: BorderRadius.circular(1),
                                             ),
                                           ),
                                         ],
@@ -599,29 +500,13 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                           children: [
                             Expanded(
                               child: Text(
-                                DateFormat('EEE, d MMM').format(
-                                  DateTime(
-                                    widget.month.year,
-                                    widget.month.month,
-                                    scrub,
-                                  ),
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
+                                DateFormat('EEE, d MMM').format(DateTime(widget.month.year, widget.month.month, scrub)),
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
                               ),
                             ),
                             Text(
-                              (b.daily[scrub] ?? 0) > 0
-                                  ? _m(b.daily[scrub]!)
-                                  : 'Nothing spent',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.accent,
-                              ),
+                              (b.daily[scrub] ?? 0) > 0 ? _m(b.daily[scrub]!) : 'Nothing spent',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.accent),
                             ),
                           ],
                         ),
@@ -636,19 +521,10 @@ class _BudgetDeckState extends State<BudgetDeck> with TickerProviderStateMixin {
                                 footLeft,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.darkMuted,
-                                ),
+                                style: const TextStyle(fontSize: 11, color: AppColors.darkMuted),
                               ),
                             ),
-                            Text(
-                              footRight,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.darkMuted,
-                              ),
-                            ),
+                            Text(footRight, style: const TextStyle(fontSize: 11, color: AppColors.darkMuted)),
                           ],
                         ),
                       ),
@@ -671,31 +547,27 @@ class BudgetListRow extends StatelessWidget {
   final String symbol;
   final VoidCallback onTap;
 
+  /// How much of the month has gone (0–1), drawn as a tick on the bar; null for a past
+  /// or future month.
+  final double? mark;
+
   const BudgetListRow({
     super.key,
     required this.budget,
     required this.current,
     required this.symbol,
     required this.onTap,
+    this.mark,
   });
 
   @override
   Widget build(BuildContext context) {
     final b = budget;
     final over = b.spent > b.limit && b.limit > 0;
-    final m = NumberFormat.decimalPatternDigits(
-      locale: 'en_IN',
-      decimalDigits: 0,
-    );
-    final amount =
-        '$symbol${m.format((over ? b.spent - b.limit : b.left).round())}';
-    final under =
-        over
-            ? 'over $symbol${m.format(b.limit.round())}'
-            : 'left of $symbol${m.format(b.limit.round())}';
+    final m = NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0);
+    final amount = '$symbol${m.format((over ? b.spent - b.limit : b.left).round())}';
+    final under = over ? 'over $symbol${m.format(b.limit.round())}' : 'left of $symbol${m.format(b.limit.round())}';
     // Filled to the exact share used; full when over. Lime within the budget, ink when over.
-    final tenths = over ? 10.0 : (b.fraction * 10).clamp(0.0, 10.0);
-    final blockColor = over ? AppColors.dark : AppColors.accent;
     return Semantics(
       button: true,
       selected: current,
@@ -716,15 +588,8 @@ class BudgetListRow extends StatelessWidget {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.categoryFill,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    IconMapper.map(b.icon),
-                    size: 20,
-                    color: AppColors.categoryInk,
-                  ),
+                  decoration: BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
+                  child: Icon(IconMapper.map(b.icon), size: 20, color: AppColors.categoryInk),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -744,14 +609,8 @@ class BudgetListRow extends StatelessWidget {
                           if (over) ...[
                             const SizedBox(width: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.dark,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(6)),
                               child: Text(
                                 'OVER',
                                 style: TextStyle(
@@ -765,8 +624,8 @@ class BudgetListRow extends StatelessWidget {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 7),
-                      ProgressBar(value: over ? 2 : tenths / 10, color: blockColor),
+                      const SizedBox(height: 3),
+                      MiniBar(fraction: over ? 1 : b.fraction, over: over, mark: mark),
                     ],
                   ),
                 ),
@@ -777,11 +636,7 @@ class BudgetListRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      MorphText(
-                        id: 'brow-${b.categoryId}',
-                        amount,
-                        style: AppText.amount.copyWith(fontSize: 15),
-                      ),
+                      MorphText(id: 'brow-${b.categoryId}', amount, style: AppText.amount.copyWith(fontSize: 15)),
                       const SizedBox(height: 2),
                       MorphText(
                         id: 'brow-${b.categoryId}',
