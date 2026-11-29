@@ -1,0 +1,744 @@
+/// Home's top card: one yardstick (the month's income) at three zoom levels.
+///
+/// - Month: what's left of the month's income, a bar of the income (each category's
+///   share of what was spent, the rest in lime) with a mark for how much of the month has
+///   gone, one sentence on the pace, and Spent / Earned / vs last month.
+/// - Week: seven days against the daily share (income ÷ days); tap a day to read it; go
+///   back week by week.
+/// - Today: today against today's share, today's entries, and the usual buys as
+///   one-tap chips.
+///
+/// Swipe the card or tap the tabs. An earlier month shows only the Month view.
+library;
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import 'ui_kit.dart';
+
+/// A category's spending in the month (largest first).
+class LensCategory {
+  final String name;
+  final IconData icon;
+  final double spent;
+  const LensCategory(this.name, this.icon, this.spent);
+}
+
+/// One of today's entries, or a usual buy offered as a chip.
+class LensEntry {
+  final IconData icon;
+  final String label;
+  final String sub;
+  final double amount;
+  const LensEntry(this.icon, this.label, this.sub, this.amount);
+}
+
+class HomeLensData {
+  final DateTime month;
+  final bool isThisMonth;
+
+  /// Today's day of the month (this month), or the month's length (an earlier one).
+  final int day;
+  final int days;
+  final double income;
+  final double spent;
+  final List<LensCategory> categories;
+
+  /// Spending by date (day only) — for the week view, which can cross into last month.
+  final Map<DateTime, double> byDate;
+
+  /// What was spent last month by the same day (null when unknown).
+  final double? lastMonthSameDay;
+  final List<LensEntry> today;
+  final List<LensEntry> usual;
+  final String symbol;
+
+  const HomeLensData({
+    required this.month,
+    required this.isThisMonth,
+    required this.day,
+    required this.days,
+    required this.income,
+    required this.spent,
+    required this.categories,
+    required this.byDate,
+    required this.lastMonthSameDay,
+    required this.today,
+    required this.usual,
+    required this.symbol,
+  });
+
+  double get share => income > 0 ? income / days : 0;
+  double get left => income - spent;
+  double get todaySpent => today.fold<double>(0, (a, e) => a + e.amount);
+}
+
+class HomeLensCard extends StatefulWidget {
+  final HomeLensData data;
+  final VoidCallback onPickMonth;
+  final ValueChanged<int> onUsual;
+
+  const HomeLensCard({super.key, required this.data, required this.onPickMonth, required this.onUsual});
+
+  @override
+  State<HomeLensCard> createState() => _HomeLensCardState();
+}
+
+class _HomeLensCardState extends State<HomeLensCard> {
+  int _lens = 0;
+  int _forward = 1; // which way the content slides when the lens changes
+  int _weeksBack = 0;
+  int? _weekDay;
+
+  HomeLensData get d => widget.data;
+
+  @override
+  void didUpdateWidget(HomeLensCard old) {
+    super.didUpdateWidget(old);
+    if (!d.isThisMonth && _lens != 0) _lens = 0;
+  }
+
+  String _m(double v) {
+    final f = NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0);
+    return '${v < 0 ? '−' : ''}${d.symbol}${f.format(v.abs().round())}';
+  }
+
+  void _show(int l) {
+    if (l == _lens || l < 0 || l > 2) return;
+    AppHaptics.tap();
+    setState(() {
+      _forward = l > _lens ? 1 : -1;
+      _lens = l;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lenses = d.isThisMonth;
+    final pane = switch (_lens) { 1 => _week(), 2 => _today(), _ => _month() };
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: !lenses
+          ? null
+          : (e) {
+              final v = e.primaryVelocity ?? 0;
+              if (v.abs() > 250) _show(_lens + (v < 0 ? 1 : -1));
+            },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(
+          color: AppColors.dark,
+          borderRadius: BorderRadius.circular(AppRadius.xxxl),
+          boxShadow: AppShadows.elevated,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (lenses)
+                  Expanded(child: _tabs())
+                else
+                  Expanded(
+                    child: Text(DateFormat('MMMM yyyy').format(d.month),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
+                const SizedBox(width: 8),
+                _monthChip(),
+              ],
+            ),
+            const SizedBox(height: 14),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 260),
+              curve: AppMotion.easeOut,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: AppMotion.easeOut,
+                switchOutCurve: Curves.easeOut,
+                layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                transitionBuilder: (child, anim) {
+                  final incoming = child.key == ValueKey(_lens);
+                  final dx = (incoming ? 1 : -1) * _forward * 0.06;
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(anim),
+                      child: child,
+                    ),
+                  );
+                },
+                child: KeyedSubtree(key: ValueKey(_lens), child: pane),
+              ),
+            ),
+            if (lenses) ...[
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 260),
+                      curve: AppMotion.easeOut,
+                      margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                      width: i == _lens ? 18 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _lens ? AppColors.darkMuted : AppColors.darkCardRaised,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabs() {
+    const names = ['Month', 'Week', 'Today'];
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth - 6) / 3;
+      return Container(
+        height: 38,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
+        child: Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: AppMotion.easeInOut,
+              left: w * _lens,
+              top: 0,
+              bottom: 0,
+              width: w,
+              child: Container(decoration: BoxDecoration(color: AppColors.darkCardRaised, borderRadius: BorderRadius.circular(13))),
+            ),
+            Row(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == _lens,
+                      label: names[i],
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _show(i),
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 200),
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: i == _lens ? Colors.white : AppColors.darkMuted,
+                            ),
+                            child: Text(names[i]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _monthChip() {
+    final now = DateTime.now();
+    final label = d.month.year == now.year ? DateFormat('MMM').format(d.month) : DateFormat('MMM yy').format(d.month);
+    return Semantics(
+      button: true,
+      label: 'Month: ${DateFormat('MMMM yyyy').format(d.month)}. Change month',
+      excludeSemantics: true,
+      child: SpringPress(
+        haptic: HapticKind.none,
+        onTap: widget.onPickMonth,
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.only(left: 11, right: 7),
+          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(14)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+              const Icon(Icons.expand_more_rounded, size: 17, color: AppColors.darkMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─── Month ────────────────────────────────────────────────────────────────
+
+  Widget _month() {
+    final name = DateFormat('MMMM').format(d.month);
+    final hasIncome = d.income > 0;
+    final time = d.isThisMonth ? d.day / d.days : null;
+    final cats = d.categories;
+    final parts = <BarPart>[
+      for (var i = 0; i < cats.length; i++) BarPart(cats[i].spent, KitColors.dark(i)),
+      if (hasIncome && d.left > 0) BarPart(d.left, AppColors.accent),
+    ];
+    final used = hasIncome ? d.spent / d.income : 0.0;
+    final String sentence;
+    final daysLeft = d.days - d.day + 1;
+    if (!hasIncome) {
+      sentence = 'Add $name\'s income to see what\'s left and your daily share.';
+    } else if (d.left < 0) {
+      sentence = 'You\'ve spent ${_m(-d.left)} more than $name\'s income.';
+    } else if (!d.isThisMonth) {
+      sentence = 'You kept ${(d.left / d.income * 100).round()}% of $name\'s income.';
+    } else if (used <= time!) {
+      sentence = 'On pace: ${(used * 100).round()}% of income used, ${(time * 100).round()}% of the month gone. '
+          'You can spend ${_m(d.left / daysLeft)} a day till the ${d.days}th.';
+    } else {
+      sentence = 'Ahead of the month: ${(used * 100).round()}% of income used with ${(time * 100).round()}% gone. '
+          'Keep it under ${_m(d.left / daysLeft)} a day.';
+    }
+    final vsLast = d.lastMonthSameDay;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          !hasIncome
+              ? 'Spent in $name'
+              : d.left < 0
+              ? 'Over $name\'s income'
+              : 'Left from $name\'s income',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+        ),
+        const SizedBox(height: 4),
+        _bigNumber(hasIncome ? d.left.abs() : d.spent, hasIncome ? 'of ${_m(d.income)}' : null),
+        const SizedBox(height: 14),
+        if (time != null)
+          Align(
+            alignment: Alignment((time * 2 - 1).clamp(-1.0, 1.0), 0),
+            child: Text('${d.day} of ${d.days} days gone',
+                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.darkMuted)),
+          ),
+        ShareBar(
+          parts: parts.isEmpty ? [const BarPart(1, AppColors.darkCardRaised)] : parts,
+          height: 20,
+          mark: time,
+          track: AppColors.darkCardRaised,
+        ),
+        if (hasIncome)
+          Row(
+            children: [
+              Text('Spent ${(used * 100).round()}%',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: KitColors.paper)),
+              const Spacer(),
+              Text(d.left > 0 ? 'Left ${(100 - used * 100).round()}%' : 'Nothing left',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.accent)),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Text(sentence, style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2))),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _tile('Spent', _m(d.spent))),
+            const SizedBox(width: 6),
+            Expanded(child: _tile(hasIncome ? 'Earned' : 'Per day', hasIncome ? _m(d.income) : _m(d.spent / d.day))),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _tile(
+                'Vs ${DateFormat('MMMM').format(DateTime(d.month.year, d.month.month - 1))}',
+                vsLast == null ? '—' : _m(d.spent - vsLast),
+                good: vsLast != null && d.spent < vsLast,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _bigNumber(double v, String? small) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: v),
+            duration: const Duration(milliseconds: 700),
+            curve: AppMotion.easeOut,
+            builder: (context, x, _) => Text(
+              _m(x),
+              style: const TextStyle(
+                fontSize: 40,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1.6,
+                height: 1,
+                color: Colors.white,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (small != null) ...[
+            const SizedBox(width: 6),
+            Text(small, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(String label, String value, {bool good = false}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(15)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: good ? AppColors.accent : Colors.white,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                )),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Week ─────────────────────────────────────────────────────────────────
+
+  Widget _week() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final end = today.subtract(Duration(days: 7 * _weeksBack));
+    final dates = List.generate(7, (i) => end.subtract(Duration(days: 6 - i)));
+    final vals = [for (final x in dates) d.byDate[x] ?? 0.0];
+    final share = d.share;
+    final total = vals.fold<double>(0, (a, b) => a + b);
+    final maxV = math.max(vals.fold<double>(0, math.max), share) * 1.12;
+    final sel = _weekDay;
+    final range = '${DateFormat('d MMM').format(dates.first)} – ${DateFormat('d MMM').format(dates.last)}';
+    final String label;
+    final double big;
+    final String? small;
+    if (sel == null) {
+      label = _weeksBack == 0 ? 'This week · $range' : range;
+      big = total;
+      small = share > 0 ? 'of ${_m(share * 7)} share' : 'spent';
+    } else {
+      final x = vals[sel];
+      label = dates[sel] == today ? 'Today' : DateFormat('EEEE, d MMM').format(dates[sel]);
+      big = x;
+      small = share <= 0 ? 'spent' : x > share ? '${_m(x - share)} over ${_m(share)}' : '${_m(share - x)} under ${_m(share)}';
+    }
+    const chartH = 104.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+            ),
+            _round(Icons.chevron_left_rounded, _weeksBack < 7, () => setState(() {
+                  _weeksBack++;
+                  _weekDay = null;
+                })),
+            const SizedBox(width: 6),
+            _round(Icons.chevron_right_rounded, _weeksBack > 0, () => setState(() {
+                  _weeksBack--;
+                  _weekDay = null;
+                })),
+          ],
+        ),
+        const SizedBox(height: 4),
+        _bigNumber(big, small),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: chartH + 18,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (share > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 18 + chartH * share / maxV,
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(color: KitColors.paper, borderRadius: BorderRadius.circular(6)),
+                        child: Text('${_m(share)}/day',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.dark)),
+                      ),
+                      const Expanded(child: _Dashes()),
+                    ],
+                  ),
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: sel == i,
+                        label: '${DateFormat('EEEE d MMM').format(dates[i])}: ${_m(vals[i])}',
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            AppHaptics.tap();
+                            setState(() => _weekDay = _weekDay == i ? null : i);
+                          },
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 450),
+                                curve: AppMotion.easeOut,
+                                width: 26,
+                                height: maxV <= 0 ? 6 : math.max(6, chartH * vals[i] / maxV),
+                                decoration: BoxDecoration(
+                                  color: share > 0 && vals[i] > share ? AppColors.accent : AppColors.darkCardRaised,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: sel == i ? Border.all(color: Colors.white, width: 2) : null,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(DateFormat('E').format(dates[i])[0],
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: sel == i || dates[i] == today ? Colors.white : AppColors.darkFaint,
+                                  )),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (share > 0) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (total / (share * 7)).clamp(0.0, 1.0),
+              minHeight: 8,
+              backgroundColor: AppColors.darkCardRaised,
+              color: KitColors.paper,
+            ),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          share > 0
+              ? '${vals.where((x) => x > share).length} of 7 days went over your daily share · '
+                  'the week used ${(total / (share * 7) * 100).round()}% of its share.'
+              : 'Add this month\'s income to see a daily share.',
+          style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+        ),
+      ],
+    );
+  }
+
+  Widget _round(IconData icon, bool on, VoidCallback tap) => Semantics(
+        button: true,
+        enabled: on,
+        label: icon == Icons.chevron_left_rounded ? 'Earlier week' : 'Later week',
+        excludeSemantics: true,
+        child: SpringPress(
+          haptic: HapticKind.tap,
+          onTap: on ? tap : null,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 150),
+            opacity: on ? 1 : 0.35,
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: const BoxDecoration(color: KitColors.plateDark, shape: BoxShape.circle),
+              child: Icon(icon, size: 18, color: AppColors.darkMuted),
+            ),
+          ),
+        ),
+      );
+
+  // ─── Today ────────────────────────────────────────────────────────────────
+
+  Widget _today() {
+    final share = d.share;
+    final spent = d.todaySpent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Today · ${DateFormat('d MMM').format(DateTime.now())}',
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted)),
+        const SizedBox(height: 4),
+        _bigNumber(spent, share > 0 ? 'of ${_m(share)} today\'s share' : 'spent today'),
+        if (share > 0) ...[
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: (spent / share).clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 700),
+              curve: AppMotion.easeOut,
+              builder: (context, f, _) =>
+                  LinearProgressIndicator(value: f, minHeight: 14, backgroundColor: AppColors.darkCardRaised, color: AppColors.accent),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                text: spent <= share ? _m(share - spent) : _m(spent - share),
+                style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800),
+              ),
+              TextSpan(text: spent <= share ? ' still free today. ' : ' over today\'s share. '),
+              TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).'),
+            ]),
+            style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2)),
+          ),
+        ] else ...[
+          const SizedBox(height: 8),
+          const Text('Add this month\'s income to see today\'s share.',
+              style: TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: Color(0xFFE7E9E2))),
+        ],
+        if (d.today.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (var i = 0; i < math.min(2, d.today.length); i++)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              decoration: BoxDecoration(
+                border: i == 0 ? null : const Border(top: BorderSide(color: AppColors.darkCardRaised)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: const BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
+                    child: Icon(d.today[i].icon, size: 15, color: AppColors.accent),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(d.today[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                        Text(d.today[i].sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+                      ],
+                    ),
+                  ),
+                  Text('−${_m(d.today[i].amount)}',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                ],
+              ),
+            ),
+        ],
+        if (d.usual.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < d.usual.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Semantics(
+                      button: true,
+                      label: 'Add ${d.usual[i].label} ${_m(d.usual[i].amount)}',
+                      excludeSemantics: true,
+                      child: SpringPress(
+                        haptic: HapticKind.none,
+                        onTap: () => widget.onUsual(i),
+                        child: Container(
+                          height: 32,
+                          padding: const EdgeInsets.only(left: 5, right: 11),
+                          decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: const BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
+                                child: Icon(d.usual[i].icon, size: 13, color: AppColors.accent),
+                              ),
+                              const SizedBox(width: 6),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 110),
+                                child: Text('${d.usual[i].label} ${_m(d.usual[i].amount)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Dashes extends StatelessWidget {
+  const _Dashes();
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: const Size(double.infinity, 2), painter: _DashPainter());
+}
+
+class _DashPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Colors.white.withValues(alpha: 0.5)
+      ..strokeWidth = 1.5;
+    for (var x = 0.0; x < size.width; x += 7) {
+      canvas.drawLine(Offset(x, 1), Offset(math.min(x + 3.5, size.width), 1), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashPainter old) => false;
+}

@@ -26,6 +26,12 @@ class AppMotion {
 
   /// How far a pressed button sinks.
   static const double pressedScale = 0.94;
+
+  /// Strong ease-out for things that appear or respond (starts fast).
+  static const Curve easeOut = Cubic(0.23, 1, 0.32, 1);
+
+  /// Strong ease-in-out for things that move on screen (tab indicators).
+  static const Curve easeInOut = Cubic(0.77, 0, 0.175, 1);
 }
 
 enum HapticKind { none, tap, press, confirm, warn }

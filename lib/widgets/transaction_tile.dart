@@ -23,6 +23,9 @@ class TransactionTile extends StatelessWidget {
   /// Draw the row on its own white card (lists) or flat (inside an existing card).
   final bool card;
 
+  /// Leave the date out of the subtitle (the list already groups entries by day).
+  final bool timeOnly;
+
   const TransactionTile({
     super.key,
     required this.transaction,
@@ -32,6 +35,7 @@ class TransactionTile extends StatelessWidget {
     this.onDelete,
     this.showActions = false,
     this.card = true,
+    this.timeOnly = false,
   });
 
   /// "+₹42,000" / "−₹60" (true minus sign, Indian digit grouping).
@@ -57,7 +61,7 @@ class TransactionTile extends StatelessWidget {
     final title = t.notes.trim().isNotEmpty ? t.notes.trim() : t.category.name;
     final sub = <String>[
       if (t.notes.trim().isNotEmpty) t.category.name,
-      '${DateFormat('d MMM').format(local)}, ${DateFormat('h:mm a').format(local)}',
+      timeOnly ? DateFormat('h:mm a').format(local) : '${DateFormat('d MMM').format(local)}, ${DateFormat('h:mm a').format(local)}',
       if (_method(t).isNotEmpty) _method(t),
     ].join(' · ');
 
