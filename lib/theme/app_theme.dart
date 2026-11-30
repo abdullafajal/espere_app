@@ -225,7 +225,11 @@ class AppTheme {
     final base = ThemeData(useMaterial3: true, fontFamily: fontFamily, colorScheme: scheme);
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.background,
-      splashFactory: InkSparkle.splashFactory,
+      // No ripple or tint on touch: presses show SpringPress's scale-down instead.
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
       textTheme: base.textTheme.apply(bodyColor: AppColors.text, displayColor: AppColors.text),
       iconTheme: const IconThemeData(color: AppColors.text, size: 22),
       dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),

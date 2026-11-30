@@ -69,7 +69,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
 
 ### Buttons and controls
 - Save / Add / Update buttons are text only — **no tick icon**.
-- Everything pressable is wrapped in `SpringPress` (scales down a little and springs back).
+- Everything pressable is wrapped in `SpringPress` (scales down a little and springs back). No ripple,
+  splash or tint on touch (the theme uses `NoSplash`); the website also turns off the browser's blue tap flash.
 - Tabs and segmented switches look and move like the nav bar: use `SegmentTabs`
   (`ui_kit.dart`) with an icon for every tab. Dark track; the accent pill rides the spring
   (`AppMotion.move`) to the picked tab, which widens and shows icon + label in a row; the
