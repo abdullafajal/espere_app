@@ -218,6 +218,7 @@ class ShareBar extends StatelessWidget {
   final double? mark;
   final Color track;
   final Color markRing;
+  final Color markColor;
 
   const ShareBar({
     super.key,
@@ -226,7 +227,13 @@ class ShareBar extends StatelessWidget {
     this.mark,
     this.track = KitColors.track,
     this.markRing = AppColors.dark,
+    this.markColor = Colors.white,
   });
+
+  /// The plain grey time-gone tick used on light cards (no ring), like [MiniBar]'s.
+  const ShareBar.light({super.key, required this.parts, this.height = 12, this.mark, this.track = KitColors.track})
+    : markRing = Colors.transparent,
+      markColor = AppColors.mutedLight;
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +256,14 @@ class ShareBar extends StatelessWidget {
           builder:
               (context, t, _) => CustomPaint(
                 size: Size(double.infinity, height),
-                painter: BarPainter(parts: spans, track: track, reveal: t, mark: mark, markRing: markRing),
+                painter: BarPainter(
+                  parts: spans,
+                  track: track,
+                  reveal: t,
+                  mark: mark,
+                  markRing: markRing,
+                  markColor: markColor,
+                ),
               ),
         ),
       ),
