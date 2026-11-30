@@ -25,10 +25,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
     in lime) side by side with a hair-thin gap, with an optional month-gone mark.
   - `MiniBar` (`ui_kit.dart`) — the thin bar under a row (Home rows, Budgets list), with the month-gone mark.
   - Anything custom-drawn goes through `BarPainter` (`ui_kit.dart`).
-- The month-gone mark (a tick with a ring) is on **every** month bar of the current month,
-  the same on each: the big labelled bar ("29 of 30 days gone") and every row bar with a
-  budget (Home "Where it's going", Budgets list, via `MiniBar(mark:)`: a grey tick, no ring). Never on some rows
-  and not others; none for past months. Nothing else at a bar's end.
+- **Every progress bar carries the time-gone tick** (a grey line): the month bar, every
+  budget row, the Budgets overall bar, budget detail, the carousel's budget bar
+  (`ProgressBar(mark: ProgressBar.monthGone(month))`), the week bar (end: all 7 days
+  shown have gone) and today's bar (how much of the day has gone). On the last day it sits
+  at the end. None for past months. Only bars comparing two amounts (this month vs last)
+  have no tick, since time means nothing there.
+- Cards with switchable views (Home Month / Week / Today) keep the height of their
+  tallest view, so switching never moves what's below.
 - Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
   the same rule on every screen (not dark at 80%).
 - Bars show the exact share, never rounded.

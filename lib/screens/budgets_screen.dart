@@ -40,14 +40,6 @@ class BudgetsScreenState extends State<BudgetsScreen> {
   final Map<int, GlobalKey<ThanosSnapWidgetState>> _budgetSnapKeys = {};
   DateTime _currentMonth = DateTime.now();
 
-  /// Share of the shown month that has gone (the tick on every budget bar); null unless
-  /// it's this month.
-  double? get _monthGone {
-    final now = DateTime.now();
-    if (now.year != _currentMonth.year || now.month != _currentMonth.month) return null;
-    return now.day / DateUtils.getDaysInMonth(now.year, now.month);
-  }
-
   /// The whole-month budget (limit 0 = none) and the month's spending.
   BudgetInfo _overall = const BudgetInfo(name: 'Month', limit: 0, spent: 0);
 
@@ -341,6 +333,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
               height: 8,
               track: AppColors.border,
               color: limit > 0 && spent > limit ? AppColors.dark : AppColors.accent,
+              mark: ProgressBar.monthGone(_currentMonth),
             ),
           ),
           const SizedBox(height: 6),
@@ -624,7 +617,7 @@ class BudgetsScreenState extends State<BudgetsScreen> {
                                       current: i == _deckIndex.clamp(0, _shown.length - 1),
                                       symbol: _currencySymbol,
                                       onTap: () => setState(() => _deckIndex = i),
-                                      mark: _monthGone,
+                                      mark: ProgressBar.monthGone(_currentMonth),
                                     ),
                                   ],
                                 ],

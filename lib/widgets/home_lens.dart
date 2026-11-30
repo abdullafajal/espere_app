@@ -173,30 +173,43 @@ class _HomeLensCardState extends State<HomeLensCard> {
               ],
             ),
             const SizedBox(height: 14),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 260),
-              curve: AppMotion.easeOut,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                switchInCurve: AppMotion.easeOut,
-                switchOutCurve: Curves.easeOut,
-                layoutBuilder:
-                    (current, previous) =>
-                        Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
-                transitionBuilder: (child, anim) {
-                  final incoming = child.key == ValueKey(_lens);
-                  final dx = (incoming ? 1 : -1) * _forward * 0.06;
-                  return FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(anim),
-                      child: child,
-                    ),
-                  );
-                },
-                child: KeyedSubtree(key: ValueKey(_lens), child: pane),
-              ),
+            // The card keeps the height of its tallest view, so switching Month / Week /
+            // Today never moves anything below it. The other views are laid out
+            // invisibly only to take up their room.
+            Stack(
+              alignment: Alignment.topLeft,
+              children: [
+                if (lenses)
+                  for (var i = 0; i < 3; i++)
+                    if (i != _lens)
+                      Visibility(
+                        visible: false,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: ExcludeSemantics(child: [_month, _week, _today][i]()),
+                      ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: AppMotion.easeOut,
+                  switchOutCurve: Curves.easeOut,
+                  layoutBuilder:
+                      (current, previous) =>
+                          Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+                  transitionBuilder: (child, anim) {
+                    final incoming = child.key == ValueKey(_lens);
+                    final dx = (incoming ? 1 : -1) * _forward * 0.06;
+                    return FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween(begin: Offset(dx, 0), end: Offset.zero).animate(anim),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: KeyedSubtree(key: ValueKey(_lens), child: pane),
+                ),
+              ],
             ),
             if (lenses) ...[
               const SizedBox(height: 10),
@@ -285,14 +298,16 @@ class _HomeLensCardState extends State<HomeLensCard> {
       final pace = d.income * time! - d.spent;
       var keep = math.max(d.income * 0.2, pace);
       if (keep >= d.left) keep = d.left / 2;
-      final perDay = (d.left - keep) / daysLeft;
+      // Never suggest more than the daily share a day: whatever isn't spent is saved.
+      final perDay = math.min((d.left - keep) / daysLeft, d.share);
+      keep = d.left - perDay * daysLeft;
       final pct = (keep / d.income * 100).round();
-      final days = daysLeft == 1 ? 'today' : 'for the ${used <= time ? 'last' : 'next'} $daysLeft days';
+      final when = daysLeft == 1 ? 'today' : 'a day for the ${used <= time ? 'last' : 'next'} $daysLeft days';
       sentence =
           used <= time
-              ? 'You\'re spending slower than the month. Stay under ${_m(perDay)} a day $days '
+              ? 'You\'re spending slower than the month. Stay under ${_m(perDay)} $when '
                   'and you\'ll save ${_m(keep)} ($pct% of your income).'
-              : 'You\'re spending faster than the month. Stay under ${_m(perDay)} a day $days '
+              : 'You\'re spending faster than the month. Stay under ${_m(perDay)} $when '
                   'to still save ${_m(keep)} ($pct% of your income).';
     }
     final vsLast = d.lastMonthSameDay;
@@ -592,7 +607,14 @@ class _HomeLensCardState extends State<HomeLensCard> {
         ),
         if (share > 0) ...[
           const SizedBox(height: 10),
-          ProgressBar(value: total / (share * 7), height: 8, color: KitColors.paper, track: AppColors.darkCardRaised),
+          // The 7 days shown always end on or before today, so all of them have gone.
+          ProgressBar(
+            value: total / (share * 7),
+            height: 8,
+            color: KitColors.paper,
+            track: AppColors.darkCardRaised,
+            mark: 1,
+          ),
         ],
         const SizedBox(height: 8),
         Text(
@@ -629,6 +651,12 @@ class _HomeLensCardState extends State<HomeLensCard> {
 
   // ─── Today ────────────────────────────────────────────────────────────────
 
+  /// How much of today has gone (0-1): the tick on today's bar.
+  static double _dayGone() {
+    final now = DateTime.now();
+    return (now.hour * 60 + now.minute) / (24 * 60);
+  }
+
   Widget _today() {
     final share = d.share;
     final spent = d.todaySpent;
@@ -648,8 +676,13 @@ class _HomeLensCardState extends State<HomeLensCard> {
             duration: const Duration(milliseconds: 700),
             curve: AppMotion.easeOut,
             builder:
-                (context, f, _) =>
-                    ProgressBar(value: f, height: 14, color: AppColors.accent, track: AppColors.darkCardRaised),
+                (context, f, _) => ProgressBar(
+                  value: f,
+                  height: 14,
+                  color: AppColors.accent,
+                  track: AppColors.darkCardRaised,
+                  mark: _dayGone(),
+                ),
           ),
           const SizedBox(height: 10),
           Text.rich(
