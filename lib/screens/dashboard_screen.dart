@@ -34,6 +34,7 @@ import '../services/transaction_store.dart';
 import '../services/budget_service.dart';
 import '../widgets/home_lens.dart';
 import '../widgets/progress_bar.dart';
+import '../widgets/swipe_deck.dart';
 import '../widgets/ui_kit.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -753,7 +754,8 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           value: m(diff.abs()),
           unit: diff <= 0 ? 'less' : 'more',
           why: TextSpan(
-            text: 'Than you\'d spent by ${l.day} $prevName. ${diff <= 0 ? 'Nice going.' : 'Worth a look at the categories below.'}',
+            text:
+                'Than you\'d spent by ${l.day} $prevName. ${diff <= 0 ? 'Nice going.' : 'Worth a look at the categories below.'}',
           ),
           picture: Column(
             mainAxisSize: MainAxisSize.min,
@@ -907,7 +909,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [SectionHeader('Worth knowing', count: cards.length), _InsightStrip(cards: cards)],
+      children: [
+        SectionHeader('Worth knowing', count: cards.length),
+        SwipeDeck(count: cards.length, cardHeight: 288, itemBuilder: (context, i, front) => cards[i]),
+      ],
     );
   }
 
@@ -1390,117 +1395,6 @@ class _MonthView {
       barLabels: d.weekLabels.length == bars.length ? d.weekLabels : local.barLabels,
       highlight: _maxIndex(bars),
       recent: d.recentTransactions.isNotEmpty ? d.recentTransactions : local.recent,
-    );
-  }
-}
-
-/// The "worth knowing" cards: a row that snaps card by card, with dots for where you are.
-class _InsightStrip extends StatefulWidget {
-  final List<Widget> cards;
-  const _InsightStrip({required this.cards});
-
-  @override
-  State<_InsightStrip> createState() => _InsightStripState();
-}
-
-class _InsightStripState extends State<_InsightStrip> {
-  final _ctrl = PageController(viewportFraction: 0.82);
-  int _page = 0;
-
-  /// The cards nudge once per app run, the first time they scroll into view, so people
-  /// see they swipe.
-  static bool _nudged = false;
-  ScrollPosition? _scroll;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_nudged || widget.cards.length < 2) return;
-    _scroll?.removeListener(_checkInView);
-    _scroll = Scrollable.maybeOf(context)?.position;
-    _scroll?.addListener(_checkInView);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkInView());
-  }
-
-  void _checkInView() {
-    if (_nudged || !mounted) return;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final top = box.localToGlobal(Offset.zero).dy;
-    if (top > MediaQuery.of(context).size.height - 220) return;
-    _nudged = true;
-    _scroll?.removeListener(_checkInView);
-    Future.delayed(const Duration(milliseconds: 300), () async {
-      if (!mounted || !_ctrl.hasClients || _ctrl.page != 0) return;
-      await _ctrl.animateTo(56, duration: const Duration(milliseconds: 260), curve: AppMotion.easeOut);
-      if (!mounted || !_ctrl.hasClients) return;
-      await _ctrl.animateTo(0, duration: const Duration(milliseconds: 300), curve: AppMotion.easeOut);
-    });
-  }
-
-  @override
-  void dispose() {
-    _scroll?.removeListener(_checkInView);
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final n = widget.cards.length;
-    return Column(
-      children: [
-        SizedBox(
-          height: 296,
-          child:
-              n == 1
-                  ? Align(
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(width: double.infinity, child: widget.cards.first),
-                  )
-                  : PageView.builder(
-                    controller: _ctrl,
-                    padEnds: false,
-                    clipBehavior: Clip.none,
-                    itemCount: n,
-                    onPageChanged: (i) => setState(() => _page = i),
-                    itemBuilder:
-                        (context, i) => Padding(
-                          padding: const EdgeInsets.only(right: 10, bottom: 8),
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            child: SizedBox(width: double.infinity, child: widget.cards[i]),
-                          ),
-                        ),
-                  ),
-        ),
-        if (n > 1)
-          Semantics(
-            label: 'Card ${_page + 1} of $n. Swipe for the next one.',
-            excludeSemantics: true,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.swipe_rounded, size: 16, color: AppColors.muted),
-                const SizedBox(width: 6),
-                for (var i = 0; i < n; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    curve: AppMotion.easeOut,
-                    margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                    width: i == _page ? 18 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i == _page ? AppColors.dark : AppColors.mutedLight,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                const SizedBox(width: 8),
-                Text('Swipe', style: AppText.rowSub.copyWith(fontSize: 11.5)),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }
