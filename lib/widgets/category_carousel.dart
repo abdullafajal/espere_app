@@ -523,7 +523,11 @@ class _CategoryListSheetState extends State<_CategoryListSheet> {
                 ],
               ),
             ),
-            if (c.used != null) SizedBox(width: 64, child: ProgressBar(value: c.used!, height: 5)),
+            if (c.used != null)
+              SizedBox(
+                width: 64,
+                child: ProgressBar(value: c.used!, height: 5, mark: ProgressBar.monthGone(DateTime.now())),
+              ),
           ],
         ),
       ),

@@ -161,11 +161,17 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
                             children: [
-                              MorphText(id: 'bd', _m(spent),
-                                  style: AppText.hero.copyWith(color: Colors.white, fontSize: 30, letterSpacing: -1)),
+                              MorphText(
+                                id: 'bd',
+                                _m(spent),
+                                style: AppText.hero.copyWith(color: Colors.white, fontSize: 30, letterSpacing: -1),
+                              ),
                               const SizedBox(width: 8),
-                              MorphText(id: 'bd', 'of ${_m(limit)}',
-                                  style: const TextStyle(fontSize: 13, color: AppColors.darkMuted)),
+                              MorphText(
+                                id: 'bd',
+                                'of ${_m(limit)}',
+                                style: const TextStyle(fontSize: 13, color: AppColors.darkMuted),
+                              ),
                             ],
                           ),
                         ),
@@ -175,6 +181,7 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                           height: 10,
                           track: AppColors.darkCardRaised,
                           color: AppColors.accent,
+                          mark: ProgressBar.monthGone(widget.month),
                         ),
                         const SizedBox(height: 8),
                         Row(
@@ -185,8 +192,10 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
                               ),
                             ),
-                            Text('Last month ${_m(_lastMonth)}',
-                                style: const TextStyle(fontSize: 12, color: AppColors.darkMuted)),
+                            Text(
+                              'Last month ${_m(_lastMonth)}',
+                              style: const TextStyle(fontSize: 12, color: AppColors.darkMuted),
+                            ),
                           ],
                         ),
                         if (widget.onEdit != null) ...[
@@ -209,8 +218,10 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                                 children: [
                                   Icon(Icons.edit_rounded, size: 17, color: AppColors.accent),
                                   const SizedBox(width: 6),
-                                  const Text('Edit budget',
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                                  const Text(
+                                    'Edit budget',
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
+                                  ),
                                 ],
                               ),
                             ),
@@ -229,9 +240,15 @@ class _BudgetDetailScreenState extends State<BudgetDetailScreen> {
                   if (_entries.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xxl)),
-                      child: Text('Nothing spent on $_name this month yet.',
-                          textAlign: TextAlign.center, style: AppText.rowSub),
+                      decoration: BoxDecoration(
+                        color: AppColors.card,
+                        borderRadius: BorderRadius.circular(AppRadius.xxl),
+                      ),
+                      child: Text(
+                        'Nothing spent on $_name this month yet.',
+                        textAlign: TextAlign.center,
+                        style: AppText.rowSub,
+                      ),
                     )
                   else
                     Container(
