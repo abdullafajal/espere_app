@@ -29,8 +29,10 @@ the app must look and behave the same everywhere. Read this before touching UI.
   budget row, the Budgets overall bar, budget detail, the carousel's budget bar
   (`ProgressBar(mark: ProgressBar.monthGone(month))`), the week bar (end: all 7 days
   shown have gone) and today's bar (how much of the day has gone). On the last day it sits
-  at the end. None for past months. Only bars comparing two amounts (this month vs last)
-  have no tick, since time means nothing there.
+  at the end. None for past months. This includes the Worth knowing cards (budget card,
+  by-the-30th, "Where it's going" share bar; the this-month-vs-last bars sit at the end
+  since both cover the same days). On light cards it is a grey tick without a ring
+  (`ShareBar.light`, `MiniBar`, `ProgressBar(mark:)`).
 - Cards with switchable views (Home Month / Week / Today) keep the height of their
   tallest view, so switching never moves what's below.
 - Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
@@ -74,8 +76,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   others show a muted icon over a small label. One haptic tick when it lands.
 - Picking a category uses `CategoryCarousel` everywhere (most-used first, loops), never a
   dropdown or grid.
-- Swipeable decks/carousels show a swipe icon with "Swipe" next to their dots and nudge
-  once on first show, so people know they swipe.
+- Swipeable decks/carousels (Budgets deck, category carousel, Home Worth knowing) show a
+  swipe icon with "Swipe" next to their dots and nudge once on first show (first time in
+  view), so people know they swipe.
 
 ### Motion and haptics
 - Movement: springs (`AppMotion.move`). Things appearing: `AppMotion.easeOut`
