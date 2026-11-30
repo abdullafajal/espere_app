@@ -76,6 +76,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   others show a muted icon over a small label. One haptic tick when it lands.
 - Picking a category uses `CategoryCarousel` everywhere (most-used first, loops), never a
   dropdown or grid.
+- Stacks of cards you swipe through use `SwipeDeck` (`lib/widgets/swipe_deck.dart`), the
+  same feel as the Budgets deck (Home Worth knowing uses it).
 - Swipeable decks/carousels (Budgets deck, category carousel, Home Worth knowing) show a
   swipe icon with "Swipe" next to their dots and nudge once on first show (first time in
   view), so people know they swipe.
