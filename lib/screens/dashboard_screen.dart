@@ -33,6 +33,8 @@ import '../services/receipt_service.dart';
 import '../services/transaction_store.dart';
 import '../services/budget_service.dart';
 import '../widgets/home_lens.dart';
+import '../widgets/keep_more_cards.dart';
+import '../services/keep_more.dart';
 import '../widgets/progress_bar.dart';
 import '../widgets/swipe_deck.dart';
 import '../widgets/ui_kit.dart';
@@ -70,6 +72,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   List<_Again> _again = const [];
 
   int _reviewCount = 0;
+
+  /// Keep more: done for today, buys skipped this month, the saving goal, small buys to halve.
+  bool _doneToday = false;
+  List<(int, String, double)> _skips = const [];
+  SavingGoal? _goal;
+  Set<String> _halved = const {};
   StreamSubscription<void>? _autoSub;
 
   /// Unread notifications (daily reminders, split updates).
@@ -315,8 +323,16 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
         to.add(name);
       }
     }
+    final done = await KeepMore.isDoneToday();
+    final skips = await KeepMore.skips();
+    final goal = await KeepMore.goal();
+    final halved = await KeepMore.halved();
     if (!mounted) return;
     setState(() {
+      _doneToday = done;
+      _skips = skips;
+      _goal = goal;
+      _halved = halved;
       _byDate = byDate;
       _budgets = budgets;
       _txns = all;
@@ -655,7 +671,114 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       ],
       usual: [for (final a in _again) LensEntry(IconMapper.map(a.category?.icon ?? 'category'), a.label, '', a.amount)],
       symbol: d.currencySymbol,
+      doneToday: _isThisMonth && _doneToday,
     );
+  }
+
+  // ─── Home: keep more ────────────────────────────────────────────────────
+
+  KeepStats _keepStats(HomeLensData l) =>
+      KeepMore.stats(byDate: _byDate, month: l.month, day: l.day, share: l.share, doneToday: _doneToday);
+
+  /// The usual buys, as one-tap skips (biggest three of the four most repeated).
+  List<SkipOption> get _skipOptions {
+    final list = [for (final a in _again) SkipOption(a.label, a.amount, IconMapper.map(a.category?.icon ?? 'category'))]
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+    return list.take(3).toList();
+  }
+
+  Widget _keepMore(DashboardData d, HomeLensData l) {
+    if (l.share <= 0) return const SizedBox.shrink();
+    final stats = _keepStats(l);
+    final today = DateTime.now().day;
+    final opts = _skipOptions;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('Keep more'),
+        KeepJarCard(
+          stats: stats,
+          income: l.income,
+          daysInMonth: l.days,
+          symbol: d.currencySymbol,
+          options: opts,
+          skippedToday: {
+            for (final s in _skips)
+              if (s.$1 == today) s.$2,
+          },
+          skips: _skips,
+          onSkip: (o) => _skip(o, d.currencySymbol),
+        ),
+        const SizedBox(height: 12),
+        StreakCard(stats: stats, day: l.day, daysInMonth: l.days, share: l.share, symbol: d.currencySymbol),
+        const SizedBox(height: 12),
+        GoalCard(
+          goal: _goal,
+          stats: stats,
+          symbol: d.currencySymbol,
+          suggestion: opts.isEmpty ? null : opts.first,
+          onEdit: () => _editGoal(d.currencySymbol),
+          onPutAside: () => _putAside(opts.first, d.currencySymbol),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _markDone(HomeLensData l) async {
+    AppHaptics.confirm();
+    await KeepMore.setDoneToday(true);
+    if (!mounted) return;
+    setState(() => _doneToday = true);
+    final left = l.share - l.todaySpent;
+    if (left > 0) AppToast.success(context, 'Done for today. ${_money(left.roundToDouble(), l.symbol)} kept.');
+  }
+
+  Future<void> _skip(SkipOption o, String sym) async {
+    AppHaptics.confirm();
+    await KeepMore.addSkip(o.label, o.amount);
+    final skips = await KeepMore.skips();
+    if (!mounted) return;
+    setState(() => _skips = skips);
+    final total = skips.fold<double>(0, (a, s) => a + s.$3);
+    AppToast.success(context, 'Skipped ${o.label}. ${_money(total.roundToDouble(), sym)} not spent this month.');
+  }
+
+  Future<void> _editGoal(String sym) async {
+    final res = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => GoalSheet(current: _goal, symbol: sym),
+    );
+    if (res == null) return;
+    final g = res is SavingGoal ? res : null;
+    await KeepMore.setGoal(g);
+    AppHaptics.confirm();
+    if (mounted) setState(() => _goal = g);
+  }
+
+  Future<void> _putAside(SkipOption o, String sym) async {
+    final g = _goal;
+    if (g == null) return;
+    final next = SavingGoal(name: g.name, amount: g.amount, saved: math.min(g.amount, g.saved + o.amount));
+    await KeepMore.setGoal(next);
+    AppHaptics.confirm();
+    if (!mounted) return;
+    setState(() => _goal = next);
+    AppToast.success(
+      context,
+      next.saved >= next.amount
+          ? '${g.name}: all saved.'
+          : '${_money(o.amount, sym)} put aside. ${_money(next.left, sym)} to go for ${g.name}.',
+    );
+  }
+
+  Future<void> _toggleHalf(String key) async {
+    final next = {..._halved};
+    if (!next.remove(key)) next.add(key);
+    await KeepMore.setHalved(next);
+    AppHaptics.tap();
+    if (mounted) setState(() => _halved = next);
   }
 
   // ─── Home: worth knowing ─────────────────────────────────────────────────
@@ -837,6 +960,125 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           action: 'Add ${a.label} ${m(a.amount)}',
           actionIcon: Icons.add_rounded,
           onAction: () => _addAgain(a, sym),
+        ),
+      );
+    }
+    // Small buys that add up (repeat buys up to 500 each, 3+ times this month).
+    final small = KeepMore.smallBuys(_inMonth(l.month).where((t) => !t.isIncome));
+    if (l.isThisMonth && small.isNotEmpty) {
+      final top = small.take(2).toList();
+      final halvedSave = small.where((b) => _halved.contains(b.key)).fold<double>(0, (a, b) => a + b.total / 2);
+      final all = small.fold<double>(0, (a, b) => a + b.total);
+      out.add(
+        InsightCard(
+          icon: Icons.water_drop_rounded,
+          topic: 'Small buys',
+          value: m(all),
+          unit: 'this month',
+          why: TextSpan(
+            children:
+                halvedSave > 0
+                    ? [
+                      const TextSpan(text: 'Halving them keeps '),
+                      TextSpan(text: m(halvedSave), style: bold(false)),
+                      const TextSpan(text: ' next month.'),
+                    ]
+                    : [
+                      TextSpan(text: '${small.map((b) => '${b.label} ${b.count}×').join(', ')}. '),
+                      const TextSpan(text: 'Halve one to keep more next month.'),
+                    ],
+          ),
+          picture: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final b in top)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: const BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+                        child: Icon(IconMapper.map(b.categoryIcon), size: 13, color: AppColors.text),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${b.label} · ${b.count}× · ${m(b.total)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                        ),
+                      ),
+                      SpringPress(
+                        haptic: HapticKind.none,
+                        onTap: () => _toggleHalf(b.key),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          curve: AppMotion.easeOut,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _halved.contains(b.key) ? AppColors.accent : AppColors.card,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            _halved.contains(b.key) ? 'Halved' : 'Half it',
+                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.text),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          action: 'See activity',
+          onAction: () => widget.onTabChange?.call(1),
+        ),
+      );
+    }
+
+    // This week's challenge: a target a little under the usual week.
+    final target = l.isThisMonth ? KeepMore.weekTarget(_byDate, DateTime.now(), l.share) : null;
+    if (target != null) {
+      final today = DateUtils.dateOnly(DateTime.now());
+      var week = 0.0;
+      for (var k = 0; k < 7; k++) {
+        week += _byDate[today.subtract(Duration(days: k))] ?? 0;
+      }
+      final over = week > target;
+      out.add(
+        InsightCard(
+          icon: Icons.emoji_events_rounded,
+          topic: 'This week\'s challenge',
+          value: m((target - week).abs()),
+          unit: over ? 'over ${m(target)}' : 'left of ${m(target)}',
+          why: TextSpan(
+            children:
+                over
+                    ? [const TextSpan(text: 'This week went past the target. A new week starts tomorrow.')]
+                    : [
+                      const TextSpan(text: 'Your usual week, a little less. Finish under it and keep '),
+                      TextSpan(text: m(target - week), style: bold(false)),
+                      const TextSpan(text: '.'),
+                    ],
+          ),
+          picture: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlateLabels('Spent ${m(week)}', 'Target ${m(target)}', strongRight: true),
+              ProgressBar(
+                value: week / target,
+                height: 10,
+                color: over ? AppColors.dark : AppColors.accent,
+                track: KitColors.track,
+                mark: 1,
+              ),
+            ],
+          ),
+          action: 'See this week',
+          onAction: () => widget.onTabChange?.call(1),
         ),
       );
     }
@@ -1215,10 +1457,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
               data: lens,
               onPickMonth: _pickMonth,
               onUsual: (i) => _addAgain(_again[i], d.currencySymbol),
+              onDoneToday: () => _markDone(lens),
             ),
             const SizedBox(height: 12),
             _actions(),
             _whereItGoes(d, lens),
+            if (_isThisMonth) _keepMore(d, lens),
             if (_isThisMonth) _split(d),
             _recent(d),
             if (_isThisMonth) _worthKnowing(d, lens),

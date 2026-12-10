@@ -57,6 +57,9 @@ class HomeLensData {
   final List<LensEntry> usual;
   final String symbol;
 
+  /// The person said they're done spending for today (Today shows what that keeps).
+  final bool doneToday;
+
   const HomeLensData({
     required this.month,
     required this.isThisMonth,
@@ -70,6 +73,7 @@ class HomeLensData {
     required this.today,
     required this.usual,
     required this.symbol,
+    this.doneToday = false,
   });
 
   double get share => income > 0 ? income / days : 0;
@@ -82,7 +86,16 @@ class HomeLensCard extends StatefulWidget {
   final VoidCallback onPickMonth;
   final ValueChanged<int> onUsual;
 
-  const HomeLensCard({super.key, required this.data, required this.onPickMonth, required this.onUsual});
+  /// "Done for today" on the Today view; null hides the button.
+  final VoidCallback? onDoneToday;
+
+  const HomeLensCard({
+    super.key,
+    required this.data,
+    required this.onPickMonth,
+    required this.onUsual,
+    this.onDoneToday,
+  });
 
   @override
   State<HomeLensCard> createState() => _HomeLensCardState();
@@ -693,11 +706,52 @@ class _HomeLensCardState extends State<HomeLensCard> {
                   style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800),
                 ),
                 TextSpan(text: spent <= share ? ' still free today. ' : ' over today\'s share. '),
-                TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).'),
+                if (spent > share || !d.isThisMonth)
+                  TextSpan(text: 'Share = income ÷ days (${_m(d.income)} ÷ ${d.days}).')
+                else if (d.doneToday)
+                  TextSpan(
+                    text:
+                        d.days - d.day > 0
+                            ? 'Done for today: spread over the ${d.days - d.day} days left, that\'s ${_m((share - spent) / (d.days - d.day))} more a day.'
+                            : 'Done for today, and for the month.',
+                  )
+                else
+                  const TextSpan(text: 'Stop here and you keep it.'),
               ],
             ),
             style: const TextStyle(fontSize: 13, height: 1.45, fontWeight: FontWeight.w600, color: KitColors.paper),
           ),
+          if (spent <= share && d.isThisMonth && !d.doneToday && widget.onDoneToday != null) ...[
+            const SizedBox(height: 10),
+            SpringPress(
+              haptic: HapticKind.none,
+              onTap: widget.onDoneToday,
+              child: Container(
+                height: 40,
+                padding: const EdgeInsets.only(left: 14, right: 6),
+                decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Done for today',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.dark),
+                      ),
+                    ),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: AppColors.card.withValues(alpha: .45),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.savings_rounded, size: 16, color: AppColors.dark),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ] else ...[
           const SizedBox(height: 8),
           const Text(
