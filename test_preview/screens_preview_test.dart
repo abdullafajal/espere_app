@@ -173,7 +173,41 @@ void main() {
     await t.tap(find.text('Style & data').at(1));
     await t.pump(const Duration(milliseconds: 600));
   }));
-  for (final id in ['numbers', 'saver', 'everyday']) {
+  // The top card editor (Style & data on the top card), and the greeting / Add expense one.
+  testWidgets('home_top_editor', (t) => shot(t, 'home_top_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 900), act: (t) async {
+    await _homeToEnd(t);
+    await t.tap(find.text('Customise Home'));
+    await t.pump(const Duration(milliseconds: 400));
+    _homeScroll(t).position.jumpTo(0);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Style & data').first);
+    await t.pump(const Duration(milliseconds: 600));
+  }));
+  testWidgets('home_bars_editor', (t) => shot(t, 'home_bars_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 900), act: (t) async {
+    await _homeToEnd(t);
+    await t.tap(find.text('Customise Home'));
+    await t.pump(const Duration(milliseconds: 400));
+    _homeScroll(t).position.jumpTo(0);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Style & data').at(1));
+    await t.pump(const Duration(milliseconds: 600));
+  }));
+  // Top card looks: white with a pace line, week as dots, compact today.
+  final tops = {
+    'white_line': const HomeTopConfig(color: 'white', picture: 'line', number: 'left', tiles: ['avg', 'vs', 'byend']),
+    'bars_kept': const HomeTopConfig(picture: 'bars', number: 'kept', tiles: ['left', 'income']),
+    'week_dots': const HomeTopConfig(weekStyle: 'dots', color: 'white'),
+    'compact': const HomeTopConfig(size: 'compact', views: [0, 2]),
+  };
+  for (final e in tops.entries) {
+    testWidgets('home_top_${e.key}', (t) => shot(t, 'home_top_${e.key}', const DashboardScreen(), size: const Size(390, 900), prefs: {
+          ..._nearLimitPrefs(),
+          'home_layout': jsonEncode(HomeLayout.standard.copyWith(top: e.value, lens: e.key == 'week_dots' ? 1 : 0).toJson()),
+        }));
+  }
+  for (final id in ['numbers', 'saver', 'everyday', 'minimal']) {
     testWidgets('home_$id', (t) => shot(t, 'home_$id', const DashboardScreen(), size: const Size(390, 2600), prefs: {
           ..._nearLimitPrefs(),
           'home_layout': jsonEncode(HomeLayout.presets.firstWhere((p) => p.id == id).layout.toJson()),

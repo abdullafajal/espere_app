@@ -76,10 +76,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   int _reviewCount = 0;
 
-  /// Keep more: done for today, buys skipped this month, the saving goal, small buys to halve.
+  /// Keep more: done for today, buys skipped this month, small buys to halve.
   bool _doneToday = false;
   List<(int, String, double)> _skips = const [];
-  SavingGoal? _goal;
   Set<String> _halved = const {};
   StreamSubscription<void>? _autoSub;
 
@@ -106,6 +105,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     super.initState();
     _loadDashboard();
     _loadUnread();
+    KeepMore.forgetGoal();
     HomeLayout.load().then((l) {
       if (mounted) setState(() => _layout = l);
     });
@@ -336,13 +336,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
     final done = await KeepMore.isDoneToday();
     final skips = await KeepMore.skips();
-    final goal = await KeepMore.goal();
     final halved = await KeepMore.halved();
     if (!mounted) return;
     setState(() {
       _doneToday = done;
       _skips = skips;
-      _goal = goal;
       _halved = halved;
       _byDate = byDate;
       _budgets = budgets;
@@ -411,9 +409,17 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   // ─── Home: top part ──────────────────────────────────────────────────────
 
-  Widget _header(DashboardData d) {
+  Widget _header(DashboardData d, [HomeBarsConfig? cfg, bool preview = false]) {
+    final b = cfg ?? _layout.bars;
     final parts = d.user.displayName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     final firstName = parts.isEmpty ? '' : parts.first;
+    final full = d.user.displayName.trim().isEmpty ? firstName : d.user.displayName.trim();
+    final name = switch (b.name) {
+      'none' => '',
+      'first' => firstName,
+      _ => full,
+    };
+    final editing = _editing && !preview;
     return Padding(
       padding: const EdgeInsets.only(top: 14, bottom: 16),
       child: SizedBox(
@@ -444,18 +450,30 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Good ${d.greeting.toLowerCase()}', style: AppText.rowSub),
-                  MorphText(
-                    id: 'home-name',
-                    d.user.displayName.trim().isEmpty ? firstName : d.user.displayName.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.text),
-                  ),
+                  if (b.greeting)
+                    Text(
+                      'Good ${d.greeting.toLowerCase()}',
+                      style: name.isEmpty ? AppText.rowTitle.copyWith(fontSize: 17) : AppText.rowSub,
+                    ),
+                  if (name.isNotEmpty)
+                    preview
+                        ? Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.text),
+                        )
+                        : MorphText(
+                          id: 'home-name',
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.text),
+                        ),
                 ],
               ),
             ),
-            if (_editing)
+            if (editing)
               Semantics(
                 button: true,
                 label: 'Done editing Home',
@@ -476,109 +494,121 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                 ),
               )
             else
-            Semantics(
-              button: true,
-              label: _unread + _reviewCount > 0 ? 'Notifications, ${_unread + _reviewCount} new' : 'Notifications',
-              excludeSemantics: true,
-              child: SpringPress(
-                haptic: HapticKind.none,
-                onTap: _openNotifications,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: AppShadows.accent,
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      const Icon(Icons.notifications_rounded, size: 22, color: AppColors.dark),
-                      if (_unread + _reviewCount > 0)
-                        Positioned(
-                          top: 9,
-                          right: 10,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: AppColors.dark,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.accent, width: 2),
+              Semantics(
+                button: true,
+                label: _unread + _reviewCount > 0 ? 'Notifications, ${_unread + _reviewCount} new' : 'Notifications',
+                excludeSemantics: true,
+                child: SpringPress(
+                  haptic: HapticKind.none,
+                  onTap: _openNotifications,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      shape: BoxShape.circle,
+                      boxShadow: AppShadows.accent,
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Icon(Icons.notifications_rounded, size: 22, color: AppColors.dark),
+                        if (_unread + _reviewCount > 0)
+                          Positioned(
+                            top: 9,
+                            right: 10,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: AppColors.dark,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.accent, width: 2),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _actions() {
-    return Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            button: true,
-            label: 'Add expense',
-            excludeSemantics: true,
-            child: SpringPress(
-              haptic: HapticKind.confirm,
-              onTap: _openQuickAdd,
-              child: Container(
-                height: 58,
-                decoration: BoxDecoration(
-                  color: AppColors.accent,
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  boxShadow: AppShadows.accent,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: const BoxDecoration(color: AppColors.dark, shape: BoxShape.circle),
-                      child: Icon(Icons.add_rounded, size: 20, color: AppColors.accent),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Add expense',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.dark),
-                    ),
-                  ],
-                ),
+  /// The Add expense row under the top card, in the style the person picked.
+  Widget _actions([HomeBarsConfig? cfg]) {
+    final style = (cfg ?? _layout.bars).add;
+    final slim = style == 'slim';
+    final h = slim ? 46.0 : 58.0;
+    final add = Semantics(
+      button: true,
+      label: 'Add expense',
+      excludeSemantics: true,
+      child: SpringPress(
+        haptic: HapticKind.confirm,
+        onTap: _openQuickAdd,
+        child: Container(
+          height: h,
+          decoration: BoxDecoration(
+            color: AppColors.accent,
+            borderRadius: BorderRadius.circular(slim ? AppRadius.lg : AppRadius.xl),
+            boxShadow: AppShadows.accent,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: slim ? 26 : 30,
+                height: slim ? 26 : 30,
+                decoration: const BoxDecoration(color: AppColors.dark, shape: BoxShape.circle),
+                child: Icon(Icons.add_rounded, size: slim ? 18 : 20, color: AppColors.accent),
               ),
-            ),
+              const SizedBox(width: 10),
+              Text(
+                'Add expense',
+                style: TextStyle(fontSize: slim ? 14.5 : 16, fontWeight: FontWeight.w800, color: AppColors.dark),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 10),
-        Semantics(
-          button: true,
-          label: 'Scan receipt',
-          excludeSemantics: true,
-          child: SpringPress(
-            onTap: _scanReceipt,
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: AppColors.card,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                boxShadow: AppShadows.soft,
-              ),
-              child: const Icon(Icons.document_scanner_rounded, size: 24, color: AppColors.dark),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
+    if (style == 'add') return add;
+    final pair = style == 'pair';
+    final scan = Semantics(
+      button: true,
+      label: 'Scan receipt',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: _scanReceipt,
+        child: Container(
+          width: pair ? null : h,
+          height: h,
+          decoration: BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.circular(slim ? AppRadius.lg : AppRadius.xl),
+            boxShadow: AppShadows.soft,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.document_scanner_rounded, size: slim ? 20 : 24, color: AppColors.dark),
+              if (pair) ...[
+                const SizedBox(width: 8),
+                const Text(
+                  'Scan receipt',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.dark),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return Row(children: [Expanded(child: add), const SizedBox(width: 10), pair ? Expanded(child: scan) : scan]);
   }
 
   void _edit(TransactionModel txn) => TransactionFormScreen.show(
@@ -735,7 +765,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   Widget _keepMore(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
     final c = cfg ?? HomeLayout.card('keep');
-    if (l.share <= 0 || !(c.on('jar') || c.on('streak') || c.on('goal'))) return const SizedBox.shrink();
+    if (l.share <= 0 || !(c.on('jar') || c.on('streak'))) return const SizedBox.shrink();
     final stats = _keepStats(l);
     final today = DateTime.now().day;
     final opts = _skipOptions;
@@ -744,34 +774,23 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       children: [
         const SectionHeader('Keep more'),
         if (c.on('jar')) ...[
-        KeepJarCard(
-          stats: stats,
-          income: l.income,
-          daysInMonth: l.days,
-          symbol: d.currencySymbol,
-          options: c.on('skips') ? opts : const [],
-          skippedToday: {
-            for (final s in _skips)
-              if (s.$1 == today) s.$2,
-          },
-          skips: _skips,
-          onSkip: (o) => _skip(o, d.currencySymbol),
-        ),
+          KeepJarCard(
+            stats: stats,
+            income: l.income,
+            daysInMonth: l.days,
+            symbol: d.currencySymbol,
+            options: c.on('skips') ? opts : const [],
+            skippedToday: {
+              for (final s in _skips)
+                if (s.$1 == today) s.$2,
+            },
+            skips: _skips,
+            onSkip: (o) => _skip(o, d.currencySymbol),
+          ),
         ],
         if (c.on('streak')) ...[
           if (c.on('jar')) const SizedBox(height: 12),
           StreakCard(stats: stats, day: l.day, daysInMonth: l.days, share: l.share, symbol: d.currencySymbol),
-        ],
-        if (c.on('goal')) ...[
-          if (c.on('jar') || c.on('streak')) const SizedBox(height: 12),
-        GoalCard(
-          goal: _goal,
-          stats: stats,
-          symbol: d.currencySymbol,
-          suggestion: opts.isEmpty ? null : opts.first,
-          onEdit: () => _editGoal(d.currencySymbol),
-          onPutAside: () => _putAside(opts.first, d.currencySymbol),
-        ),
         ],
       ],
     );
@@ -794,36 +813,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     setState(() => _skips = skips);
     final total = skips.fold<double>(0, (a, s) => a + s.$3);
     AppToast.success(context, 'Skipped ${o.label}. ${_money(total.roundToDouble(), sym)} not spent this month.');
-  }
-
-  Future<void> _editGoal(String sym) async {
-    final res = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => GoalSheet(current: _goal, symbol: sym),
-    );
-    if (res == null) return;
-    final g = res is SavingGoal ? res : null;
-    await KeepMore.setGoal(g);
-    AppHaptics.confirm();
-    if (mounted) setState(() => _goal = g);
-  }
-
-  Future<void> _putAside(SkipOption o, String sym) async {
-    final g = _goal;
-    if (g == null) return;
-    final next = SavingGoal(name: g.name, amount: g.amount, saved: math.min(g.amount, g.saved + o.amount));
-    await KeepMore.setGoal(next);
-    AppHaptics.confirm();
-    if (!mounted) return;
-    setState(() => _goal = next);
-    AppToast.success(
-      context,
-      next.saved >= next.amount
-          ? '${g.name}: all saved.'
-          : '${_money(o.amount, sym)} put aside. ${_money(next.left, sym)} to go for ${g.name}.',
-    );
   }
 
   Future<void> _toggleHalf(String key) async {
@@ -1451,15 +1440,18 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       if (compact) const SizedBox(height: 6),
                       for (final e in groups.entries) ...[
                         if (!compact)
-                        DayHeader(
-                          dayName(e.key),
-                          total: !c.on('totals') ? null : () {
-                            final spent = e.value
-                                .where((t) => !t.isIncome)
-                                .fold<double>(0, (a, t) => a + (double.tryParse(t.amount) ?? 0));
-                            return spent > 0 ? '−${_money(spent.roundToDouble(), sym)}' : null;
-                          }(),
-                        ),
+                          DayHeader(
+                            dayName(e.key),
+                            total:
+                                !c.on('totals')
+                                    ? null
+                                    : () {
+                                      final spent = e.value
+                                          .where((t) => !t.isIncome)
+                                          .fold<double>(0, (a, t) => a + (double.tryParse(t.amount) ?? 0));
+                                      return spent > 0 ? '−${_money(spent.roundToDouble(), sym)}' : null;
+                                    }(),
+                          ),
                         for (var i = 0; i < e.value.length; i++) ...[
                           if (i > 0 || (compact && e.key != groups.keys.first))
                             const Divider(height: 1, indent: 68, endIndent: 16, color: AppColors.border),
@@ -1534,7 +1526,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
             children: [
               Text(
                 _money(total.roundToDouble(), sym),
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: AppColors.text),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  color: AppColors.text,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(child: Text('spent in ${DateFormat('MMMM').format(l.month)}', style: AppText.rowSub)),
@@ -1582,7 +1579,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
               over.isEmpty
                   ? 'Every budget here is within its limit.'
                   : '${over.first.$1} is ${_money(over.first.$2.roundToDouble(), sym)} over its budget'
-                        '${over.length > 1 ? ', and ${over.length - 1} more' : ''}.',
+                      '${over.length > 1 ? ', and ${over.length - 1} more' : ''}.',
               style: AppText.rowSub.copyWith(height: 1.4),
             ),
           ],
@@ -1694,10 +1691,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      net >= 0 ? 'overall, comes back to you' : 'overall, you owe',
-                      style: AppText.rowSub,
-                    ),
+                    child: Text(net >= 0 ? 'overall, comes back to you' : 'overall, you owe', style: AppText.rowSub),
                   ),
                 ],
               ),
@@ -1734,15 +1728,17 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   Widget _previewCard(DashboardData d, HomeLensData l, HomeCardConfig c) {
     final w = _cardFor(d, l, c, preview: true);
     if (!_isEmpty(w)) return w;
-    final why = !_isThisMonth && const {'week', 'keep', 'split', 'insights'}.contains(c.id)
-        ? 'Shows for this month.'
-        : switch (c.id) {
-            'split' => 'You\'re all settled. It shows when someone owes you, or you owe.',
-            'keep' => l.share <= 0 ? 'Add this month\'s income to see what you keep.' : 'Switch something on to show here.',
-            'insights' => 'Shows when there\'s something worth knowing.',
-            'categories' => 'Shows once you\'ve spent something this month.',
-            _ => 'Nothing to show yet.',
-          };
+    final why =
+        !_isThisMonth && const {'week', 'keep', 'split', 'insights'}.contains(c.id)
+            ? 'Shows for this month.'
+            : switch (c.id) {
+              'split' => 'You\'re all settled. It shows when someone owes you, or you owe.',
+              'keep' =>
+                l.share <= 0 ? 'Add this month\'s income to see what you keep.' : 'Switch something on to show here.',
+              'insights' => 'Shows when there\'s something worth knowing.',
+              'categories' => 'Shows once you\'ve spent something this month.',
+              _ => 'Nothing to show yet.',
+            };
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: HomeCardBody(child: Text(why, style: AppText.rowSub.copyWith(height: 1.4))),
@@ -1794,20 +1790,33 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   }
 
   Future<void> _editLens(HomeLensData l) async {
-    final v = await showLensEditor(
+    final v = await showTopCardEditor(
       context,
-      lens: _layout.lens,
-      preview: (i) => HomeLensCard(
-        key: ValueKey('lens-preview-$i'),
-        data: l,
-        onPickMonth: () {},
-        onUsual: (_) {},
-        onDoneToday: () {},
-        initialLens: i,
-      ),
+      top: _layout.top,
+      lens: _layout.opensOn,
+      preview:
+          (top, view) => HomeLensCard(
+            key: ValueKey('lens-preview-$view-${top.key}'),
+            data: l,
+            onPickMonth: () {},
+            onUsual: (_) {},
+            onDoneToday: () {},
+            initialLens: view,
+            config: top,
+          ),
     );
     if (v == null || !mounted) return;
-    _setLayout(_layout.copyWith(lens: v));
+    _setLayout(_layout.copyWith(top: v.top, lens: v.lens));
+  }
+
+  Future<void> _editBars(DashboardData d) async {
+    final v = await showBarsEditor(
+      context,
+      bars: _layout.bars,
+      preview: (b) => Column(mainAxisSize: MainAxisSize.min, children: [_header(d, b, true), _actions(b)]),
+    );
+    if (v == null || !mounted) return;
+    _setLayout(_layout.copyWith(bars: v));
   }
 
   void _pickPreset(HomePreset p) {
@@ -1830,12 +1839,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     final lens = _lensData(d);
     final cards = _layout.cards;
     final lensCard = HomeLensCard(
-      key: ValueKey('lens${_month.year}-${_month.month}-${_layout.lens}'),
+      key: ValueKey('lens${_month.year}-${_month.month}-${_layout.opensOn}-${_layout.top.key}'),
       data: lens,
       onPickMonth: _pickMonth,
       onUsual: (i) => _addAgain(_again[i], d.currencySymbol),
       onDoneToday: () => _markDone(lens),
-      initialLens: _layout.lens,
+      initialLens: _layout.opensOn,
+      config: _layout.top,
     );
     const side = EdgeInsets.symmetric(horizontal: 20);
 
@@ -1854,8 +1864,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   Text.rich(
                     const TextSpan(
                       children: [
-                        TextSpan(text: 'Editing Home', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
-                        TextSpan(text: ' · tap a card to change its style and data'),
+                        TextSpan(
+                          text: 'Editing Home',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
+                        ),
+                        TextSpan(text: ' · tap any part to change it'),
                       ],
                     ),
                     textAlign: TextAlign.center,
@@ -1864,54 +1877,61 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   HomeEditFrame(name: 'Top card', onEdit: () => _editLens(lens), child: lensCard),
                 ] else
                   lensCard,
-                const SizedBox(height: 12),
-                _actions(),
+                if (_editing)
+                  HomeEditFrame(name: 'Greeting & Add expense', onEdit: () => _editBars(d), child: _actions())
+                else ...[
+                  const SizedBox(height: 12),
+                  _actions(),
+                ],
               ],
             ),
           ),
           SliverPadding(
             padding: side,
-            sliver: _editing
-                ? SliverReorderableList(
-                    itemCount: cards.length,
-                    onReorderItem: (from, to) {
-                      if (to == from) return;
-                      AppHaptics.land();
-                      final list = [...cards];
-                      list.insert(to, list.removeAt(from));
-                      _setLayout(_layout.copyWith(cards: list));
-                    },
-                    proxyDecorator: (child, i, anim) => AnimatedBuilder(
-                      animation: anim,
-                      builder: (_, c) => Transform.scale(
-                        scale: 1 + 0.03 * AppMotion.easeOut.transform(anim.value),
-                        child: Material(type: MaterialType.transparency, child: c),
-                      ),
-                      child: child,
+            sliver:
+                _editing
+                    ? SliverReorderableList(
+                      itemCount: cards.length,
+                      onReorderItem: (from, to) {
+                        if (to == from) return;
+                        AppHaptics.land();
+                        final list = [...cards];
+                        list.insert(to, list.removeAt(from));
+                        _setLayout(_layout.copyWith(cards: list));
+                      },
+                      proxyDecorator:
+                          (child, i, anim) => AnimatedBuilder(
+                            animation: anim,
+                            builder:
+                                (_, c) => Transform.scale(
+                                  scale: 1 + 0.03 * AppMotion.easeOut.transform(anim.value),
+                                  child: Material(type: MaterialType.transparency, child: c),
+                                ),
+                            child: child,
+                          ),
+                      itemBuilder: (ctx, i) {
+                        final c = cards[i];
+                        return HomeEditFrame(
+                          key: ValueKey('edit-${c.id}'),
+                          name: c.spec.name,
+                          showName: false,
+                          onEdit: () => _editCard(i, d, lens),
+                          onRemove: () => _removeCard(i),
+                          dragHandle: (h) => ReorderableDragStartListener(index: i, child: h),
+                          child: _previewCard(d, lens, c),
+                        );
+                      },
+                    )
+                    : SliverList.list(
+                      children: [
+                        for (final c in cards)
+                          GestureDetector(
+                            key: ValueKey('card-${c.id}'),
+                            onLongPress: _startEditing,
+                            child: _cardFor(d, lens, c),
+                          ),
+                      ],
                     ),
-                    itemBuilder: (ctx, i) {
-                      final c = cards[i];
-                      return HomeEditFrame(
-                        key: ValueKey('edit-${c.id}'),
-                        name: c.spec.name,
-                        showName: false,
-                        onEdit: () => _editCard(i, d, lens),
-                        onRemove: () => _removeCard(i),
-                        dragHandle: (h) => ReorderableDragStartListener(index: i, child: h),
-                        child: _previewCard(d, lens, c),
-                      );
-                    },
-                  )
-                : SliverList.list(
-                    children: [
-                      for (final c in cards)
-                        GestureDetector(
-                          key: ValueKey('card-${c.id}'),
-                          onLongPress: _startEditing,
-                          child: _cardFor(d, lens, c),
-                        ),
-                    ],
-                  ),
           ),
           SliverPadding(
             padding: side,
@@ -1927,7 +1947,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                     child: Container(
                       height: 54,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(AppRadius.xl)),
+                      decoration: BoxDecoration(
+                        color: AppColors.dark,
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                      ),
                       child: const Text(
                         'Done',
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
