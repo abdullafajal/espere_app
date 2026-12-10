@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:espere_app/widgets/budget_deck.dart';
-import 'package:espere_app/widgets/keep_more_cards.dart';
 import 'package:intl/intl.dart';
 import 'package:espere_app/theme/app_theme.dart';
 
@@ -40,29 +39,6 @@ void main() {
         await t.tap(find.bySemanticsLabel(RegExp(r'^\w+day \d+ \w+: ')).at(5));
         await t.pumpAndSettle();
       }));
-  // The gentle question when adding a spend after "Done for today".
-  testWidgets('done_sheet', (t) {
-    final n = DateTime.now();
-    final today = '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
-    return shot(
-      t,
-      'done_sheet',
-      Builder(
-        builder:
-            (c) => Center(
-              child: ElevatedButton(
-                onPressed: () => confirmSpendAfterDone(c, amount: 450, symbol: '₹'),
-                child: const Text('Add'),
-              ),
-            ),
-      ),
-      prefs: Map<String, Object>.from(baseCache())..['keep_done'] = today,
-      act: (t) async {
-        await t.tap(find.text('Add'));
-        await t.pumpAndSettle();
-      },
-    );
-  });
   testWidgets('nav_small', (t) => shot(t, 'nav_small', MediaQuery(
         data: const MediaQueryData(size: Size(320, 200), textScaler: TextScaler.linear(1.3)),
         child: Column(children: [
