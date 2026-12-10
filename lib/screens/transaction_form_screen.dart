@@ -22,6 +22,7 @@ import '../services/sync_service.dart';
 import '../services/widget_service.dart';
 import '../services/budget_service.dart';
 import '../utils/icon_mapper.dart';
+import '../widgets/keep_more_cards.dart';
 import '../widgets/espere_input.dart';
 
 class TransactionFormScreen extends StatefulWidget {
@@ -268,6 +269,16 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     if (amount.isEmpty) {
       AppToast.error(context, 'Amount is required.');
       return;
+    }
+
+    if (!isEdit && _type == 'expense') {
+      final go = await confirmSpendAfterDone(
+        context,
+        amount: double.tryParse(amount) ?? 0,
+        symbol: _currencySymbol,
+        date: _date,
+      );
+      if (!go || !mounted) return;
     }
 
     setState(() {

@@ -29,6 +29,7 @@ import '../theme/motion.dart';
 import '../utils/app_toast.dart';
 import '../utils/icon_mapper.dart';
 import '../services/budget_service.dart';
+import '../widgets/keep_more_cards.dart';
 import '../widgets/category_carousel.dart';
 
 class QuickAddScreen extends StatefulWidget {
@@ -232,6 +233,12 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
       AppHaptics.warn();
       AppToast.info(context, 'Type the amount first');
       return;
+    }
+    if (_old == null && _type == 'expense') {
+      _busy = true;
+      final go = await confirmSpendAfterDone(context, amount: _value, symbol: _symbol, date: _date);
+      _busy = false;
+      if (!go || !mounted) return;
     }
     _busy = true;
     AppHaptics.confirm();
