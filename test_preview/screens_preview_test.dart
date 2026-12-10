@@ -194,6 +194,23 @@ void main() {
     await t.tap(find.text('Style & data').at(1));
     await t.pump(const Duration(milliseconds: 600));
   }));
+  // Worth knowing's editor (style, topics, how many) and the list style.
+  testWidgets('home_insights_editor', (t) => shot(t, 'home_insights_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 1100), act: (t) async {
+    await _homeToEnd(t);
+    await t.tap(find.text('Customise Home'));
+    await t.pump(const Duration(milliseconds: 400));
+    await _homeToEnd(t);
+    await t.tap(find.text('Style & data').last);
+    await t.pump(const Duration(milliseconds: 600));
+  }));
+  testWidgets('home_insights_list', (t) => shot(t, 'home_insights_list', const DashboardScreen(), size: const Size(390, 900), prefs: {
+        ..._nearLimitPrefs(),
+        'home_layout': jsonEncode(HomeLayout(cards: [HomeLayout.card('insights', style: 'list', count: 4, show: {'habit': false})]).toJson()),
+      }, act: (t) async {
+        await _homeToEnd(t);
+        await t.pump(const Duration(milliseconds: 600));
+      }));
   // Top card looks: white with a pace line, week as dots, compact today.
   final tops = {
     'white_line': const HomeTopConfig(color: 'white', picture: 'line', number: 'left', tiles: ['avg', 'vs', 'byend']),

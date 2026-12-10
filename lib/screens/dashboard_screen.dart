@@ -825,7 +825,8 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   // ─── Home: worth knowing ─────────────────────────────────────────────────
 
-  List<Widget> _insights(DashboardData d, HomeLensData l) {
+  List<Widget> _insights(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
+    final c = cfg ?? HomeLayout.card('insights');
     final out = <Widget>[];
     final sym = d.currencySymbol;
     String m(double v) => _money(v.roundToDouble(), sym);
@@ -841,7 +842,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     final over =
         _budgets.values.where((b) => b.limit > 0 && b.spent > b.limit).toList()
           ..sort((a, b) => (b.spent - b.limit).compareTo(a.spent - a.limit));
-    if (over.isNotEmpty) {
+    if (c.on('budget') && over.isNotEmpty) {
       final b = over.first;
       final f = b.limit / b.spent;
       out.add(
@@ -884,7 +885,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     // 2 · against last month by the same day.
     final last = l.lastMonthSameDay;
-    if (last != null && last > 0 && l.isThisMonth) {
+    if (c.on('vs') && last != null && last > 0 && l.isThisMonth) {
       final diff = l.spent - last;
       final prevName = DateFormat('MMMM').format(DateTime(l.month.year, l.month.month - 1));
       final mx = math.max(last, l.spent);
@@ -942,7 +943,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
 
     // 3 · where the month ends at this pace.
-    if (l.income > 0 && l.isThisMonth && l.day < l.days) {
+    if (c.on('byend') && l.income > 0 && l.isThisMonth && l.day < l.days) {
       final pace = l.spent / l.day * l.days;
       final keep = l.income - pace;
       final f = (pace / l.income).clamp(0.0, 1.0);
@@ -980,7 +981,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     // 4 · a habit: the most frequent repeat this month.
     final habit = _habit(l);
-    if (habit != null) {
+    if (c.on('habit') && habit != null) {
       final (a, days) = habit;
       out.add(
         InsightCard(
@@ -1007,7 +1008,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
     // Small buys that add up (repeat buys up to 500 each, 3+ times this month).
     final small = KeepMore.smallBuys(_inMonth(l.month).where((t) => !t.isIncome));
-    if (l.isThisMonth && small.isNotEmpty) {
+    if (c.on('small') && l.isThisMonth && small.isNotEmpty) {
       final top = small.take(2).toList();
       final halvedSave = small.where((b) => _halved.contains(b.key)).fold<double>(0, (a, b) => a + b.total / 2);
       final all = small.fold<double>(0, (a, b) => a + b.total);
@@ -1083,7 +1084,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     // This week's challenge: a target a little under the usual week.
     final target = l.isThisMonth ? KeepMore.weekTarget(_byDate, DateTime.now(), l.share) : null;
-    if (target != null) {
+    if (c.on('challenge') && target != null) {
       final today = DateUtils.dateOnly(DateTime.now());
       var week = 0.0;
       for (var k = 0; k < 7; k++) {
@@ -1124,7 +1125,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
         ),
       );
     }
-    return out;
+    return c.count == null ? out : out.take(c.count!).toList();
   }
 
   /// The repeat bought on the most days this month (4 days or more).
@@ -1188,14 +1189,18 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
   }
 
-  Widget _worthKnowing(DashboardData d, HomeLensData l) {
-    final cards = _insights(d, l);
+  Widget _worthKnowing(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
+    final c = cfg ?? HomeLayout.card('insights');
+    final cards = _insights(d, l, c);
     if (cards.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader('Worth knowing', count: cards.length),
-        SwipeDeck(count: cards.length, cardHeight: 288, itemBuilder: (context, i, front) => cards[i]),
+        if (c.style == 'list')
+          for (var i = 0; i < cards.length; i++) ...[if (i > 0) const SizedBox(height: 10), cards[i]]
+        else
+          SwipeDeck(count: cards.length, cardHeight: 288, itemBuilder: (context, i, front) => cards[i]),
       ],
     );
   }
@@ -1718,7 +1723,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     'keep' => _isThisMonth ? _keepMore(d, l, c) : const SizedBox.shrink(),
     'split' => _isThisMonth ? _split(d, c) : const SizedBox.shrink(),
     'recent' => _recent(d, c, preview),
-    'insights' => _isThisMonth ? _worthKnowing(d, l) : const SizedBox.shrink(),
+    'insights' => _isThisMonth ? _worthKnowing(d, l, c) : const SizedBox.shrink(),
     _ => const SizedBox.shrink(),
   };
 

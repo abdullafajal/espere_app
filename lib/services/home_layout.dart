@@ -480,6 +480,20 @@ class HomeLayout {
       name: 'Worth knowing',
       about: 'A few cards on what matters most right now',
       icon: Icons.lightbulb_rounded,
+      styles: [
+        HomeCardStyle('deck', 'Swipe deck', Icons.style_rounded),
+        HomeCardStyle('list', 'List', Icons.view_agenda_rounded),
+      ],
+      fields: [
+        HomeCardField('budget', 'Budget gone over', 'The budget that went furthest over'),
+        HomeCardField('vs', 'Against last month', 'More or less than last month by now'),
+        HomeCardField('byend', 'By the end of the month', 'What\'s left if you keep this pace'),
+        HomeCardField('habit', 'Habit', 'What you buy most often'),
+        HomeCardField('small', 'Small buys', 'Little buys that add up'),
+        HomeCardField('challenge', 'This week\'s challenge', 'A target a little under your usual week'),
+      ],
+      counts: [2, 4, 6],
+      count: 6,
     ),
   ];
 
