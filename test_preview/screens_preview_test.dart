@@ -19,6 +19,7 @@ import 'package:espere_app/screens/split_groups_screen.dart';
 import 'package:espere_app/screens/split_group_detail_screen.dart';
 import 'package:espere_app/screens/friends_screen.dart';
 
+import 'package:espere_app/services/home_layout.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -153,12 +154,35 @@ void main() {
   });
   testWidgets('home_near_limit', (t) => shot(t, 'home_near_limit', const DashboardScreen(), prefs: _nearLimitPrefs(), size: const Size(390, 2600)));
   // Home with budgets over and close, at phone size (the website's Home shot).
+  // Customise Home: edit mode, the card editor, and two ready-made layouts.
+  testWidgets('home_edit', (t) => shot(t, 'home_edit', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 2800), act: (t) async {
+    await _homeToEnd(t);
+    await t.tap(find.text('Customise Home'));
+    await t.pump(const Duration(milliseconds: 400));
+    _homeScroll(t).position.jumpTo(0);
+    await t.pump(const Duration(milliseconds: 300));
+  }));
+  testWidgets('home_editor', (t) => shot(t, 'home_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 900), act: (t) async {
+    await _homeToEnd(t);
+    await t.tap(find.text('Customise Home'));
+    await t.pump(const Duration(milliseconds: 400));
+    _homeScroll(t).position.jumpTo(0);
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(find.text('Style & data').at(1));
+    await t.pump(const Duration(milliseconds: 600));
+  }));
+  for (final id in ['numbers', 'saver', 'everyday']) {
+    testWidgets('home_$id', (t) => shot(t, 'home_$id', const DashboardScreen(), size: const Size(390, 2600), prefs: {
+          ..._nearLimitPrefs(),
+          'home_layout': jsonEncode(HomeLayout.presets.firstWhere((p) => p.id == id).layout.toJson()),
+        }));
+  }
   testWidgets('home_site', (t) => shot(t, 'home_site', const DashboardScreen(), prefs: _nearLimitPrefs()));
   // Home scrolled to the end (Recent, Worth knowing), for the website.
   testWidgets('home_insights', (t) => shot(t, 'home_insights', const DashboardScreen(), prefs: _nearLimitPrefs(), act: (t) async {
-        final list = t.state<ScrollableState>(
-            find.ancestor(of: find.text('Worth knowing'), matching: find.byType(Scrollable)).first);
-        list.position.jumpTo(list.position.maxScrollExtent);
+        await _homeToEnd(t);
         await t.pump(const Duration(milliseconds: 600));
       }));
   testWidgets('home_watch_over', (t) {
@@ -283,6 +307,18 @@ void main() {
 }
 
 /// Budgets over and close to their limits, spread over this month (Home with Worth knowing).
+ScrollableState _homeScroll(WidgetTester t) => t.state<ScrollableState>(
+    find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+
+/// Home scrolled to its end (the list is built as it scrolls, so jump until it stops growing).
+Future<void> _homeToEnd(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    final s = _homeScroll(t);
+    s.position.jumpTo(s.position.maxScrollExtent);
+    await t.pump(const Duration(milliseconds: 100));
+  }
+}
+
 Map<String, Object> _nearLimitPrefs() {
     final now = DateTime.now();
     String d(int day) => DateTime(now.year, now.month, day.clamp(1, now.day), 12).toUtc().toIso8601String();
