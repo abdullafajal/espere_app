@@ -372,6 +372,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   }
 
   Future<void> _addAgain(_Again a, String symbol) async {
+    if (!await confirmSpendAfterDone(context, amount: a.amount, symbol: symbol)) return;
+    if (!mounted) return;
+    _doneToday = await KeepMore.isDoneToday();
     AppHaptics.confirm();
     final id = await TransactionStore.create(amount: a.amount, type: 'expense', category: a.category, notes: a.note);
     if (!mounted) return;
