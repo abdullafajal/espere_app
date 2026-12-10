@@ -185,13 +185,12 @@ class HomeLayout {
     HomeCardSpec(
       id: 'keep',
       name: 'Keep more',
-      about: 'What you kept, your streak and your saving goal',
+      about: 'What you kept and the days you stayed under',
       icon: Icons.savings_rounded,
       fields: [
         HomeCardField('jar', 'Kept jar', 'What you didn\'t spend of your daily share'),
         HomeCardField('skips', 'Quick skips', 'One tap for a buy you skipped'),
         HomeCardField('streak', 'Days under your share', 'The days you stayed under'),
-        HomeCardField('goal', 'Saving goal', 'How close your goal is'),
       ],
     ),
     HomeCardSpec(

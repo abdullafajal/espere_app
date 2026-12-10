@@ -1,4 +1,4 @@
-/// Home's "Keep more" cards: the kept jar, days under your share, and a saving goal.
+/// Home's "Keep more" cards: the kept jar and days under your share.
 /// They praise what wasn't spent and turn it into something people want, so the next
 /// skip feels worth it. Numbers come from [KeepMore] (lib/services/keep_more.dart).
 library;
@@ -12,7 +12,6 @@ import '../services/keep_more.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../utils/app_toast.dart';
-import 'progress_bar.dart';
 import 'ui_kit.dart';
 
 String _money(double v, String symbol) =>
@@ -31,8 +30,7 @@ class _Top extends StatelessWidget {
   final IconData icon;
   final String topic;
   final String? badge;
-  final bool dark;
-  const _Top({required this.icon, required this.topic, this.badge, this.dark = false});
+  const _Top({required this.icon, required this.topic, this.badge});
 
   @override
   Widget build(BuildContext context) {
@@ -41,8 +39,8 @@ class _Top extends StatelessWidget {
         Container(
           width: 30,
           height: 30,
-          decoration: BoxDecoration(color: dark ? AppColors.darkCardRaised : KitColors.plate, shape: BoxShape.circle),
-          child: Icon(icon, size: 17, color: dark ? AppColors.accent : AppColors.text),
+          decoration: BoxDecoration(color: KitColors.plate, shape: BoxShape.circle),
+          child: Icon(icon, size: 17, color: AppColors.text),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -54,7 +52,7 @@ class _Top extends StatelessWidget {
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
               letterSpacing: .7,
-              color: dark ? AppColors.darkMuted : AppColors.muted,
+              color: AppColors.muted,
             ),
           ),
         ),
@@ -371,228 +369,6 @@ class StreakCard extends StatelessWidget {
                       ],
             ),
             style: _why(false),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── A saving goal ─────────────────────────────────────────────────────────
-
-/// What the person is saving for: how far, how many days away at the pace they keep
-/// money, and how much sooner one skip makes it.
-class GoalCard extends StatelessWidget {
-  final SavingGoal? goal;
-  final KeepStats stats;
-  final String symbol;
-
-  /// A buy to put aside instead (the biggest of the usual ones), if any.
-  final SkipOption? suggestion;
-  final VoidCallback onEdit;
-  final VoidCallback onPutAside;
-
-  const GoalCard({
-    super.key,
-    required this.goal,
-    required this.stats,
-    required this.symbol,
-    required this.suggestion,
-    required this.onEdit,
-    required this.onPutAside,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final g = goal;
-    if (g == null) {
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: _cardDeco(false),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _Top(icon: Icons.flag_rounded, topic: 'Saving for'),
-            const SizedBox(height: 10),
-            _big('Something you want', null),
-            const SizedBox(height: 4),
-            Text(
-              'A trip, a phone, a gift. Name it and Espere shows how close it is, and how much sooner each skip makes it.',
-              style: _why(false),
-            ),
-            const SizedBox(height: 12),
-            CardAction(label: 'Set a goal', icon: Icons.add_rounded, onTap: onEdit),
-          ],
-        ),
-      );
-    }
-    final reached = g.saved >= g.amount;
-    final perDay = stats.perDay;
-    final daysAway = perDay > 0 ? (g.left / perDay).ceil() : null;
-    final sooner = suggestion != null && perDay > 0 ? math.max(1, (suggestion!.amount / perDay).round()) : null;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: _cardDeco(true),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SpringPress(
-            haptic: HapticKind.none,
-            onTap: onEdit,
-            child: _Top(
-              icon: Icons.flag_rounded,
-              topic: 'Saving for',
-              badge:
-                  reached
-                      ? 'Reached'
-                      : daysAway != null
-                      ? '$daysAway ${daysAway == 1 ? 'day' : 'days'} away'
-                      : null,
-              dark: true,
-            ),
-          ),
-          const SizedBox(height: 10),
-          _big(g.name, null, dark: true),
-          const SizedBox(height: 2),
-          Text(
-            '${_money(g.saved, symbol)} of ${_money(g.amount, symbol)}',
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
-          ),
-          const SizedBox(height: 10),
-          ProgressBar(value: g.saved / g.amount, height: 10, color: AppColors.accent, track: AppColors.darkCardRaised),
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              children:
-                  reached
-                      ? [const TextSpan(text: 'You saved it all. '), TextSpan(text: 'Enjoy it.', style: _em(true))]
-                      : suggestion != null && sooner != null
-                      ? [
-                        TextSpan(
-                          text: 'Skip one ${suggestion!.label} (${_money(suggestion!.amount, symbol)}) and it\'s ',
-                        ),
-                        TextSpan(text: '$sooner ${sooner == 1 ? 'day' : 'days'} sooner', style: _em(true)),
-                        const TextSpan(text: '.'),
-                      ]
-                      : [TextSpan(text: '${_money(g.left, symbol)} to go. Every skip you put aside brings it closer.')],
-            ),
-            style: _why(true),
-          ),
-          if (!reached && suggestion != null) ...[
-            const SizedBox(height: 12),
-            CardAction(
-              label: 'Put ${_money(suggestion!.amount, symbol)} aside for ${g.name}',
-              icon: Icons.arrow_forward_rounded,
-              onTap: onPutAside,
-              onDark: true,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Set, change or remove the saving goal. Pops a [SavingGoal], or `false` to remove.
-class GoalSheet extends StatefulWidget {
-  final SavingGoal? current;
-  final String symbol;
-  const GoalSheet({super.key, required this.current, required this.symbol});
-
-  @override
-  State<GoalSheet> createState() => _GoalSheetState();
-}
-
-class _GoalSheetState extends State<GoalSheet> {
-  late final TextEditingController _name = TextEditingController(text: widget.current?.name ?? '');
-  late final TextEditingController _amount = TextEditingController(
-    text: widget.current != null ? widget.current!.amount.round().toString() : '',
-  );
-  late final TextEditingController _saved = TextEditingController(
-    text: widget.current != null && widget.current!.saved > 0 ? widget.current!.saved.round().toString() : '',
-  );
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _amount.dispose();
-    _saved.dispose();
-    super.dispose();
-  }
-
-  InputDecoration _deco(String label, {String? prefix}) => InputDecoration(labelText: label, prefixText: prefix);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(24, 20, 24, MediaQuery.of(context).viewInsets.bottom + 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(child: Text('Saving for', style: AppText.section)),
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded, color: AppColors.muted),
-              ),
-            ],
-          ),
-          const Text('Name it and say how much it costs.', style: AppText.rowSub),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: _deco('What for (e.g. Goa trip)'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amount,
-            keyboardType: TextInputType.number,
-            decoration: _deco('How much', prefix: widget.symbol),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _saved,
-            keyboardType: TextInputType.number,
-            decoration: _deco('Already put aside (optional)', prefix: widget.symbol),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              if (widget.current != null) ...[
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Remove')),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final name = _name.text.trim();
-                      final amount = double.tryParse(_amount.text.replaceAll(',', '')) ?? 0;
-                      final saved = double.tryParse(_saved.text.replaceAll(',', '')) ?? 0;
-                      if (name.isEmpty || amount <= 0) {
-                        AppToast.info(context, 'Add a name and an amount.');
-                        return;
-                      }
-                      Navigator.pop(context, SavingGoal(name: name, amount: amount, saved: math.min(saved, amount)));
-                    },
-                    child: const Text('Save'),
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),

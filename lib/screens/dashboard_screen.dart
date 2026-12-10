@@ -76,10 +76,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   int _reviewCount = 0;
 
-  /// Keep more: done for today, buys skipped this month, the saving goal, small buys to halve.
+  /// Keep more: done for today, buys skipped this month, small buys to halve.
   bool _doneToday = false;
   List<(int, String, double)> _skips = const [];
-  SavingGoal? _goal;
   Set<String> _halved = const {};
   StreamSubscription<void>? _autoSub;
 
@@ -106,6 +105,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     super.initState();
     _loadDashboard();
     _loadUnread();
+    KeepMore.forgetGoal();
     HomeLayout.load().then((l) {
       if (mounted) setState(() => _layout = l);
     });
@@ -336,13 +336,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
     final done = await KeepMore.isDoneToday();
     final skips = await KeepMore.skips();
-    final goal = await KeepMore.goal();
     final halved = await KeepMore.halved();
     if (!mounted) return;
     setState(() {
       _doneToday = done;
       _skips = skips;
-      _goal = goal;
       _halved = halved;
       _byDate = byDate;
       _budgets = budgets;
@@ -735,7 +733,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   Widget _keepMore(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
     final c = cfg ?? HomeLayout.card('keep');
-    if (l.share <= 0 || !(c.on('jar') || c.on('streak') || c.on('goal'))) return const SizedBox.shrink();
+    if (l.share <= 0 || !(c.on('jar') || c.on('streak'))) return const SizedBox.shrink();
     final stats = _keepStats(l);
     final today = DateTime.now().day;
     final opts = _skipOptions;
@@ -762,17 +760,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           if (c.on('jar')) const SizedBox(height: 12),
           StreakCard(stats: stats, day: l.day, daysInMonth: l.days, share: l.share, symbol: d.currencySymbol),
         ],
-        if (c.on('goal')) ...[
-          if (c.on('jar') || c.on('streak')) const SizedBox(height: 12),
-        GoalCard(
-          goal: _goal,
-          stats: stats,
-          symbol: d.currencySymbol,
-          suggestion: opts.isEmpty ? null : opts.first,
-          onEdit: () => _editGoal(d.currencySymbol),
-          onPutAside: () => _putAside(opts.first, d.currencySymbol),
-        ),
-        ],
       ],
     );
   }
@@ -794,36 +781,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     setState(() => _skips = skips);
     final total = skips.fold<double>(0, (a, s) => a + s.$3);
     AppToast.success(context, 'Skipped ${o.label}. ${_money(total.roundToDouble(), sym)} not spent this month.');
-  }
-
-  Future<void> _editGoal(String sym) async {
-    final res = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => GoalSheet(current: _goal, symbol: sym),
-    );
-    if (res == null) return;
-    final g = res is SavingGoal ? res : null;
-    await KeepMore.setGoal(g);
-    AppHaptics.confirm();
-    if (mounted) setState(() => _goal = g);
-  }
-
-  Future<void> _putAside(SkipOption o, String sym) async {
-    final g = _goal;
-    if (g == null) return;
-    final next = SavingGoal(name: g.name, amount: g.amount, saved: math.min(g.amount, g.saved + o.amount));
-    await KeepMore.setGoal(next);
-    AppHaptics.confirm();
-    if (!mounted) return;
-    setState(() => _goal = next);
-    AppToast.success(
-      context,
-      next.saved >= next.amount
-          ? '${g.name}: all saved.'
-          : '${_money(o.amount, sym)} put aside. ${_money(next.left, sym)} to go for ${g.name}.',
-    );
   }
 
   Future<void> _toggleHalf(String key) async {

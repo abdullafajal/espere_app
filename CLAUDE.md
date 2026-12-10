@@ -32,8 +32,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   at the end. None for past months. This includes the Worth knowing cards (budget card,
   by-the-30th, "Where it's going" share bar; the this-month-vs-last bars sit at the end
   since both cover the same days). On light cards it is a grey tick without a ring
-  (`ShareBar.light`, `MiniBar`, `ProgressBar(mark:)`). The one bar without it is a saving goal's
-  (it has no deadline).
+  (`ShareBar.light`, `MiniBar`, `ProgressBar(mark:)`).
 - Cards with switchable views (Home Month / Week / Today) keep the height of their
   tallest view, so switching never moves what's below.
 - Colour: **lime (accent) while within the limit, ink (`AppColors.dark`) once over it** —
@@ -50,7 +49,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
 
 ### Keep more (Home)
 - Cards that help people spend less praise what wasn't spent and turn it into something
-  they want: the kept jar, days under your share, a saving goal (`lib/widgets/keep_more_cards.dart`),
+  they want: the kept jar and days under your share (`lib/widgets/keep_more_cards.dart`),
   plus Small buys and This week's challenge in Worth knowing. Numbers come from
   `KeepMore` (`lib/services/keep_more.dart`): kept = daily share − spent, per finished day.
   Never shame: missed days are grey, never a warning colour.

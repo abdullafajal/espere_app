@@ -1,5 +1,5 @@
 /// Home's "Keep more" cards: the numbers behind them, and the few things people set
-/// on the phone (done for today, skipped buys, a saving goal, small buys to halve).
+/// on the phone (done for today, skipped buys, small buys to halve).
 ///
 /// Every number comes from the month's entries and the daily share (income ÷ days).
 /// Nothing is made up: "kept" is the share a day minus what was spent that day, for the
@@ -58,23 +58,6 @@ class SmallBuy {
     required this.total,
   });
   double get each => total / count;
-}
-
-/// A goal the person saves for, and what they've put aside for it.
-class SavingGoal {
-  final String name;
-  final double amount;
-  final double saved;
-  const SavingGoal({required this.name, required this.amount, required this.saved});
-  double get left => math.max(0, amount - saved);
-  Map<String, dynamic> toJson() => {'name': name, 'amount': amount, 'saved': saved};
-  static SavingGoal? fromJson(Object? j) {
-    if (j is! Map) return null;
-    final name = (j['name'] ?? '').toString();
-    final amount = (j['amount'] as num?)?.toDouble() ?? 0;
-    if (name.isEmpty || amount <= 0) return null;
-    return SavingGoal(name: name, amount: amount, saved: (j['saved'] as num?)?.toDouble() ?? 0);
-  }
 }
 
 class KeepMore {
@@ -197,24 +180,10 @@ class KeepMore {
     await p.setString('keep_skips_${_ym(now)}', jsonEncode(list));
   }
 
-  static Future<SavingGoal?> goal() async {
+  /// The saving goal was removed from Home; clears what an older version saved.
+  static Future<void> forgetGoal() async {
     final p = await SharedPreferences.getInstance();
-    final raw = p.getString('keep_goal');
-    if (raw == null) return null;
-    try {
-      return SavingGoal.fromJson(jsonDecode(raw));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<void> setGoal(SavingGoal? g) async {
-    final p = await SharedPreferences.getInstance();
-    if (g == null) {
-      await p.remove('keep_goal');
-    } else {
-      await p.setString('keep_goal', jsonEncode(g.toJson()));
-    }
+    await p.remove('keep_goal');
   }
 
   /// Small buys marked "half it" this month (a plan for next month).
