@@ -861,6 +861,20 @@ class TransactionListScreenState extends State<TransactionListScreen> {
     String money(double v) =>
         '$_currencySymbol${NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: v == v.roundToDouble() ? 0 : 2).format(v)}';
     final period = _showAll ? 'all time' : 'in ${DateFormat('MMM').format(_currentMonth)}';
+    // Daily average: what was spent ÷ the days that have gone (this month: up to today;
+    // a past month: all its days; all time: since the first entry).
+    final now = DateTime.now();
+    int days;
+    if (_showAll) {
+      final first =
+          _transactions.isEmpty ? now : _transactions.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
+      days = DateUtils.dateOnly(now).difference(DateUtils.dateOnly(first)).inDays + 1;
+    } else if (_currentMonth.year == now.year && _currentMonth.month == now.month) {
+      days = now.day;
+    } else {
+      days = DateUtils.getDaysInMonth(_currentMonth.year, _currentMonth.month);
+    }
+    final perDay = days > 0 ? spent / days : 0.0;
 
     Widget stat(IconData icon, String label, String value, Color color) => Padding(
       padding: const EdgeInsets.all(4),
@@ -895,9 +909,14 @@ class TransactionListScreenState extends State<TransactionListScreen> {
       decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(24)),
       child: Row(
         children: [
-          Expanded(child: stat(Icons.arrow_upward_rounded, 'Spent $period', money(spent), Colors.white)),
-          const SizedBox(width: 8),
-          Expanded(child: stat(Icons.arrow_downward_rounded, 'Received', money(received), AppColors.accent)),
+          Expanded(flex: 5, child: stat(Icons.arrow_upward_rounded, 'Spent $period', money(spent), Colors.white)),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 4,
+            child: stat(Icons.calendar_today_rounded, 'Daily avg', money(perDay.roundToDouble()), Colors.white),
+          ),
+          const SizedBox(width: 6),
+          Expanded(flex: 5, child: stat(Icons.arrow_downward_rounded, 'Received', money(received), AppColors.accent)),
         ],
       ),
     );
