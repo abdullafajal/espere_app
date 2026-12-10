@@ -67,4 +67,46 @@ void main() {
     );
     expect(same.sameAs(std), isTrue);
   });
+
+  test('top card and greeting settings survive a round trip and bad data', () {
+    const top = HomeTopConfig(
+      color: 'white',
+      size: 'compact',
+      views: [0, 2],
+      number: 'kept',
+      picture: 'line',
+      tiles: ['avg', 'vs'],
+      weekStyle: 'dots',
+      todayDone: false,
+    );
+    final l = HomeLayout.standard.copyWith(top: top, bars: const HomeBarsConfig(greeting: false, add: 'pair'), lens: 2);
+    final back = HomeLayout.fromJson(jsonDecode(jsonEncode(l.toJson())));
+    expect(back.sameAs(l), isTrue);
+    expect(back.top.views, [0, 2]);
+    expect(back.opensOn, 2);
+    expect(back.bars.add, 'pair');
+
+    final bad = HomeTopConfig.fromJson({
+      'color': 'red',
+      'views': [5, 1, 1],
+      'tiles': ['spent', 'x', 'kept', 'left', 'avg'],
+      'number': 7,
+    });
+    expect(bad.color, 'ink');
+    expect(bad.views, [1]);
+    expect(bad.tiles, ['spent', 'kept', 'left']);
+    expect(bad.number, 'perday');
+    expect(HomeTopConfig.fromJson({'views': []}).views, [0, 1, 2]);
+    // An old layout (no top card settings) gets the card as it comes.
+    expect(HomeLayout.fromJson({'lens': 1, 'cards': []}).top.key, const HomeTopConfig().key);
+  });
+
+  test('tabs keep at least one, tiles stop at three, opens-on follows the tabs', () {
+    const top = HomeTopConfig();
+    expect(top.withView(1, false).views, [0, 2]);
+    expect(const HomeTopConfig(views: [1]).withView(1, false).views, [1]);
+    expect(top.withTile('avg').tiles, top.tiles);
+    expect(top.withTile('spent').withTile('avg').tiles, ['kept', 'byend', 'avg']);
+    expect(HomeLayout(cards: const [], lens: 1, top: const HomeTopConfig(views: [0, 2])).opensOn, 0);
+  });
 }

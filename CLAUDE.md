@@ -58,8 +58,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Home is a list of cards the person sets up (`HomeLayout`, `lib/services/home_layout.dart`,
   saved on the phone, no server change): order, hidden/added cards, each card's style, which
   data it shows and how many rows. Ready-made layouts live in `HomeLayout.presets`.
-- The top card (Month / Week / Today) and Add expense always stay first; the person only picks
-  which view the top card opens on. The bell stays as it is (lime circle, ink dot, no count).
+- The top card (Month / Week / Today) and Add expense always stay first. Every part of Home can be
+  changed: the top card (`HomeTopConfig`: ink or white (`LensInk`), full or compact, which tabs and
+  the one it opens on, Month's big number / picture / tiles / chips, Week's style and lines, Today's
+  bar, timeline and Done) through `showTopCardEditor`, and the greeting and Add expense row
+  (`HomeBarsConfig`) through `showBarsEditor`. Old saved layouts load with the defaults.
+- The bell stays as it is (lime circle, ink dot, no count).
 - "Customise Home" sits at the bottom of Home; pressing and holding a card also starts editing.
   While editing, Done replaces the bell. Editor: `showCardEditor` (`home_customise.dart`) with a
   live preview, Style tiles, "How many" pills and on/off rows.

@@ -97,6 +97,254 @@ class HomeCardConfig {
   });
 }
 
+/// The top card (Month / Week / Today) as the person set it up.
+class HomeTopConfig {
+  /// 'ink' (dark, as it comes) or 'white'.
+  final String color;
+
+  /// 'full', or 'compact': the number, the chips and one bar.
+  final String size;
+
+  /// Which tabs the card has (0 Month, 1 Week, 2 Today), in that order; at least one.
+  final List<int> views;
+
+  /// Month's big number: perday, left, today, spent or kept.
+  final String number;
+
+  /// Month's picture: share (the left/spent bar), line, bars or none.
+  final String picture;
+
+  /// Month's tiles (up to 3): spent, kept, byend, left, avg, vs, income.
+  final List<String> tiles;
+  final bool leftChip;
+  final bool paceChip;
+
+  /// Week: 'bars' or 'dots'; the daily-share line, the week's bar, against the week before.
+  final String weekStyle;
+  final bool weekShare;
+  final bool weekBar;
+  final bool weekVs;
+
+  /// Today: the bar, the day's timeline of buys, the Done for today button.
+  final bool todayBar;
+  final bool todayLine;
+  final bool todayDone;
+
+  const HomeTopConfig({
+    this.color = 'ink',
+    this.size = 'full',
+    this.views = const [0, 1, 2],
+    this.number = 'perday',
+    this.picture = 'share',
+    this.tiles = const ['spent', 'kept', 'byend'],
+    this.leftChip = true,
+    this.paceChip = true,
+    this.weekStyle = 'bars',
+    this.weekShare = true,
+    this.weekBar = true,
+    this.weekVs = true,
+    this.todayBar = true,
+    this.todayLine = true,
+    this.todayDone = true,
+  });
+
+  static const colors = [
+    HomeCardStyle('ink', 'Ink', Icons.dark_mode_rounded),
+    HomeCardStyle('white', 'White', Icons.light_mode_rounded),
+  ];
+  static const sizes = [
+    HomeCardStyle('full', 'Full', Icons.crop_portrait_rounded),
+    HomeCardStyle('compact', 'Compact', Icons.crop_7_5_rounded),
+  ];
+  static const numbers = [
+    HomeCardStyle('perday', 'A day from now', Icons.event_repeat_rounded),
+    HomeCardStyle('left', 'Left this month', Icons.account_balance_wallet_rounded),
+    HomeCardStyle('today', 'Free today', Icons.today_rounded),
+    HomeCardStyle('spent', 'Spent', Icons.shopping_bag_rounded),
+    HomeCardStyle('kept', 'Kept', Icons.savings_rounded),
+  ];
+  static const pictures = [
+    HomeCardStyle('share', 'Left / spent bar', Icons.linear_scale_rounded),
+    HomeCardStyle('line', 'Pace line', Icons.show_chart_rounded),
+    HomeCardStyle('bars', 'Day bars', Icons.bar_chart_rounded),
+    HomeCardStyle('none', 'None', Icons.block_rounded),
+  ];
+  static const tileChoices = [
+    HomeCardStyle('spent', 'Spent', Icons.shopping_bag_rounded),
+    HomeCardStyle('kept', 'Kept so far', Icons.savings_rounded),
+    HomeCardStyle('byend', 'By month end', Icons.flag_rounded),
+    HomeCardStyle('left', 'Left', Icons.account_balance_wallet_rounded),
+    HomeCardStyle('avg', 'Daily average', Icons.functions_rounded),
+    HomeCardStyle('vs', 'Against last month', Icons.compare_arrows_rounded),
+    HomeCardStyle('income', 'Income', Icons.payments_rounded),
+  ];
+  static const weekStyles = [
+    HomeCardStyle('bars', 'Bars', Icons.bar_chart_rounded),
+    HomeCardStyle('dots', 'Dots', Icons.radio_button_checked_rounded),
+  ];
+  static const maxTiles = 3;
+
+  bool get compact => size == 'compact';
+  bool get white => color == 'white';
+
+  HomeTopConfig copyWith({
+    String? color,
+    String? size,
+    List<int>? views,
+    String? number,
+    String? picture,
+    List<String>? tiles,
+    bool? leftChip,
+    bool? paceChip,
+    String? weekStyle,
+    bool? weekShare,
+    bool? weekBar,
+    bool? weekVs,
+    bool? todayBar,
+    bool? todayLine,
+    bool? todayDone,
+  }) => HomeTopConfig(
+    color: color ?? this.color,
+    size: size ?? this.size,
+    views: views ?? this.views,
+    number: number ?? this.number,
+    picture: picture ?? this.picture,
+    tiles: tiles ?? this.tiles,
+    leftChip: leftChip ?? this.leftChip,
+    paceChip: paceChip ?? this.paceChip,
+    weekStyle: weekStyle ?? this.weekStyle,
+    weekShare: weekShare ?? this.weekShare,
+    weekBar: weekBar ?? this.weekBar,
+    weekVs: weekVs ?? this.weekVs,
+    todayBar: todayBar ?? this.todayBar,
+    todayLine: todayLine ?? this.todayLine,
+    todayDone: todayDone ?? this.todayDone,
+  );
+
+  /// Turns a tab on or off (the last one can't go).
+  HomeTopConfig withView(int v, bool on) {
+    final next = {...views};
+    on ? next.add(v) : next.remove(v);
+    if (next.isEmpty) return this;
+    return copyWith(
+      views: [
+        for (var i = 0; i < 3; i++)
+          if (next.contains(i)) i,
+      ],
+    );
+  }
+
+  /// Adds or removes a tile (no more than [maxTiles]).
+  HomeTopConfig withTile(String id) {
+    if (tiles.contains(id)) return copyWith(tiles: [...tiles]..remove(id));
+    if (tiles.length >= maxTiles) return this;
+    return copyWith(tiles: [...tiles, id]);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'color': color,
+    'size': size,
+    'views': views,
+    'number': number,
+    'picture': picture,
+    'tiles': tiles,
+    'leftChip': leftChip,
+    'paceChip': paceChip,
+    'weekStyle': weekStyle,
+    'weekShare': weekShare,
+    'weekBar': weekBar,
+    'weekVs': weekVs,
+    'todayBar': todayBar,
+    'todayLine': todayLine,
+    'todayDone': todayDone,
+  };
+
+  static String _pick(Object? v, List<HomeCardStyle> from, String def) =>
+      from.any((s) => s.id == v) ? v as String : def;
+
+  static HomeTopConfig fromJson(Object? j) {
+    const d = HomeTopConfig();
+    if (j is! Map) return d;
+    bool b(String k, bool def) => j[k] is bool ? j[k] as bool : def;
+    final views =
+        j['views'] is List
+            ? {
+              for (final v in j['views'] as List)
+                if (v is int && v >= 0 && v <= 2) v,
+            }.toList()
+            : d.views;
+    views.sort();
+    final tiles =
+        j['tiles'] is List
+            ? {
+              for (final t in j['tiles'] as List)
+                if (tileChoices.any((c) => c.id == t)) t as String,
+            }.take(maxTiles).toList()
+            : d.tiles;
+    return HomeTopConfig(
+      color: _pick(j['color'], colors, d.color),
+      size: _pick(j['size'], sizes, d.size),
+      views: views.isEmpty ? d.views : views,
+      number: _pick(j['number'], numbers, d.number),
+      picture: _pick(j['picture'], pictures, d.picture),
+      tiles: tiles,
+      leftChip: b('leftChip', d.leftChip),
+      paceChip: b('paceChip', d.paceChip),
+      weekStyle: _pick(j['weekStyle'], weekStyles, d.weekStyle),
+      weekShare: b('weekShare', d.weekShare),
+      weekBar: b('weekBar', d.weekBar),
+      weekVs: b('weekVs', d.weekVs),
+      todayBar: b('todayBar', d.todayBar),
+      todayLine: b('todayLine', d.todayLine),
+      todayDone: b('todayDone', d.todayDone),
+    );
+  }
+
+  String get key => jsonEncode(toJson());
+}
+
+/// The greeting at the top of Home and the Add expense row under the top card.
+class HomeBarsConfig {
+  /// Header: the "Good afternoon" line, and the name: 'full', 'first' or 'none'.
+  final bool greeting;
+  final String name;
+
+  /// Add expense row: 'wide' (Add expense + scan), 'pair' (Add expense and Scan receipt,
+  /// side by side), 'add' (only Add expense) or 'slim' (a lower row with scan).
+  final String add;
+
+  const HomeBarsConfig({this.greeting = true, this.name = 'full', this.add = 'wide'});
+
+  static const names = [
+    HomeCardStyle('full', 'Full name', Icons.badge_rounded),
+    HomeCardStyle('first', 'First name', Icons.person_rounded),
+    HomeCardStyle('none', 'No name', Icons.person_off_rounded),
+  ];
+  static const adds = [
+    HomeCardStyle('wide', 'Add + scan', Icons.add_box_rounded),
+    HomeCardStyle('pair', 'Two buttons', Icons.view_column_rounded),
+    HomeCardStyle('add', 'Only Add', Icons.add_circle_rounded),
+    HomeCardStyle('slim', 'Slim', Icons.horizontal_rule_rounded),
+  ];
+
+  HomeBarsConfig copyWith({bool? greeting, String? name, String? add}) =>
+      HomeBarsConfig(greeting: greeting ?? this.greeting, name: name ?? this.name, add: add ?? this.add);
+
+  Map<String, dynamic> toJson() => {'greeting': greeting, 'name': name, 'add': add};
+
+  static HomeBarsConfig fromJson(Object? j) {
+    const d = HomeBarsConfig();
+    if (j is! Map) return d;
+    return HomeBarsConfig(
+      greeting: j['greeting'] is bool ? j['greeting'] as bool : d.greeting,
+      name: HomeTopConfig._pick(j['name'], names, d.name),
+      add: HomeTopConfig._pick(j['add'], adds, d.add),
+    );
+  }
+
+  String get key => jsonEncode(toJson());
+}
+
 /// A ready-made Home.
 class HomePreset {
   final String id;
@@ -111,8 +359,18 @@ class HomeLayout {
   /// Which view the top card opens on: 0 Month, 1 Week, 2 Today.
   final int lens;
   final List<HomeCardConfig> cards;
+  final HomeTopConfig top;
+  final HomeBarsConfig bars;
 
-  const HomeLayout({this.lens = 0, required this.cards});
+  const HomeLayout({
+    this.lens = 0,
+    required this.cards,
+    this.top = const HomeTopConfig(),
+    this.bars = const HomeBarsConfig(),
+  });
+
+  /// The view the top card opens on, among the tabs it has.
+  int get opensOn => top.views.contains(lens) ? lens : top.views.first;
 
   static const _key = 'home_layout';
 
@@ -256,6 +514,7 @@ class HomeLayout {
       Icons.today_rounded,
       HomeLayout(
         lens: 2,
+        top: HomeTopConfig(number: 'today', tiles: ['spent', 'avg', 'left']),
         cards: [card('recent', count: 3), card('week'), card('categories', count: 3), card('insights')],
       ),
     ),
@@ -265,6 +524,7 @@ class HomeLayout {
       'What you kept and the days you stayed under',
       Icons.savings_rounded,
       HomeLayout(
+        top: HomeTopConfig(number: 'kept', tiles: ['left', 'byend', 'avg'], weekStyle: 'dots'),
         cards: [
           card('keep'),
           card('calendar'),
@@ -287,6 +547,7 @@ class HomeLayout {
       'Charts for people who like to dig in',
       Icons.bar_chart_rounded,
       HomeLayout(
+        top: HomeTopConfig(number: 'left', picture: 'bars', tiles: ['avg', 'vs', 'byend']),
         cards: [
           card('pace', show: {'forecast': true}),
           card('categories', style: 'bar', show: {'share': true}),
@@ -301,17 +562,23 @@ class HomeLayout {
       'Minimal',
       'The top card and your last few entries',
       Icons.crop_square_rounded,
-      HomeLayout(cards: [card('recent', style: 'compact', count: 3)]),
+      HomeLayout(
+        top: HomeTopConfig(color: 'white', size: 'compact', views: [0, 2]),
+        bars: HomeBarsConfig(greeting: false, name: 'first', add: 'slim'),
+        cards: [card('recent', style: 'compact', count: 3)],
+      ),
     ),
   ];
 
-  HomeLayout copyWith({int? lens, List<HomeCardConfig>? cards}) =>
-      HomeLayout(lens: lens ?? this.lens, cards: cards ?? this.cards);
+  HomeLayout copyWith({int? lens, List<HomeCardConfig>? cards, HomeTopConfig? top, HomeBarsConfig? bars}) =>
+      HomeLayout(lens: lens ?? this.lens, cards: cards ?? this.cards, top: top ?? this.top, bars: bars ?? this.bars);
 
   bool has(String id) => cards.any((c) => c.id == id);
 
   bool sameAs(HomeLayout o) =>
       lens == o.lens &&
+      top.key == o.top.key &&
+      bars.key == o.bars.key &&
       cards.length == o.cards.length &&
       [
         for (var i = 0; i < cards.length; i++) cards[i].id == o.cards[i].id && cards[i]._key == o.cards[i]._key,
@@ -320,6 +587,8 @@ class HomeLayout {
   Map<String, dynamic> toJson() => {
     'lens': lens,
     'cards': [for (final c in cards) c.toJson()],
+    'top': top.toJson(),
+    'bars': bars.toJson(),
   };
 
   static HomeLayout fromJson(Object? j) {
@@ -331,7 +600,12 @@ class HomeLayout {
       if (cfg != null && seen.add(cfg.id)) cards.add(cfg);
     }
     final lens = j['lens'] is int ? (j['lens'] as int).clamp(0, 2) : 0;
-    return HomeLayout(lens: lens, cards: cards);
+    return HomeLayout(
+      lens: lens,
+      cards: cards,
+      top: HomeTopConfig.fromJson(j['top']),
+      bars: HomeBarsConfig.fromJson(j['bars']),
+    );
   }
 
   static Future<HomeLayout> load() async {

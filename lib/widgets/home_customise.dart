@@ -1,6 +1,6 @@
 /// Customising Home: the frame a card wears while editing, the card editor (style, what it
 /// shows, how many rows, with a live preview), the "Add a card" gallery and the top card's
-/// "opens on" picker.
+/// editor (tabs, colour, size, what each view shows) and the greeting / Add expense editor.
 library;
 
 import 'package:flutter/material.dart';
@@ -397,22 +397,27 @@ class _Pill extends StatelessWidget {
   final String text;
   final bool on;
   final VoidCallback onTap;
-  const _Pill(this.text, {required this.on, required this.onTap});
+  final bool enabled;
+  const _Pill(this.text, {required this.on, required this.onTap, this.enabled = true});
 
   @override
   Widget build(BuildContext context) => SpringPress(
-    onTap: onTap,
-    child: AnimatedContainer(
+    onTap: enabled ? onTap : null,
+    child: AnimatedOpacity(
       duration: const Duration(milliseconds: 180),
-      curve: AppMotion.easeOut,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      decoration: BoxDecoration(
-        color: on ? AppColors.dark : AppColors.surface,
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? AppColors.accent : AppColors.text),
+      opacity: enabled ? 1 : 0.4,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: AppMotion.easeOut,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          color: on ? AppColors.dark : AppColors.surface,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? AppColors.accent : AppColors.text),
+        ),
       ),
     ),
   );
@@ -430,8 +435,8 @@ class _StyleTile extends StatelessWidget {
     child: AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: AppMotion.easeOut,
-      width: 96,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      constraints: const BoxConstraints(minWidth: 96),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
       decoration: BoxDecoration(
         color: on ? AppColors.dark : AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -444,7 +449,6 @@ class _StyleTile extends StatelessWidget {
             style.name,
             textAlign: TextAlign.center,
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: on ? Colors.white : AppColors.text),
           ),
         ],
@@ -537,44 +541,7 @@ class _CardEditorState extends State<_CardEditor> {
         ],
         if (s.fields.isNotEmpty) ...[
           _label('Show in this card'),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.xl)),
-            child: Column(
-              children: [
-                for (var i = 0; i < s.fields.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: KitColors.track),
-                  Semantics(
-                    toggled: _c.on(s.fields[i].id),
-                    label: s.fields[i].name,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _set(_c.toggled(s.fields[i].id)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(s.fields[i].name, style: AppText.rowTitle.copyWith(fontSize: 13.5)),
-                                  const SizedBox(height: 2),
-                                  Text(s.fields[i].about, style: AppText.rowSub.copyWith(fontSize: 11.5)),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            _Toggle(_c.on(s.fields[i].id)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          _toggles([for (final f in s.fields) _toggleRow(f.name, f.about, _c.on(f.id), () => _set(_c.toggled(f.id)))]),
         ],
         if (s.styles.length <= 1 && s.fields.isEmpty && s.counts.isEmpty)
           Padding(
@@ -701,47 +668,390 @@ Future<String?> showAddCardSheet(BuildContext context, HomeLayout layout) => sho
       ),
 );
 
-class _LensEditor extends StatefulWidget {
-  final int lens;
-  final Widget Function(int) preview;
-  const _LensEditor({required this.lens, required this.preview});
+/// An on/off row: name, a few words, the switch.
+Widget _toggleRow(String name, String about, bool on, VoidCallback onTap) => Semantics(
+  toggled: on,
+  label: name,
+  child: GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: AppText.rowTitle.copyWith(fontSize: 13.5)),
+                const SizedBox(height: 2),
+                Text(about, style: AppText.rowSub.copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          _Toggle(on),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// A panel of on/off rows.
+Widget _toggles(List<Widget> rows) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: 14),
+  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.xl)),
+  child: Column(
+    children: [
+      for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(height: 1, color: KitColors.track), rows[i]],
+    ],
+  ),
+);
+
+/// A row of style tiles that scrolls sideways.
+Widget _tiles(List<HomeCardStyle> styles, String on, ValueChanged<String> pick) => SingleChildScrollView(
+  scrollDirection: Axis.horizontal,
+  physics: const EspereScrollPhysics(),
+  clipBehavior: Clip.none,
+  child: Row(
+    children: [
+      for (final st in styles) ...[_StyleTile(st, on: on == st.id, onTap: () => pick(st.id)), const SizedBox(width: 8)],
+    ],
+  ),
+);
+
+/// The live preview pinned above the options: the whole card, shrunk to fit.
+class _PinnedPreview extends StatelessWidget {
+  final Widget child;
+  final double maxHeight;
+  const _PinnedPreview({required this.child, this.maxHeight = 250});
 
   @override
-  State<_LensEditor> createState() => _LensEditorState();
+  Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width - 32 - 20;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: AppColors.background, borderRadius: BorderRadius.circular(AppRadius.xxl)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: SizedBox(width: w, child: IgnorePointer(child: child)),
+        ),
+      ),
+    );
+  }
 }
 
-class _LensEditorState extends State<_LensEditor> {
-  late int _lens = widget.lens;
+/// What the top card editor came back with: the card's settings and the tab it opens on.
+typedef TopCardEdit = ({HomeTopConfig top, int lens});
+
+class _TopEditor extends StatefulWidget {
+  final HomeTopConfig top;
+  final int lens;
+  final Widget Function(HomeTopConfig top, int view) preview;
+  const _TopEditor({required this.top, required this.lens, required this.preview});
+
+  @override
+  State<_TopEditor> createState() => _TopEditorState();
+}
+
+class _TopEditorState extends State<_TopEditor> {
+  late HomeTopConfig _c = widget.top;
+  late int _opens = widget.top.views.contains(widget.lens) ? widget.lens : widget.top.views.first;
+  late int _view = _opens;
+
+  static const _names = ['Month', 'Week', 'Today'];
+
+  void _set(HomeTopConfig c) {
+    AppHaptics.tap();
+    setState(() {
+      _c = c;
+      if (!_c.views.contains(_opens)) _opens = _c.views.first;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = MediaQuery.of(context).size.height;
+    final on = _c.views.contains(_view);
+    // The preview shows the view being changed, even while its tab is off.
+    final shown = on ? _c : _c.withView(_view, true);
+    final children = <Widget>[
+      _label('Change'),
+      SegmentTabs(
+        labels: _names,
+        icons: const [Icons.calendar_month_rounded, Icons.view_week_rounded, Icons.today_rounded],
+        index: _view,
+        height: 52,
+        onChanged: (i) => setState(() => _view = i),
+      ),
+      if (!on)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            '${_names[_view]} is off on the card. Turn it on under Tabs to see it on Home.',
+            style: AppText.rowSub.copyWith(height: 1.4),
+          ),
+        ),
+      // This view.
+      ...switch (_view) {
+        1 => [
+          _label('Week as'),
+          _tiles(HomeTopConfig.weekStyles, _c.weekStyle, (v) => _set(_c.copyWith(weekStyle: v))),
+          _label('Show'),
+          _toggles([
+            _toggleRow(
+              'Daily share',
+              'The line each day is measured against',
+              _c.weekShare,
+              () => _set(_c.copyWith(weekShare: !_c.weekShare)),
+            ),
+            _toggleRow(
+              'The week\'s bar',
+              'The week against seven days of your share',
+              _c.weekBar,
+              () => _set(_c.copyWith(weekBar: !_c.weekBar)),
+            ),
+            _toggleRow(
+              'Against the week before',
+              'More or less than the 7 days before',
+              _c.weekVs,
+              () => _set(_c.copyWith(weekVs: !_c.weekVs)),
+            ),
+          ]),
+        ],
+        2 => [
+          _label('Show'),
+          _toggles([
+            _toggleRow(
+              'Today\'s bar',
+              'Today against today\'s share, with how much of the day has gone',
+              _c.todayBar,
+              () => _set(_c.copyWith(todayBar: !_c.todayBar)),
+            ),
+            _toggleRow(
+              'The day\'s timeline',
+              'Each buy as a dot at its time',
+              _c.todayLine,
+              () => _set(_c.copyWith(todayLine: !_c.todayLine)),
+            ),
+            _toggleRow(
+              'Done for today',
+              'Stop here and keep the rest',
+              _c.todayDone,
+              () => _set(_c.copyWith(todayDone: !_c.todayDone)),
+            ),
+          ]),
+        ],
+        _ => [
+          _label('Big number'),
+          _tiles(HomeTopConfig.numbers, _c.number, (v) => _set(_c.copyWith(number: v))),
+          _label('Picture'),
+          _tiles(HomeTopConfig.pictures, _c.picture, (v) => _set(_c.copyWith(picture: v))),
+          if (_c.compact)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                'Compact shows only the bar. Pick Full for a picture and tiles.',
+                style: AppText.rowSub.copyWith(fontSize: 11.5),
+              ),
+            ),
+          _label('Tiles · up to ${HomeTopConfig.maxTiles}'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final t in HomeTopConfig.tileChoices)
+                _Pill(
+                  t.name,
+                  on: _c.tiles.contains(t.id),
+                  enabled: _c.tiles.contains(t.id) || _c.tiles.length < HomeTopConfig.maxTiles,
+                  onTap: () => _set(_c.withTile(t.id)),
+                ),
+            ],
+          ),
+          _label('Show'),
+          _toggles([
+            _toggleRow(
+              'Left of income',
+              'What\'s left of the month\'s income',
+              _c.leftChip,
+              () => _set(_c.copyWith(leftChip: !_c.leftChip)),
+            ),
+            _toggleRow(
+              'Under or over pace',
+              'How far from an even pace you are',
+              _c.paceChip,
+              () => _set(_c.copyWith(paceChip: !_c.paceChip)),
+            ),
+          ]),
+        ],
+      },
+      // The whole card.
+      _label('Colour'),
+      _tiles(HomeTopConfig.colors, _c.color, (v) => _set(_c.copyWith(color: v))),
+      _label('Size'),
+      _tiles(HomeTopConfig.sizes, _c.size, (v) => _set(_c.copyWith(size: v))),
+      _label('Tabs'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (var i = 0; i < 3; i++)
+            _Pill(
+              _names[i],
+              on: _c.views.contains(i),
+              enabled: !(_c.views.contains(i) && _c.views.length == 1),
+              onTap: () {
+                _set(_c.withView(i, !_c.views.contains(i)));
+                if (_c.views.contains(i)) setState(() => _view = i);
+              },
+            ),
+        ],
+      ),
+      if (_c.views.length > 1) ...[
+        _label('Opens on'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final i in _c.views)
+              _Pill(
+                _names[i],
+                on: _opens == i,
+                onTap: () {
+                  AppHaptics.tap();
+                  setState(() => _opens = _view = i);
+                },
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 8),
+    ];
+    return Container(
+      constraints: BoxConstraints(maxHeight: h * 0.92),
+      decoration: const BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _grab(),
+                  _title(
+                    Icons.star_rounded,
+                    'Top card',
+                    'Always first on Home. Pick a part, change it, and watch it here.',
+                  ),
+                  _PinnedPreview(maxHeight: h * 0.3, child: widget.preview(shown, _view)),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                physics: const EspereScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+              child: Row(
+                children: [
+                  _button('Reset', () => _set(const HomeTopConfig()), primary: false),
+                  const SizedBox(width: 8),
+                  Expanded(child: _button('Save', () => Navigator.pop(context, (top: _c, lens: _opens)))),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The top card editor: tabs, colour, size, and for each view what it shows, with a live
+/// preview. [preview] draws the card for a config, opened on a view.
+Future<TopCardEdit?> showTopCardEditor(
+  BuildContext context, {
+  required HomeTopConfig top,
+  required int lens,
+  required Widget Function(HomeTopConfig top, int view) preview,
+}) => showModalBottomSheet<TopCardEdit>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (_) => _TopEditor(top: top, lens: lens, preview: preview),
+);
+
+class _BarsEditor extends StatefulWidget {
+  final HomeBarsConfig bars;
+  final Widget Function(HomeBarsConfig) preview;
+  const _BarsEditor({required this.bars, required this.preview});
+
+  @override
+  State<_BarsEditor> createState() => _BarsEditorState();
+}
+
+class _BarsEditorState extends State<_BarsEditor> {
+  late HomeBarsConfig _b = widget.bars;
+
+  void _set(HomeBarsConfig b) {
+    AppHaptics.tap();
+    setState(() => _b = b);
+  }
 
   @override
   Widget build(BuildContext context) => _sheetShell(
     context,
     children: [
       _grab(),
-      _title(
-        Icons.star_rounded,
-        'Top card',
-        'Always first on Home. Pick the view it opens on; you can still swipe to the others.',
-      ),
-      _label('Opens on'),
-      SegmentTabs(
-        labels: const ['Month', 'Week', 'Today'],
-        icons: const [Icons.calendar_month_rounded, Icons.view_week_rounded, Icons.today_rounded],
-        index: _lens,
-        height: 52,
-        onChanged: (i) => setState(() => _lens = i),
-      ),
-      _preview(Padding(padding: const EdgeInsets.only(top: 10), child: widget.preview(_lens))),
+      _title(Icons.waving_hand_rounded, 'Greeting & Add expense', 'The top of Home. The bell always stays.'),
+      _PinnedPreview(child: widget.preview(_b)),
+      _label('Greeting'),
+      _toggles([
+        _toggleRow(
+          'Greeting',
+          'Good morning or Good evening, above your name',
+          _b.greeting,
+          () => _set(_b.copyWith(greeting: !_b.greeting)),
+        ),
+      ]),
+      _label('Name'),
+      _tiles(HomeBarsConfig.names, _b.name, (v) => _set(_b.copyWith(name: v))),
+      _label('Add expense'),
+      _tiles(HomeBarsConfig.adds, _b.add, (v) => _set(_b.copyWith(add: v))),
     ],
-    actions: SizedBox(width: double.infinity, child: _button('Save', () => Navigator.pop(context, _lens))),
+    actions: Row(
+      children: [
+        _button('Reset', () => _set(const HomeBarsConfig()), primary: false),
+        const SizedBox(width: 8),
+        Expanded(child: _button('Save', () => Navigator.pop(context, _b))),
+      ],
+    ),
   );
 }
 
-/// Picks the view the top card opens on (0 Month, 1 Week, 2 Today).
-Future<int?> showLensEditor(BuildContext context, {required int lens, required Widget Function(int) preview}) =>
-    showModalBottomSheet<int>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _LensEditor(lens: lens, preview: preview),
-    );
+/// The greeting and Add expense editor, with a live preview.
+Future<HomeBarsConfig?> showBarsEditor(
+  BuildContext context, {
+  required HomeBarsConfig bars,
+  required Widget Function(HomeBarsConfig) preview,
+}) => showModalBottomSheet<HomeBarsConfig>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (_) => _BarsEditor(bars: bars, preview: preview),
+);
