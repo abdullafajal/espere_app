@@ -96,12 +96,16 @@ class HomeLensCard extends StatefulWidget {
   /// "Done for today" on the Today view; null hides the button.
   final VoidCallback? onDoneToday;
 
+  /// The view it opens on (0 Month, 1 Week, 2 Today), as set in Customise Home.
+  final int initialLens;
+
   const HomeLensCard({
     super.key,
     required this.data,
     required this.onPickMonth,
     required this.onUsual,
     this.onDoneToday,
+    this.initialLens = 0,
   });
 
   @override
@@ -116,6 +120,12 @@ class _HomeLensCardState extends State<HomeLensCard> {
   int? _todayPick;
 
   HomeLensData get d => widget.data;
+
+  @override
+  void initState() {
+    super.initState();
+    if (d.isThisMonth) _lens = widget.initialLens.clamp(0, 2);
+  }
 
   @override
   void didUpdateWidget(HomeLensCard old) {

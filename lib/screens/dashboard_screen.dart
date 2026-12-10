@@ -38,6 +38,9 @@ import '../services/keep_more.dart';
 import '../widgets/progress_bar.dart';
 import '../widgets/swipe_deck.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/home_cards.dart';
+import '../widgets/home_customise.dart';
+import '../services/home_layout.dart';
 import 'package:image_picker/image_picker.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -82,6 +85,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   /// Unread notifications (daily reminders, split updates).
   int _unread = 0;
+
+  /// The cards on Home, their order, styles and data (Customise Home), and whether
+  /// Home is being edited.
+  HomeLayout _layout = HomeLayout.standard;
+  bool _editing = false;
   StreamSubscription<void>? _inboxSub;
 
   /// Month shown in the hero card; [_past] holds its numbers when it is not this month.
@@ -98,6 +106,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     super.initState();
     _loadDashboard();
     _loadUnread();
+    HomeLayout.load().then((l) {
+      if (mounted) setState(() => _layout = l);
+    });
     NotificationInbox.refresh();
     _inboxSub = NotificationInbox.changes.listen((_) => _loadUnread());
     WidgetsBinding.instance.addObserver(this);
@@ -444,6 +455,27 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                 ],
               ),
             ),
+            if (_editing)
+              Semantics(
+                button: true,
+                label: 'Done editing Home',
+                excludeSemantics: true,
+                child: SpringPress(
+                  haptic: HapticKind.confirm,
+                  onTap: _stopEditing,
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(22)),
+                    child: Text(
+                      'Done',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.accent),
+                    ),
+                  ),
+                ),
+              )
+            else
             Semantics(
               button: true,
               label: _unread + _reviewCount > 0 ? 'Notifications, ${_unread + _reviewCount} new' : 'Notifications',
@@ -701,8 +733,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     return list.take(3).toList();
   }
 
-  Widget _keepMore(DashboardData d, HomeLensData l) {
-    if (l.share <= 0) return const SizedBox.shrink();
+  Widget _keepMore(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
+    final c = cfg ?? HomeLayout.card('keep');
+    if (l.share <= 0 || !(c.on('jar') || c.on('streak') || c.on('goal'))) return const SizedBox.shrink();
     final stats = _keepStats(l);
     final today = DateTime.now().day;
     final opts = _skipOptions;
@@ -710,12 +743,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader('Keep more'),
+        if (c.on('jar')) ...[
         KeepJarCard(
           stats: stats,
           income: l.income,
           daysInMonth: l.days,
           symbol: d.currencySymbol,
-          options: opts,
+          options: c.on('skips') ? opts : const [],
           skippedToday: {
             for (final s in _skips)
               if (s.$1 == today) s.$2,
@@ -723,9 +757,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           skips: _skips,
           onSkip: (o) => _skip(o, d.currencySymbol),
         ),
-        const SizedBox(height: 12),
-        StreakCard(stats: stats, day: l.day, daysInMonth: l.days, share: l.share, symbol: d.currencySymbol),
-        const SizedBox(height: 12),
+        ],
+        if (c.on('streak')) ...[
+          if (c.on('jar')) const SizedBox(height: 12),
+          StreakCard(stats: stats, day: l.day, daysInMonth: l.days, share: l.share, symbol: d.currencySymbol),
+        ],
+        if (c.on('goal')) ...[
+          if (c.on('jar') || c.on('streak')) const SizedBox(height: 12),
         GoalCard(
           goal: _goal,
           stats: stats,
@@ -734,6 +772,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           onEdit: () => _editGoal(d.currencySymbol),
           onPutAside: () => _putAside(opts.first, d.currencySymbol),
         ),
+        ],
       ],
     );
   }
@@ -1174,12 +1213,15 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   // ─── Home: where it's going ──────────────────────────────────────────────
 
-  Widget _whereItGoes(DashboardData d, HomeLensData l) {
+  Widget _whereItGoes(DashboardData d, HomeLensData l, [HomeCardConfig? cfg]) {
+    final cc = cfg ?? HomeLayout.card('categories');
     final list = _inMonth(l.month).where((t) => !t.isIncome).toList();
-    final cats = _categoryTotals(list);
-    if (cats.isEmpty) return const SizedBox.shrink();
-    final total = cats.fold<double>(0, (a, c) => a + c.$3);
+    final all = _categoryTotals(list);
+    if (all.isEmpty) return const SizedBox.shrink();
+    final total = all.fold<double>(0, (a, c) => a + c.$3);
+    final cats = all.take(cc.count ?? all.length).toList();
     final sym = d.currencySymbol;
+    if (cc.style == 'bar' || cc.style == 'tiles') return _whereItGoesAlt(d, l, cc, cats, total);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1249,12 +1291,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       icon: c.$2,
                       dot: KitColors.light(i),
                       name: c.$1,
-                      amount: _money(c.$3.roundToDouble(), sym),
-                      share: '${(c.$3 / total * 100).round()}%',
-                      budgetFraction: hasBudget ? b.spent / b.limit : null,
+                      amount: cc.on('amount') ? _money(c.$3.roundToDouble(), sym) : '',
+                      share: cc.on('share') ? '${(c.$3 / total * 100).round()}%' : '',
+                      budgetFraction: hasBudget && cc.on('budget') ? b.spent / b.limit : null,
                       mark: hasBudget && l.isThisMonth ? l.day / l.days : null,
                       note:
-                          !hasBudget
+                          !hasBudget || !cc.on('budget')
                               ? null
                               : b.spent > b.limit
                               ? '${_money((b.spent - b.limit).roundToDouble(), sym)} over its ${_money(b.limit, sym)} budget'
@@ -1273,11 +1315,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   // ─── Home: split ─────────────────────────────────────────────────────────
 
-  Widget _split(DashboardData d) {
+  Widget _split(DashboardData d, [HomeCardConfig? cfg]) {
     if (_getBack <= 0 && _owe <= 0) return const SizedBox.shrink();
+    final c = cfg ?? HomeLayout.card('split');
+    if (c.style == 'net') return _splitNet(d, c);
     final sym = d.currencySymbol;
     String names(List<String> n) =>
-        n.isEmpty
+        !c.on('names') || n.isEmpty
             ? ''
             : n.length <= 2
             ? n.join(', ')
@@ -1357,9 +1401,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   // ─── Home: recent, by day ────────────────────────────────────────────────
 
-  Widget _recent(DashboardData d) {
+  Widget _recent(DashboardData d, [HomeCardConfig? cfg, bool preview = false]) {
+    final c = cfg ?? HomeLayout.card('recent');
+    final compact = c.style == 'compact';
     final past = _isThisMonth ? null : _past;
-    final list = (past?.recent ?? d.recentTransactions).take(6).toList();
+    final list = (past?.recent ?? d.recentTransactions).take(c.count ?? 6).toList();
     final sym = d.currencySymbol;
     final today = DateUtils.dateOnly(DateTime.now());
     String dayName(DateTime x) {
@@ -1402,10 +1448,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (compact) const SizedBox(height: 6),
                       for (final e in groups.entries) ...[
+                        if (!compact)
                         DayHeader(
                           dayName(e.key),
-                          total: () {
+                          total: !c.on('totals') ? null : () {
                             final spent = e.value
                                 .where((t) => !t.isIncome)
                                 .fold<double>(0, (a, t) => a + (double.tryParse(t.amount) ?? 0));
@@ -1413,10 +1461,19 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                           }(),
                         ),
                         for (var i = 0; i < e.value.length; i++) ...[
-                          if (i > 0) const Divider(height: 1, indent: 68, endIndent: 16, color: AppColors.border),
+                          if (i > 0 || (compact && e.key != groups.keys.first))
+                            const Divider(height: 1, indent: 68, endIndent: 16, color: AppColors.border),
                           Builder(
                             builder: (_) {
                               final txn = e.value[i];
+                              if (preview) {
+                                return TransactionTile(
+                                  transaction: txn,
+                                  currencySymbol: sym,
+                                  card: false,
+                                  timeOnly: !compact,
+                                );
+                              }
                               final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
                               return ThanosSnapWidget(
                                 key: snapKey,
@@ -1424,7 +1481,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                                   transaction: txn,
                                   currencySymbol: sym,
                                   card: false,
-                                  timeOnly: true,
+                                  timeOnly: !compact,
                                   showActions: true,
                                   onTap: () => _edit(txn),
                                   onEdit: () => _edit(txn),
@@ -1443,6 +1500,322 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
   }
 
+  // ─── Home: other looks for Where it's going and Split ────────────────────
+
+  Widget _whereItGoesAlt(
+    DashboardData d,
+    HomeLensData l,
+    HomeCardConfig c,
+    List<(String, IconData, double, int?)> cats,
+    double total,
+  ) {
+    final sym = d.currencySymbol;
+    final mark = l.isThisMonth ? l.day / l.days : null;
+    BudgetInfo? budgetOf((String, IconData, double, int?) x) {
+      final b = x.$4 == null ? null : _budgets[x.$4];
+      return b != null && b.limit > 0 && l.isThisMonth ? b : null;
+    }
+
+    String pct(double v) => '${(v / total * 100).round()}%';
+    final Widget body;
+    if (c.style == 'bar') {
+      final shown = cats.fold<double>(0, (a, x) => a + x.$3);
+      final over = [
+        for (final x in cats)
+          if (budgetOf(x) case final b? when b.spent > b.limit) (x.$1, b.spent - b.limit),
+      ];
+      final anyBudget = cats.any((x) => budgetOf(x) != null);
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                _money(total.roundToDouble(), sym),
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.6, color: AppColors.text),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text('spent in ${DateFormat('MMMM').format(l.month)}', style: AppText.rowSub)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ShareBar.light(
+            parts: [
+              for (var i = 0; i < cats.length; i++) BarPart(cats[i].$3, KitColors.light(i)),
+              if (total - shown > 0.5) BarPart(total - shown, KitColors.light(4)),
+            ],
+            height: 12,
+            mark: mark,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              for (var i = 0; i < cats.length; i++)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(color: KitColors.light(i), shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      [
+                        cats[i].$1,
+                        if (c.on('amount')) _money(cats[i].$3.roundToDouble(), sym),
+                        if (c.on('share')) pct(cats[i].$3),
+                      ].join(' · '),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.text),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (c.on('budget') && anyBudget) ...[
+            const SizedBox(height: 10),
+            Text(
+              over.isEmpty
+                  ? 'Every budget here is within its limit.'
+                  : '${over.first.$1} is ${_money(over.first.$2.roundToDouble(), sym)} over its budget'
+                        '${over.length > 1 ? ', and ${over.length - 1} more' : ''}.',
+              style: AppText.rowSub.copyWith(height: 1.4),
+            ),
+          ],
+        ],
+      );
+    } else {
+      body = LayoutBuilder(
+        builder: (context, box) {
+          final w = (box.maxWidth - 8) / 2;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final x in cats)
+                Builder(
+                  builder: (_) {
+                    final b = c.on('budget') ? budgetOf(x) : null;
+                    final isOver = b != null && b.spent > b.limit;
+                    return Container(
+                      width: w,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: KitColors.plate, borderRadius: BorderRadius.circular(18)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: const BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+                            child: Icon(x.$2, size: 16, color: AppColors.categoryInk),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            x.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.text),
+                          ),
+                          if (c.on('amount'))
+                            Text(
+                              _money(x.$3.roundToDouble(), sym),
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.text,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          if (b != null) ...[
+                            const SizedBox(height: 6),
+                            MiniBar(fraction: b.spent / b.limit, over: isOver, mark: mark),
+                            const SizedBox(height: 4),
+                            Text(
+                              isOver
+                                  ? '${_money((b.spent - b.limit).roundToDouble(), sym)} over'
+                                  : '${_money((b.limit - b.spent).roundToDouble(), sym)} left',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.muted),
+                            ),
+                          ],
+                          if (c.on('share'))
+                            Text(
+                              '${pct(x.$3)} of spending',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.muted),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          );
+        },
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader('Where it\'s going', action: 'Budgets', onAction: () => widget.onTabChange?.call(2)),
+        HomeCardBody(padding: const EdgeInsets.all(14), child: body),
+      ],
+    );
+  }
+
+  Widget _splitNet(DashboardData d, HomeCardConfig c) {
+    final sym = d.currencySymbol;
+    final net = _getBack - _owe;
+    final groups = [..._getBackFrom, ..._oweTo];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader('Split', action: 'Open', onAction: () => widget.onTabChange?.call(4)),
+        HomeCardBody(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '${net >= 0 ? '+' : '−'}${_money(net.abs().roundToDouble(), sym)}',
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.8,
+                      color: AppColors.text,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      net >= 0 ? 'overall, comes back to you' : 'overall, you owe',
+                      style: AppText.rowSub,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'You get back ${_money(_getBack.roundToDouble(), sym)}, you owe ${_money(_owe.roundToDouble(), sym)}'
+                '${c.on('names') && groups.isNotEmpty ? ' (${groups.take(3).join(', ')}${groups.length > 3 ? ' +${groups.length - 3}' : ''})' : ''}.',
+                style: AppText.rowSub.copyWith(height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─── Home: the cards the person picked (Customise Home) ──────────────────
+
+  Widget _cardFor(DashboardData d, HomeLensData l, HomeCardConfig c, {bool preview = false}) => switch (c.id) {
+    'categories' => _whereItGoes(d, l, c),
+    'pace' => PaceCard(data: l, config: c),
+    'week' => _isThisMonth ? WeekCard(data: l, config: c) : const SizedBox.shrink(),
+    'calendar' => CalendarCard(data: l, config: c),
+    'keep' => _isThisMonth ? _keepMore(d, l, c) : const SizedBox.shrink(),
+    'split' => _isThisMonth ? _split(d, c) : const SizedBox.shrink(),
+    'recent' => _recent(d, c, preview),
+    'insights' => _isThisMonth ? _worthKnowing(d, l) : const SizedBox.shrink(),
+    _ => const SizedBox.shrink(),
+  };
+
+  static bool _isEmpty(Widget w) => w is SizedBox && w.child == null && w.height == 0;
+
+  /// The card as the editor and the edit frames show it; says why when it has nothing yet.
+  Widget _previewCard(DashboardData d, HomeLensData l, HomeCardConfig c) {
+    final w = _cardFor(d, l, c, preview: true);
+    if (!_isEmpty(w)) return w;
+    final why = !_isThisMonth && const {'week', 'keep', 'split', 'insights'}.contains(c.id)
+        ? 'Shows for this month.'
+        : switch (c.id) {
+            'split' => 'You\'re all settled. It shows when someone owes you, or you owe.',
+            'keep' => l.share <= 0 ? 'Add this month\'s income to see what you keep.' : 'Switch something on to show here.',
+            'insights' => 'Shows when there\'s something worth knowing.',
+            'categories' => 'Shows once you\'ve spent something this month.',
+            _ => 'Nothing to show yet.',
+          };
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: HomeCardBody(child: Text(why, style: AppText.rowSub.copyWith(height: 1.4))),
+    );
+  }
+
+  void _startEditing() {
+    if (_editing) return;
+    AppHaptics.confirm();
+    setState(() => _editing = true);
+  }
+
+  void _stopEditing() => setState(() => _editing = false);
+
+  Future<void> _setLayout(HomeLayout l) async {
+    setState(() => _layout = l);
+    await l.save();
+  }
+
+  Future<void> _editCard(int i, DashboardData d, HomeLensData l) async {
+    final res = await showCardEditor(context, config: _layout.cards[i], preview: (c) => _previewCard(d, l, c));
+    if (res == null || !mounted) return;
+    final cards = [..._layout.cards];
+    if (res.remove) {
+      cards.removeAt(i);
+    } else {
+      cards[i] = res.config!;
+    }
+    _setLayout(_layout.copyWith(cards: cards));
+  }
+
+  void _removeCard(int i) {
+    AppHaptics.tap();
+    _setLayout(_layout.copyWith(cards: [..._layout.cards]..removeAt(i)));
+  }
+
+  Future<void> _addCard(DashboardData d, HomeLensData l) async {
+    final id = await showAddCardSheet(context, _layout);
+    if (id == null || !mounted) return;
+    final res = await showCardEditor(
+      context,
+      config: HomeLayout.card(id),
+      preview: (c) => _previewCard(d, l, c),
+      isNew: true,
+    );
+    final cfg = res?.config;
+    if (cfg == null || !mounted) return;
+    _setLayout(_layout.copyWith(cards: [..._layout.cards, cfg]));
+  }
+
+  Future<void> _editLens(HomeLensData l) async {
+    final v = await showLensEditor(
+      context,
+      lens: _layout.lens,
+      preview: (i) => HomeLensCard(
+        key: ValueKey('lens-preview-$i'),
+        data: l,
+        onPickMonth: () {},
+        onUsual: (_) {},
+        onDoneToday: () {},
+        initialLens: i,
+      ),
+    );
+    if (v == null || !mounted) return;
+    _setLayout(_layout.copyWith(lens: v));
+  }
+
+  void _pickPreset(HomePreset p) {
+    AppHaptics.confirm();
+    _setLayout(p.layout);
+    AppToast.success(context, '${p.name} layout is on Home.');
+  }
+
   Future<void> _handleRefresh() async {
     await SyncService.syncAll();
     await _loadDashboard();
@@ -1455,34 +1828,119 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     final d = _data!;
     final lens = _lensData(d);
+    final cards = _layout.cards;
+    final lensCard = HomeLensCard(
+      key: ValueKey('lens${_month.year}-${_month.month}-${_layout.lens}'),
+      data: lens,
+      onPickMonth: _pickMonth,
+      onUsual: (i) => _addAgain(_again[i], d.currencySymbol),
+      onDoneToday: () => _markDone(lens),
+      initialLens: _layout.lens,
+    );
+    const side = EdgeInsets.symmetric(horizontal: 20);
 
     return RefreshIndicator(
       onRefresh: _handleRefresh,
       color: AppColors.dark,
-      child: SingleChildScrollView(
+      child: CustomScrollView(
         physics: const EspereScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _header(d),
-            HomeLensCard(
-              key: ValueKey('lens${_month.year}-${_month.month}'),
-              data: lens,
-              onPickMonth: _pickMonth,
-              onUsual: (i) => _addAgain(_again[i], d.currencySymbol),
-              onDoneToday: () => _markDone(lens),
+        slivers: [
+          SliverPadding(
+            padding: side,
+            sliver: SliverList.list(
+              children: [
+                _header(d),
+                if (_editing) ...[
+                  Text.rich(
+                    const TextSpan(
+                      children: [
+                        TextSpan(text: 'Editing Home', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text)),
+                        TextSpan(text: ' · tap a card to change its style and data'),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    style: AppText.rowSub,
+                  ),
+                  HomeEditFrame(name: 'Top card', onEdit: () => _editLens(lens), child: lensCard),
+                ] else
+                  lensCard,
+                const SizedBox(height: 12),
+                _actions(),
+              ],
             ),
-            const SizedBox(height: 12),
-            _actions(),
-            _whereItGoes(d, lens),
-            if (_isThisMonth) _keepMore(d, lens),
-            if (_isThisMonth) _split(d),
-            _recent(d),
-            if (_isThisMonth) _worthKnowing(d, lens),
-            const NavBottomSpace(),
-          ],
-        ),
+          ),
+          SliverPadding(
+            padding: side,
+            sliver: _editing
+                ? SliverReorderableList(
+                    itemCount: cards.length,
+                    onReorderItem: (from, to) {
+                      if (to == from) return;
+                      AppHaptics.land();
+                      final list = [...cards];
+                      list.insert(to, list.removeAt(from));
+                      _setLayout(_layout.copyWith(cards: list));
+                    },
+                    proxyDecorator: (child, i, anim) => AnimatedBuilder(
+                      animation: anim,
+                      builder: (_, c) => Transform.scale(
+                        scale: 1 + 0.03 * AppMotion.easeOut.transform(anim.value),
+                        child: Material(type: MaterialType.transparency, child: c),
+                      ),
+                      child: child,
+                    ),
+                    itemBuilder: (ctx, i) {
+                      final c = cards[i];
+                      return HomeEditFrame(
+                        key: ValueKey('edit-${c.id}'),
+                        name: c.spec.name,
+                        showName: false,
+                        onEdit: () => _editCard(i, d, lens),
+                        onRemove: () => _removeCard(i),
+                        dragHandle: (h) => ReorderableDragStartListener(index: i, child: h),
+                        child: _previewCard(d, lens, c),
+                      );
+                    },
+                  )
+                : SliverList.list(
+                    children: [
+                      for (final c in cards)
+                        GestureDetector(
+                          key: ValueKey('card-${c.id}'),
+                          onLongPress: _startEditing,
+                          child: _cardFor(d, lens, c),
+                        ),
+                    ],
+                  ),
+          ),
+          SliverPadding(
+            padding: side,
+            sliver: SliverList.list(
+              children: [
+                if (_editing) ...[
+                  AddCardTile(onTap: () => _addCard(d, lens)),
+                  PresetRow(current: _layout, onPick: _pickPreset),
+                  const SizedBox(height: 18),
+                  SpringPress(
+                    haptic: HapticKind.confirm,
+                    onTap: _stopEditing,
+                    child: Container(
+                      height: 54,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(AppRadius.xl)),
+                      child: const Text(
+                        'Done',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ] else
+                  CustomiseHomeButton(onTap: _startEditing),
+                const NavBottomSpace(),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

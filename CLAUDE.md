@@ -55,6 +55,19 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `KeepMore` (`lib/services/keep_more.dart`): kept = daily share − spent, per finished day.
   Never shame: missed days are grey, never a warning colour.
 
+### Customise Home
+- Home is a list of cards the person sets up (`HomeLayout`, `lib/services/home_layout.dart`,
+  saved on the phone, no server change): order, hidden/added cards, each card's style, which
+  data it shows and how many rows. Ready-made layouts live in `HomeLayout.presets`.
+- The top card (Month / Week / Today) and Add expense always stay first; the person only picks
+  which view the top card opens on. The bell stays as it is (lime circle, ink dot, no count).
+- "Customise Home" sits at the bottom of Home; pressing and holding a card also starts editing.
+  While editing, Done replaces the bell. Editor: `showCardEditor` (`home_customise.dart`) with a
+  live preview, Style tiles, "How many" pills and on/off rows.
+- A new card: add its `HomeCardSpec` (styles, fields, counts), draw it from `HomeCardConfig`
+  (`config.style`, `config.on('field')`, `config.count`) and add it to `_cardFor` in the
+  dashboard. New card widgets go in `lib/widgets/home_cards.dart` and follow every rule here.
+
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
   the month; a week's share = daily share × 7. Don't mix the budget, the spending average
