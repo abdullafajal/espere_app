@@ -603,9 +603,9 @@ class _GoalSheetState extends State<GoalSheet> {
 // ─── After "Done for today" ────────────────────────────────────────────────
 
 /// Before a new expense for today is saved: if the person said they were done for
-/// today, ask once, gently, whether to add it anyway. Returns true to go ahead (and
-/// then clears "done", since today is no longer done); false keeps their word.
-/// Spending on another day, income, and edits never ask.
+/// today, it still goes in, with a short warning at the top that it comes out of what
+/// they kept today, and "done" is cleared (today is no longer done). Spending on another
+/// day, income and edits never warn. Always returns true; callers keep the `await`.
 Future<bool> confirmSpendAfterDone(
   BuildContext context, {
   required double amount,
@@ -614,75 +614,14 @@ Future<bool> confirmSpendAfterDone(
 }) async {
   if (date != null && !DateUtils.isSameDay(date, DateTime.now())) return true;
   if (!await KeepMore.isDoneToday()) return true;
+  await KeepMore.setDoneToday(false);
   if (!context.mounted) return true;
   AppHaptics.warn();
-  final add = await showModalBottomSheet<bool>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _DoneSheet(amount: amount, symbol: symbol),
+  AppToast.info(
+    context,
+    amount > 0
+        ? 'You said you were done for today. ${_money(amount, symbol)} is added, out of what you kept.'
+        : 'You said you were done for today. This is added, out of what you kept.',
   );
-  if (add == true) {
-    await KeepMore.setDoneToday(false);
-    return true;
-  }
-  return false;
-}
-
-class _DoneSheet extends StatelessWidget {
-  final double amount;
-  final String symbol;
-  const _DoneSheet({required this.amount, required this.symbol});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(24, 22, 24, MediaQuery.of(context).padding.bottom + 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
-            child: const Icon(Icons.savings_rounded, color: AppColors.dark),
-          ),
-          const SizedBox(height: 14),
-          const Text('You said you\'re done for today', style: AppText.section),
-          const SizedBox(height: 6),
-          Text(
-            amount > 0
-                ? 'Adding ${_money(amount, symbol)} now comes out of what you kept today. Still add it?'
-                : 'Adding this now comes out of what you kept today. Still add it?',
-            style: AppText.rowSub,
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: OutlinedButton(onPressed: () => Navigator.pop(context, true), child: const Text('Add anyway')),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Keep my word'),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  return true;
 }
