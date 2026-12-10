@@ -670,11 +670,22 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
               _payShort(t.paymentMethod),
             ].where((x) => x.isNotEmpty).join(' · '),
             double.tryParse(t.amount) ?? 0,
+            t.date.toLocal(),
           ),
       ],
       usual: [for (final a in _again) LensEntry(IconMapper.map(a.category?.icon ?? 'category'), a.label, '', a.amount)],
       symbol: d.currencySymbol,
       doneToday: _isThisMonth && _doneToday,
+      keptSoFar:
+          _isThisMonth
+              ? KeepMore.stats(
+                byDate: _byDate,
+                month: m,
+                day: day,
+                share: income > 0 ? income / days : 0,
+                doneToday: _doneToday,
+              ).kept
+              : 0,
     );
   }
 
