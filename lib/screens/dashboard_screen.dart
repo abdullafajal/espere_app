@@ -1998,17 +1998,19 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       about: 'Lock Home when it looks right, so it stays as it is.',
       choices: const [
         (icon: Icons.lock_rounded, label: 'Lock Home layout', hint: 'Stops Home from being changed'),
+        (icon: Icons.waving_hand_rounded, label: 'Greeting and Add expense', hint: 'Your name, the greeting and the buttons'),
         (icon: Icons.restart_alt_rounded, label: 'Start again with the setup', hint: 'Pick what Home is for, step by step'),
       ],
     );
     if (!mounted) return;
+    if (i == 1) return _editBars(d);
     if (i == 0) {
       await HomeLayoutSync.setLocked(true);
       if (!mounted) return;
       _stopEditing();
       AppToast.success(context, 'Home is locked. Unlock it in Settings.');
     }
-    if (i == 1) await _openSetup(d, l, s);
+    if (i == 2) await _openSetup(d, l, s);
   }
 
   /// Top of Home while editing: Home settings on the left, Done on the right.
@@ -2126,7 +2128,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       _editHeader(d, lens, stats),
                       HomeSelectFrame(
                         label: 'the main number',
-                        axis: Axis.vertical,
+                        radius: AppRadius.xxxl,
                         sizes: _topSizes,
                         size: _layout.simple ? 0 : 1,
                         onSize: (k) => _setLayout(_layout.withSimple(k == 0).copyWith(setUp: true)),
@@ -2136,7 +2138,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       const SizedBox(height: 6),
                       HomeSelectFrame(
                         label: 'the greeting and Add expense',
-                        onEdit: () => _editBars(d),
                         child: _actions(),
                       ),
                     ] else ...[
@@ -2171,7 +2172,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                             _editing
                                 ? HomeSelectFrame(
                                   label: it.name,
-                                  axis: it.isTile ? Axis.horizontal : Axis.vertical,
+                                  handle:
+                                      !it.isTile
+                                          ? HomeHandle.bottom
+                                          : it.size == 0
+                                          ? HomeHandle.side
+                                          : HomeHandle.corner,
+                                  radius: it.isTile ? 22 : AppRadius.xxl,
                                   onRemove: () => _hide(i),
                                   onEdit: it.isTile ? null : () => _moreCard(i, d, lens),
                                   sizes: _sizesOf(it),

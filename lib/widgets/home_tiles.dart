@@ -710,10 +710,15 @@ class _Lifted extends StatelessWidget {
 /// One size a tile or card can take: its name and what it shows.
 typedef HomeSize = ({String name, String what});
 
+/// Where the resize handle sits, which is the way the item grows: [side] (right edge, wider),
+/// [bottom] (taller) or [corner] (both: wider or taller).
+enum HomeHandle { side, bottom, corner }
+
 /// A tile or card while Home is being edited, like a phone's quick panel in edit mode: a soft
 /// ring around it, a minus in the top-left corner to take it off ([onRemove]), an "Edit" chip
-/// in the middle for its options ([onEdit]) and a resize handle hugging its edge (the right
-/// edge with [Axis.horizontal], the bottom with [Axis.vertical]).
+/// in the middle for its options ([onEdit]) and a resize handle drawn on the ring where the item
+/// grows ([handle]), shaped like the outline there: a straight line on a straight side, an arc
+/// that bends with a corner.
 ///
 /// Pull the handle out (right or down) and an outline stretches with the finger, saying the size
 /// it will take ("Wide · Whole row, with a chart"); let go and it takes that size. Push it in for
@@ -725,7 +730,10 @@ class HomeSelectFrame extends StatefulWidget {
   final List<HomeSize> sizes;
   final int size;
   final ValueChanged<int>? onSize;
-  final Axis axis;
+  final HomeHandle handle;
+
+  /// The item's own corner radius, so the ring and a corner handle follow its shape.
+  final double radius;
   final VoidCallback? onRemove;
   final VoidCallback? onEdit;
 
@@ -738,7 +746,8 @@ class HomeSelectFrame extends StatefulWidget {
     this.sizes = const [],
     this.size = 0,
     this.onSize,
-    this.axis = Axis.horizontal,
+    this.handle = HomeHandle.bottom,
+    this.radius = 24,
     this.onRemove,
     this.onEdit,
     this.actions = const {},
@@ -779,6 +788,13 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     });
   }
 
+  /// Only the way the item grows counts.
+  Offset _along(Offset p) => switch (widget.handle) {
+    HomeHandle.side => Offset(p.dx, 0),
+    HomeHandle.bottom => Offset(0, p.dy),
+    HomeHandle.corner => p,
+  };
+
   /// Right or down is bigger, left or up smaller, one size per [HomeSelectFrame.step].
   int _targetFor(Offset p) {
     final d = p.dx + p.dy;
@@ -796,7 +812,7 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
   void _move(PointerMoveEvent e) {
     final d = _down;
     if (d == null) return;
-    _pull = e.position - d;
+    _pull = _along(e.position - d);
     if (!_ghost.isShowing && _pull.distance > 6) _ghost.show();
     final t = _targetFor(_pull);
     if (t != _target) {
@@ -826,8 +842,8 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     });
   }
 
+  /// The touch area over the handle (the handle itself is drawn by [_FramePainter]).
   Widget _handle() {
-    final h = widget.axis == Axis.horizontal;
     final at = widget.size;
     final next = (at + 1) % widget.sizes.length;
     final touch = Semantics(
@@ -850,23 +866,19 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
           onPointerMove: _move,
           onPointerUp: _end,
           onPointerCancel: (_) => _stop(),
-          child: SizedBox(
-            width: h ? 44 : 84,
-            height: h ? 44 : 30,
-            child: AnimatedScale(
-              scale: _pulling ? 1.15 : 1,
-              alignment: h ? Alignment.bottomRight : Alignment.bottomCenter,
-              duration: const Duration(milliseconds: 160),
-              curve: AppMotion.easeOut,
-              child: CustomPaint(painter: _EdgeHandlePainter(h, _pulling ? AppColors.accent : AppColors.dark)),
-            ),
-          ),
+          child: switch (widget.handle) {
+            HomeHandle.side => const SizedBox(width: 36, height: 72),
+            HomeHandle.bottom => const SizedBox(width: 84, height: 36),
+            HomeHandle.corner => const SizedBox(width: 52, height: 52),
+          },
         ),
       ),
     );
-    return h
-        ? Positioned(right: -6, bottom: -6, child: touch)
-        : Positioned(left: 0, right: 0, bottom: -6, child: Center(child: touch));
+    return switch (widget.handle) {
+      HomeHandle.side => Positioned(top: 0, bottom: 0, right: -14, child: Center(child: touch)),
+      HomeHandle.bottom => Positioned(left: 0, right: 0, bottom: -14, child: Center(child: touch)),
+      HomeHandle.corner => Positioned(right: -14, bottom: -14, child: touch),
+    };
   }
 
   Widget _minus() => Positioned(
@@ -889,27 +901,22 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     ),
   );
 
-  Widget _editChip() => Positioned(
-    right: 0,
-    top: 0,
-    child: Semantics(
-      container: true,
-      button: true,
-      label: 'Edit ${widget.label}',
-      excludeSemantics: true,
-      child: SpringPress(
-        onTap: widget.onEdit,
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
-          decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), boxShadow: AppShadows.soft),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.edit_rounded, size: 14, color: AppColors.dark),
-              SizedBox(width: 5),
-              Text('Edit', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.dark)),
-            ],
+  Widget _editChip() => Positioned.fill(
+    child: Center(
+      child: Semantics(
+        container: true,
+        button: true,
+        label: 'Edit ${widget.label}',
+        excludeSemantics: true,
+        child: SpringPress(
+          onTap: widget.onEdit,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.dark.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: const Text('Edit', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
           ),
         ),
       ),
@@ -982,9 +989,19 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
           children: [
             Padding(
               padding: const EdgeInsets.all(p),
-              child: IgnorePointer(child: ExcludeSemantics(child: widget.child)),
+              child: IgnorePointer(child: ExcludeSemantics(child: Opacity(opacity: 0.82, child: widget.child))),
             ),
-            Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _FramePainter()))),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _FramePainter(
+                    radius: widget.radius + p,
+                    handle: _canSize ? widget.handle : null,
+                    handleColor: _pulling ? AppColors.accent : AppColors.dark,
+                  ),
+                ),
+              ),
+            ),
             if (widget.onEdit != null) _editChip(),
             if (_canSize) _handle(),
             if (widget.onRemove != null) _minus(),
@@ -1019,50 +1036,57 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
   }
 }
 
-/// The soft ring around an item while editing.
+/// The ring around an item while editing, and its resize handle drawn on the ring where the
+/// item grows: a straight line on a straight side, an arc that bends with a corner.
 class _FramePainter extends CustomPainter {
+  /// The frame's outer corner radius.
+  final double radius;
+  final HomeHandle? handle;
+  final Color handleColor;
+  _FramePainter({required this.radius, this.handle, required this.handleColor});
+
+  static const _ring = 6.0;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius((Offset.zero & size).deflate(2), const Radius.circular(28));
+    const inset = _ring / 2;
+    final box = (Offset.zero & size).deflate(inset);
+    final r = math.min(math.max(radius - inset, 0.0), box.shortestSide / 2);
     canvas.drawRRect(
-      r,
+      RRect.fromRectAndRadius(box, Radius.circular(r)),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..color = KitColors.light(3).withValues(alpha: 0.7),
+        ..strokeWidth = _ring
+        ..color = KitColors.light(3).withValues(alpha: 0.75),
     );
-  }
-
-  @override
-  bool shouldRepaint(_FramePainter o) => false;
-}
-
-/// The resize handle, shaped by where it sits: on a corner (tiles, which grow both ways) it
-/// bends with the corner; on the bottom side (cards) it is a straight bar.
-class _EdgeHandlePainter extends CustomPainter {
-  final bool corner;
-  final Color color;
-  _EdgeHandlePainter(this.corner, this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
+    final h = handle;
+    if (h == null) return;
     final p =
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 4.5
-          ..color = color;
-    if (corner) {
-      // Same centre as the ring's corner (the box sits 6 past the frame, the ring 2 inside it,
-      // radius 28), a little further out so it hugs the ring.
-      final c = Offset(size.width - 36, size.height - 36);
-      canvas.drawArc(Rect.fromCircle(center: c, radius: 32), 0.1 * math.pi, 0.3 * math.pi, false, p);
-    } else {
-      final y = size.height / 2;
-      canvas.drawLine(Offset(size.width / 2 - 20, y), Offset(size.width / 2 + 20, y), p);
+          ..color = handleColor;
+    switch (h) {
+      case HomeHandle.side:
+        final half = math.min(18.0, box.height / 2 - r);
+        final c = box.centerRight;
+        if (half > 4) {
+          canvas.drawLine(c.translate(0, -half), c.translate(0, half), p);
+        } else {
+          // A short item: its side is all curve, so the handle bends with it.
+          canvas.drawArc(Rect.fromCircle(center: c.translate(-r, 0), radius: r), -0.22 * math.pi, 0.44 * math.pi, false, p);
+        }
+      case HomeHandle.bottom:
+        final half = math.min(20.0, box.width / 2 - r);
+        final c = box.bottomCenter;
+        canvas.drawLine(c.translate(-half, 0), c.translate(half, 0), p);
+      case HomeHandle.corner:
+        final c = Offset(box.right - r, box.bottom - r);
+        canvas.drawArc(Rect.fromCircle(center: c, radius: r), 0.08 * math.pi, 0.34 * math.pi, false, p);
     }
   }
 
   @override
-  bool shouldRepaint(_EdgeHandlePainter o) => o.color != color || o.corner != corner;
+  bool shouldRepaint(_FramePainter o) => o.radius != radius || o.handle != handle || o.handleColor != handleColor;
 }

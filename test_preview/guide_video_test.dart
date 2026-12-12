@@ -319,7 +319,8 @@ void main() {
     await r.tap(find.text('White').last, after: 900);
     await r.tap(find.text('Save'), after: 1300);
     r.say('The greeting and Add expense row change too');
-    await r.tap(sem('Edit the greeting and Add expense'), after: 900);
+    await r.tap(sem('Home settings'), after: 800);
+    await r.tap(sem('Greeting and Add expense'), after: 900);
     await r.tap(find.text('Two buttons').last, after: 800);
     await r.tap(find.text('Save'), after: 1300);
     r.done();
