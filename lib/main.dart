@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'services/home_layout_sync.dart';
 import 'theme/motion.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -38,6 +39,9 @@ void main() async {
 
   // Auto-track payments (no-op unless the user turned it on)
   AutoExpenseService.init();
+
+  // The Home layout is kept on the server too (back after a reinstall).
+  HomeLayoutSync.init();
 
   // Payment receipts shared to Espere (Share -> Espere) open the Add Transaction form
   ReceiptService.init();

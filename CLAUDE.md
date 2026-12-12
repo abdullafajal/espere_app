@@ -70,19 +70,38 @@ the app must look and behave the same everywhere. Read this before touching UI.
   are good news are lime. No income: the tile says "Add …'s income to see this.", never a share.
 - First time: a "Make Home yours" invite opens `showHomeSetup` (what it's for → `HomeLayout.packs`,
   the main number with Simple / Detailed, then the tiles). "Keep this" hides the invite.
-- Editing (like phone widgets): press and hold any tile or card and it lifts (a little bigger, a
-  shadow, one haptic) and follows the finger; the others slide out of its way (`_Slot`, spring) and a
-  dashed spot shows where it lands; near the top or bottom the page scrolls. Home enters editing on
-  that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit Home" at
-  the bottom also starts it. Tap a tile, card, the main number or the Add expense row to pick it
-  (`HomeSelectFrame`): a **lime handle** sits on its edge (tiles: right edge, out for Wide then Large,
-  in for Small; cards and the top card: bottom edge, down for Full / Detailed, up for Short / Simple),
-  one step per `HomeSelectFrame.step`, a haptic tick per step and the size in the frame's tag
-  ("Wide · Whole row, with a chart"); tapping the handle goes to the next size. The ink
-  `HomeEditToolbar` above the nav is slim: the size (tap for the next), More (cards: `showCardEditor`;
-  top card: Change and `showTopCardEditor`) and Hide. Hide shows "… hidden · Undo" (`HomeUndoBar`) for
-  5 s. Move up / Move down are screen-reader actions on each frame. "Add a tile or card" opens
-  `showTileGallery` (tabs by question, real previews, tap to add or take off). Done replaces the bell.
+- Editing (like a phone's quick-panel edit screen): press and hold any tile or card and it lifts (a
+  little bigger, a shadow, one haptic) and follows the finger; the others slide out of its way (`_Slot`,
+  spring) and a dashed spot shows where it lands; near the top or bottom the page scrolls (on the
+  frame clock, speed per second). Let go and it flies from the finger to its place above everything
+  (an overlay, `_flyHome`; inside the board it would pass under later items) and settles from its
+  lifted size; its place stays empty until it lands. No `Opacity` on edit frames (a light wash on
+  top instead), so sliding stays cheap. Home enters
+  editing on that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit
+  Home" at the bottom also starts it. While editing, the top of Home is a round gear button (Home
+  settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it) and Done, then "Touch and hold
+  to change order.". Every item sits in a `HomeSelectFrame`: a soft ring, a **minus badge** top-left
+  (hides it; "… hidden · Undo" via `HomeUndoBar` for 5 s), an **Edit** pill in the middle of cards
+  and the top card (cards: `showCardEditor`; top card: `showHomeChoices` → Change the main number /
+  Card options; tiles have none) and a **resize handle on the ring where the item grows
+  (`HomeHandle`), shaped like the outline there**: Small tiles (grow wider) a straight line on the
+  middle of the right side; Wide and Large tiles (narrower or taller) an arc that bends with the
+  bottom-right corner; cards and the top card (taller) a straight line in the middle of the bottom.
+  Only that direction counts while pulling. The item is a little faded while editing; the minus is ink
+  (no red). Anything starting on the handle is a resize (`EagerGestureRecognizer`: no scroll, no
+  pick-up). Down or right is bigger, up or left smaller, one size per `HomeSelectFrame.step`; while
+  pulling, an outline in the overlay stretches with the finger and says the size it will take ("Wide ·
+  Whole row, with a chart"), a haptic tick per step. The size changes only when the finger lifts, then
+  the item grows into it (`_RenderSlide`). A tap on the handle gives the next size. Sliding is done
+  while painting (`_RenderSlide`, board on its own layer), so it starts in the same frame as the change.
+  Move up / Move down are screen-reader actions on each frame. "⊕ Add a tile or card" at the bottom
+  opens `showTileGallery` (tabs by question, real previews, tap to add or take off). Never call the
+  accent "lime" in copy (it can change).
+- Lock and sync: `HomeLayout.locked` (Settings → Look → Lock Home layout, or Home settings while
+  editing). Locked: no hold-to-edit, no Edit Home, no setup invite; Home shows "Home is locked · Unlock
+  in Settings". The layout is saved on the phone with a time `t` and on the server
+  (`/api/home-layout/`, `HomeLayoutSync`: queued as `home_layout` / `save`, the newer copy wins on
+  pull), so it comes back after a reinstall. Logout clears the phone copy.
 - The top card (Month / Week / Today) and Add expense always stay first. The bell stays as it is
   (lime circle, ink dot, no count).
 - A new tile: add a `HomeTileSpec` and its case in `HomeStats.value`. A new card: add its

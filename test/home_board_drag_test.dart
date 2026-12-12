@@ -65,8 +65,7 @@ void main() {
                   set = s;
                   return HomeSelectFrame(
                     label: 'Year',
-                    selected: true,
-                    onTap: () {},
+                    handle: HomeHandle.side,
                     sizes: const [(name: 'Small', what: ''), (name: 'Wide', what: ''), (name: 'Large', what: '')],
                     size: size,
                     onSize: (k) => set(() => size = k),

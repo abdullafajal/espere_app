@@ -32,6 +32,15 @@ void main() {
     expect(back.setUp, isTrue);
   });
 
+  test('a locked Home stays locked after saving and loading', () {
+    final l = HomeLayout.standard.copyWith(locked: true, setUp: true);
+    final back = HomeLayout.fromJson(jsonDecode(jsonEncode({...l.toJson(), 't': 5})));
+    expect(back.locked, isTrue);
+    expect(back.sameAs(l), isTrue);
+    expect(HomeLayout.fromJson(HomeLayout.standard.toJson()).locked, isFalse);
+    expect(HomeLayout.standard.toJson().containsKey('locked'), isFalse);
+  });
+
   test('a Home saved before the board keeps its cards, full, and counts as set up', () {
     final back = HomeLayout.fromJson({
       'lens': 1,

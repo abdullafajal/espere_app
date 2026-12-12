@@ -44,6 +44,7 @@ import '../widgets/home_customise.dart';
 import '../services/home_layout.dart';
 import '../services/home_stats.dart';
 import '../widgets/home_tiles.dart';
+import '../services/home_layout_sync.dart';
 import 'package:image_picker/image_picker.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -109,9 +110,8 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     _loadDashboard();
     _loadUnread();
     KeepMore.forgetGoal();
-    HomeLayout.load().then((l) {
-      if (mounted) setState(() => _layout = l);
-    });
+    _reloadLayout();
+    HomeLayoutSync.changed.addListener(_reloadLayout);
     NotificationInbox.refresh();
     _inboxSub = NotificationInbox.changes.listen((_) => _loadUnread());
     WidgetsBinding.instance.addObserver(this);
@@ -126,6 +126,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   @override
   void dispose() {
+    HomeLayoutSync.changed.removeListener(_reloadLayout);
     _undoTimer?.cancel();
     _syncSub?.cancel();
     _autoSub?.cancel();
@@ -1820,25 +1821,29 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     config: layout.top,
   );
 
-  /// While editing: the picked item (an index on the board, or [_main] / [_addRow]).
-  int? _sel;
-  static const _main = -1, _addRow = -2;
-
-  void _startEditing([int? select]) {
-    if (!_editing) AppHaptics.confirm();
+  /// Loads the saved layout (at start, and when the server's copy or the lock replaced it).
+  Future<void> _reloadLayout() async {
+    final l = await HomeLayout.load();
+    if (!mounted) return;
     setState(() {
-      _editing = true;
-      _sel = select;
+      _layout = l;
+      if (l.locked) _editing = false;
     });
+  }
+
+  /// Something on the board is being dragged: the edit bar steps aside.
+  bool _dragging = false;
+
+  void _startEditing() {
+    if (_layout.locked) return;
+    if (!_editing) AppHaptics.confirm();
+    setState(() => _editing = true);
   }
 
   void _stopEditing() => setState(() {
     _editing = false;
-    _sel = null;
     _hidden = null;
   });
-
-  void _select(int i) => setState(() => _sel = _sel == i ? null : i);
 
   Future<void> _setLayout(HomeLayout l) async {
     setState(() => _layout = l);
@@ -1859,7 +1864,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (from == to) return;
     final list = [..._layout.items];
     list.insert(to, list.removeAt(from));
-    _sel = to;
     _setItems(list);
   }
 
@@ -1876,7 +1880,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   void _hide(int i) {
     AppHaptics.tap();
-    _sel = null;
     _hidden = (item: _layout.items[i], at: i);
     _undoTimer?.cancel();
     _undoTimer = Timer(const Duration(seconds: 5), () {
@@ -1895,7 +1898,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (list.any((it) => it.id == h.item.id)) return setState(() {});
     final at = h.at.clamp(0, list.length);
     list.insert(at, h.item);
-    _sel = at;
     _setItems(list);
   }
 
@@ -1919,7 +1921,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   Future<void> _openGallery(DashboardData d, HomeLensData l, HomeStats s) async {
     final v = await showTileGallery(context, layout: _layout, preview: (it) => _item(d, l, s, it, preview: true));
     if (v == null || !mounted) return;
-    _sel = null;
     _setLayout(v.copyWith(setUp: true));
   }
 
@@ -1971,84 +1972,116 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     _setLayout(_layout.copyWith(bars: v, setUp: true));
   }
 
-  /// Two buttons that switch a size (Small / Wide, Short / Full, Simple / Detailed).
-  List<Widget> _sizes(String a, IconData ia, String b, IconData ib, bool big, ValueChanged<bool> set) => [
-    HomeToolButton(icon: ia, label: a, semantics: a, on: !big, onTap: () => set(false)),
-    HomeToolButton(icon: ib, label: b, semantics: b, on: big, onTap: () => set(true)),
-  ];
-
-  Widget? _toolbar(DashboardData d, HomeLensData l) {
-    final i = _sel;
-    if (!_editing) return null;
-    final h = _hidden;
-    if (i == null) {
-      if (h == null) return null;
-      return HomeUndoBar(text: '${h.item.name} hidden', onUndo: _undoHide);
-    }
-    if (i == _main) {
-      return HomeEditToolbar(
-        title: 'Main number',
-        hint: 'Top card',
-        buttons: [
-          ..._sizes(
-            'Simple',
-            Icons.crop_7_5_rounded,
-            'Detailed',
-            Icons.view_agenda_rounded,
-            !_layout.simple,
-            (on) => _setLayout(_layout.withSimple(!on).copyWith(setUp: true)),
-          ),
-          HomeToolButton(
-            icon: Icons.swap_horiz_rounded,
-            label: 'Change',
-            semantics: 'Change the main number',
-            onTap: () => _openMain(l),
-          ),
-          HomeToolButton(icon: Icons.tune_rounded, semantics: 'More options', onTap: () => _editLens(l)),
-        ],
-      );
-    }
-    if (i == _addRow) {
-      return HomeEditToolbar(
-        title: 'Greeting & Add expense',
-        hint: 'Top of Home',
-        buttons: [
-          HomeToolButton(
-            icon: Icons.tune_rounded,
-            label: 'Change',
-            semantics: 'Change the greeting and Add expense',
-            onTap: () => _editBars(d),
-          ),
-        ],
-      );
-    }
-    if (i >= _layout.items.length) return null;
-    final it = _layout.items[i];
-    final next = (it.size + 1) % (it.maxSize + 1);
-    return HomeEditToolbar(
-      title: it.name,
-      hint: it.isTile ? 'Hold to move · pull the handle to resize' : 'Hold to move · pull the handle down',
-      buttons: [
-        HomeToolButton(
-          icon: const [Icons.crop_square_rounded, Icons.crop_16_9_rounded, Icons.crop_landscape_rounded][it.size],
-          label: HomeItem.sizeName(it.isTile, it.size),
-          semantics: 'Size: ${HomeItem.sizeName(it.isTile, it.size)}. Tap for ${HomeItem.sizeName(it.isTile, next)}',
-          on: true,
-          onTap: () {
-            AppHaptics.tap();
-            _resize(i, next);
-          },
-        ),
-        if (!it.isTile)
-          HomeToolButton(icon: Icons.tune_rounded, label: 'More', semantics: 'More options', onTap: () => _moreCard(i, d, l)),
-        HomeToolButton(
-          icon: Icons.visibility_off_rounded,
-          label: 'Hide',
-          semantics: 'Hide from Home',
-          onTap: () => _hide(i),
-        ),
+  /// The main number's Edit: pick a different number, or change how the card looks.
+  Future<void> _editMain(HomeLensData l) async {
+    final i = await showHomeChoices(
+      context,
+      icon: Icons.space_dashboard_rounded,
+      title: 'Main number',
+      about: 'The card at the top of Home.',
+      choices: const [
+        (icon: Icons.swap_horiz_rounded, label: 'Change the main number', hint: 'Pick what the top card shows'),
+        (icon: Icons.tune_rounded, label: 'Card options', hint: 'Month, week or today, and what it shows'),
       ],
     );
+    if (!mounted) return;
+    if (i == 0) await _openMain(l);
+    if (i == 1) await _editLens(l);
+  }
+
+  /// The "Home settings" pill while editing.
+  Future<void> _homeSettings(DashboardData d, HomeLensData l, HomeStats s) async {
+    final i = await showHomeChoices(
+      context,
+      icon: Icons.settings_rounded,
+      title: 'Home settings',
+      about: 'Lock Home when it looks right, so it stays as it is.',
+      choices: const [
+        (icon: Icons.lock_rounded, label: 'Lock Home layout', hint: 'Stops Home from being changed'),
+        (icon: Icons.waving_hand_rounded, label: 'Greeting and Add expense', hint: 'Your name, the greeting and the buttons'),
+        (icon: Icons.restart_alt_rounded, label: 'Start again with the setup', hint: 'Pick what Home is for, step by step'),
+      ],
+    );
+    if (!mounted) return;
+    if (i == 1) return _editBars(d);
+    if (i == 0) {
+      await HomeLayoutSync.setLocked(true);
+      if (!mounted) return;
+      _stopEditing();
+      AppToast.success(context, 'Home is locked. Unlock it in Settings.');
+    }
+    if (i == 2) await _openSetup(d, l, s);
+  }
+
+  /// Top of Home while editing: Home settings on the left, Done on the right.
+  Widget _editHeader(DashboardData d, HomeLensData l, HomeStats s) {
+    Widget pill(String label, {required bool dark, required VoidCallback onTap, String? semantics}) =>
+        Semantics(
+          button: true,
+          label: semantics ?? label,
+          excludeSemantics: true,
+          child: SpringPress(
+            haptic: dark ? HapticKind.confirm : HapticKind.tap,
+            onTap: onTap,
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              decoration: BoxDecoration(
+                color: dark ? AppColors.dark : AppColors.card,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: dark ? null : AppShadows.soft,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: dark ? AppColors.accent : AppColors.text,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 14),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Semantics(
+                button: true,
+                label: 'Home settings',
+                excludeSemantics: true,
+                child: SpringPress(
+                  onTap: () => _homeSettings(d, l, s),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle, boxShadow: AppShadows.soft),
+                    child: const Icon(Icons.settings_rounded, size: 21, color: AppColors.dark),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              pill('Done', dark: true, onTap: _stopEditing, semantics: 'Done editing Home'),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text('Touch and hold to change order.', textAlign: TextAlign.center, style: AppText.rowSub),
+        ],
+      ),
+    );
+  }
+
+  Widget? _toolbar() {
+    final h = _hidden;
+    if (!_editing || _dragging || h == null) return null;
+    return HomeUndoBar(text: '${h.item.name} hidden', onUndo: _undoHide);
   }
 
   Future<void> _handleRefresh() async {
@@ -2075,7 +2108,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       config: _layout.top,
     );
     const side = EdgeInsets.symmetric(horizontal: 20);
-    final toolbar = _toolbar(d, lens);
+    final toolbar = _toolbar();
     final inNav = NavScope.isIn(context);
     final bottom = MediaQuery.paddingOf(context).bottom + (inNav ? 88 : 12);
 
@@ -2091,44 +2124,28 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                 padding: side,
                 sliver: SliverList.list(
                   children: [
-                    _header(d),
                     if (_editing) ...[
-                      Text.rich(
-                        const TextSpan(
-                          children: [
-                            TextSpan(
-                              text: 'Editing Home',
-                              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
-                            ),
-                            TextSpan(text: ' · hold and drag to move, pull the lime handle to resize'),
-                          ],
-                        ),
-                        textAlign: TextAlign.center,
-                        style: AppText.rowSub,
-                      ),
-                      const SizedBox(height: 6),
+                      _editHeader(d, lens, stats),
                       HomeSelectFrame(
                         label: 'the main number',
-                        selected: _sel == _main,
-                        onTap: () => _select(_main),
-                        axis: Axis.vertical,
+                        radius: AppRadius.xxxl,
                         sizes: _topSizes,
                         size: _layout.simple ? 0 : 1,
                         onSize: (k) => _setLayout(_layout.withSimple(k == 0).copyWith(setUp: true)),
+                        onEdit: () => _editMain(lens),
                         child: lensCard,
                       ),
                       const SizedBox(height: 6),
                       HomeSelectFrame(
                         label: 'the greeting and Add expense',
-                        selected: _sel == _addRow,
-                        onTap: () => _select(_addRow),
                         child: _actions(),
                       ),
                     ] else ...[
-                      GestureDetector(onLongPress: () => _startEditing(_main), child: lensCard),
+                      _header(d),
+                      GestureDetector(onLongPress: _layout.locked ? null : _startEditing, child: lensCard),
                       const SizedBox(height: 12),
                       _actions(),
-                      if (!_layout.setUp) ...[
+                      if (!_layout.setUp && !_layout.locked) ...[
                         const SizedBox(height: 12),
                         HomeSetupInvite(
                           onSetUp: () => _openSetup(d, lens, stats),
@@ -2146,17 +2163,24 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                     items: items,
                     gap: _editing ? 12 : 10,
                     editing: _editing,
-                    onLift: (i) => _startEditing(i),
-                    onMove: _moveTo,
+                    onLift: _layout.locked ? null : (_) => _startEditing(),
+                    onMove: _layout.locked ? null : _moveTo,
+                    onDragging: (on) => setState(() => _dragging = on),
                     liftBuilder: (it, i) => _item(d, lens, stats, it, preview: _editing),
                     builder:
                         (it, i) =>
                             _editing
                                 ? HomeSelectFrame(
                                   label: it.name,
-                                  selected: _sel == i,
-                                  onTap: () => _select(i),
-                                  axis: it.isTile ? Axis.horizontal : Axis.vertical,
+                                  handle:
+                                      !it.isTile
+                                          ? HomeHandle.bottom
+                                          : it.size == 0
+                                          ? HomeHandle.side
+                                          : HomeHandle.corner,
+                                  radius: it.isTile ? 22 : AppRadius.xxl,
+                                  onRemove: () => _hide(i),
+                                  onEdit: it.isTile ? null : () => _moreCard(i, d, lens),
                                   sizes: _sizesOf(it),
                                   size: it.size,
                                   onSize: (k) => _resize(i, k),
@@ -2176,22 +2200,58 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                 sliver: SliverList.list(
                   children: [
                     if (_editing) ...[
-                      AddCardTile(onTap: () => _openGallery(d, lens, stats)),
-                      const SizedBox(height: 10),
-                      SpringPress(
-                        onTap: () => _openSetup(d, lens, stats),
-                        child: const SizedBox(
-                          height: 44,
-                          child: Center(
-                            child: Text(
-                              'Start again with the setup',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.muted),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: Semantics(
+                          button: true,
+                          label: 'Add a tile or card',
+                          excludeSemantics: true,
+                          child: SpringPress(
+                            onTap: () => _openGallery(d, lens, stats),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.add_circle_outline_rounded, size: 22, color: AppColors.text),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Add a tile or card',
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(height: 120),
-                    ] else
+                    ] else if (_layout.locked)
+                      Center(
+                        child: Semantics(
+                          button: true,
+                          label: 'Home is locked. Unlock in Settings',
+                          excludeSemantics: true,
+                          child: SpringPress(
+                            onTap: () async {
+                              await Navigator.pushNamed(context, '/profile');
+                              if (mounted) _reloadLayout();
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.lock_rounded, size: 16, color: AppColors.muted),
+                                  SizedBox(width: 6),
+                                  Text('Home is locked · Unlock in Settings', style: AppText.rowSub),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
                       CustomiseHomeButton(onTap: _startEditing),
                     const NavBottomSpace(),
                   ],
@@ -2219,7 +2279,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
             child:
                 toolbar == null
                     ? const SizedBox.shrink()
-                    : KeyedSubtree(key: ValueKey(_sel ?? 'undo'), child: toolbar),
+                    : KeyedSubtree(key: ValueKey(_hidden?.item.id), child: toolbar),
           ),
         ),
       ],

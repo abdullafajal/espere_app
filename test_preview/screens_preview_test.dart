@@ -428,16 +428,31 @@ void main() {
         await t.tap(find.text('Edit Home'));
         await t.pump();
         await t.pump(const Duration(milliseconds: 400));
-        _homeScroll(t).position.jumpTo(330);
-        await t.pump(const Duration(milliseconds: 300));
-        await t.tap(find.bySemanticsLabel('Edit Saved this year'));
+        _homeScroll(t).position.jumpTo(0);
+        await t.pump(const Duration(milliseconds: 500));
+        _homeScroll(t).position.jumpTo(0);
         await t.pump();
         await t.pump(const Duration(milliseconds: 500));
-        area(t, 'toolbar', find.byType(HomeEditToolbar));
-        area(t, 'picked', find.bySemanticsLabel('Edit Saved this year'));
+        area(t, 'settings', find.bySemanticsLabel('Home settings'));
+        area(t, 'done', find.bySemanticsLabel('Done editing Home'));
+        area(t, 'hint', find.text('Touch and hold to change order.'));
+        area(t, 'editMain', find.bySemanticsLabel('Edit the main number'));
         area(t, 'handle', find.byKey(const ValueKey('home-size-handle')));
-        area(t, 'size', find.descendant(of: find.byType(HomeEditToolbar), matching: find.byType(HomeToolButton)).first);
-        area(t, 'hide', find.bySemanticsLabel('Hide from Home'));
+      }));
+  testWidgets('site_home_edit_tiles', (t) => shot(t, 'site_home_edit_tiles', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
+        await _homeToEnd(t);
+        await t.tap(find.text('Edit Home'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        _homeScroll(t).position.jumpTo(420);
+        await t.pump(const Duration(milliseconds: 500));
+        area(t, 'hide', sem('Hide Saved this year'));
+        area(t, 'handle', find.byKey(const ValueKey('home-size-handle')));
+        area(t, 'editCard', find.bySemanticsLabel(RegExp('^Edit ')));
+      }));
+  testWidgets('site_home_locked', (t) => shot(t, 'site_home_locked', const DashboardScreen(), prefs: sitePrefs(HomeLayout.standard.copyWith(setUp: true, locked: true)), act: (t) async {
+        await _homeToEnd(t);
+        area(t, 'locked', find.text('Home is locked · Unlock in Settings'));
       }));
   for (final step in [0, 2]) {
     testWidgets('site_home_setup_$step', (t) => shot(t, 'site_home_setup_$step', const DashboardScreen(),

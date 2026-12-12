@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 import 'package:espere_app/screens/dashboard_screen.dart';
 import 'package:espere_app/services/home_layout.dart';
 import 'package:espere_app/theme/app_theme.dart';
+import 'package:espere_app/widgets/home_tiles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -133,9 +134,19 @@ class Rec {
     await settle();
   }
 
-  /// The lime handle on the picked tile or card, pulled by [by].
-  Future<void> pull(Offset by, {int after = 900}) =>
-      drag(find.byKey(const ValueKey('home-size-handle')), by, hold: 120, steps: 18, after: after);
+  /// The edge handle (right edge on tiles, bottom edge on cards) of the item showing [on]
+  /// (the top card when null), pulled by [by].
+  Future<void> pull(Offset by, {Finder? on, int after = 900}) {
+    const handle = ValueKey('home-size-handle');
+    final f =
+        on == null
+            ? find.byKey(handle).first
+            : find.descendant(
+              of: find.ancestor(of: on, matching: find.byType(HomeSelectFrame)).first,
+              matching: find.byKey(handle),
+            );
+    return drag(f, by, hold: 120, steps: 22, after: after);
+  }
 
   /// Press and hold (starts editing Home).
   Future<void> hold(Finder f, {int after = 900}) => tap(f, hold: 750, after: after);
@@ -251,14 +262,13 @@ void main() {
     await r.wait(500);
     await r.scroll(300);
     await r.drag(semStart('Daily average:'), const Offset(0, 150), after: 1000);
-    r.say('Pull the lime handle out: Wide, then Large');
-    await r.pull(const Offset(70, 0), after: 1000);
-    await r.pull(const Offset(70, 0), after: 1100);
+    r.say('Pull the edge out: Wide, then Large');
+    await r.pull(const Offset(70, 0), on: find.text('Daily average'), after: 1000);
+    await r.pull(const Offset(70, 0), on: find.text('Daily average'), after: 1100);
     r.say('Push it back in to make it small');
-    await r.pull(const Offset(-110, 0), after: 1000);
-    r.say('Hide a tile, Undo brings it back');
-    await r.tap(sem('Edit Left this month'), after: 800);
-    await r.tap(sem('Hide from Home'), after: 1300);
+    await r.pull(const Offset(-130, 0), on: find.text('Daily average'), after: 1000);
+    r.say('The minus hides a tile, Undo brings it back');
+    await r.tap(sem('Hide Left this month'), after: 1300);
     await r.tap(sem('Undo, show it again'), after: 1100);
     r.say('Tap Done when you are happy');
     await r.scroll(-300, at: const Offset(195, 300));
@@ -293,22 +303,24 @@ void main() {
     r.say('Press and hold the top card');
     await r.wait(500);
     await r.hold(find.text('You can spend'), after: 900);
-    r.say('Push the handle up: Simple, just the number');
+    r.say('Push the bottom edge up: Simple, just the number');
     await r.pull(const Offset(0, -70), after: 1100);
     r.say('Pull it down: Detailed, Month, Week and Today');
     await r.pull(const Offset(0, 70), after: 1000);
-    r.say('Change picks the big number');
+    r.say('Edit, then Change picks the big number');
+    await r.tap(sem('Edit the main number'), after: 800);
     await r.tap(sem('Change the main number'), after: 900);
     await r.scroll(300, at: const Offset(195, 700));
     await r.tap(find.text('Free today').last);
     await r.tap(find.text('Save'), after: 1200);
-    r.say('More options: colour, tabs and what each view shows');
-    await r.tap(sem('More options'), after: 900);
+    r.say('Card options: colour, tabs and what each view shows');
+    await r.tap(sem('Edit the main number'), after: 800);
+    await r.tap(sem('Card options'), after: 900);
     await r.tap(find.text('White').last, after: 900);
     await r.tap(find.text('Save'), after: 1300);
     r.say('The greeting and Add expense row change too');
-    await r.tap(sem('Edit the greeting and Add expense'), after: 700);
-    await r.tap(sem('Change the greeting and Add expense'), after: 900);
+    await r.tap(sem('Home settings'), after: 800);
+    await r.tap(sem('Greeting and Add expense'), after: 900);
     await r.tap(find.text('Two buttons').last, after: 800);
     await r.tap(find.text('Save'), after: 1300);
     r.done();
@@ -320,13 +332,13 @@ void main() {
     await r.wait(400);
     await r.scroll(560);
     await r.hold(find.text('Where it\'s going'), after: 900);
-    r.say('Pull the handle down: Full shows everything');
-    await r.pull(const Offset(0, 70), after: 1200);
+    r.say('Pull the bottom edge down: Full shows everything');
+    await r.pull(const Offset(0, 70), on: find.text('Where it\'s going'), after: 1200);
     r.say('Push it up: Short, just a glance');
     await r.scroll(260, at: const Offset(195, 300), after: 300);
-    await r.pull(const Offset(0, -70), after: 1000);
-    r.say('More options: style, what it shows, how many');
-    await r.tap(sem('More options'), after: 900);
+    await r.pull(const Offset(0, -70), on: find.text('Where it\'s going'), after: 1000);
+    r.say('Edit: style, what it shows, how many');
+    await r.tap(sem('Edit Where it\'s going'), after: 900);
     await r.tap(find.text('Tiles').last, after: 900);
     await r.tap(find.text('Save'), after: 1400);
     r.done();
