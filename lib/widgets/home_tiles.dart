@@ -3,12 +3,13 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/rendering.dart' show CustomSemanticsAction;
+import 'package:flutter/rendering.dart';
 
 import '../services/home_layout.dart';
 import '../services/home_stats.dart';
@@ -209,6 +210,9 @@ class HomeBoard extends StatefulWidget {
   final bool editing;
   final ValueChanged<int>? onLift;
   final void Function(int from, int to)? onMove;
+
+  /// True while something is being dragged (Home hides its edit bar meanwhile).
+  final ValueChanged<bool>? onDragging;
   const HomeBoard({
     super.key,
     required this.items,
@@ -218,6 +222,7 @@ class HomeBoard extends StatefulWidget {
     this.editing = false,
     this.onLift,
     this.onMove,
+    this.onDragging,
   });
 
   @override
@@ -227,8 +232,6 @@ class HomeBoard extends StatefulWidget {
 class _HomeBoardState extends State<HomeBoard> {
   final _keys = <String, GlobalKey<_SlotState>>{};
   final _drags = <String, GlobalKey>{};
-  final _last = <String, Offset>{};
-  Offset? _dropAt;
 
   /// The item being dragged (its index in [HomeBoard.items]) and where it would land.
   int? _from;
@@ -261,38 +264,19 @@ class _HomeBoardState extends State<HomeBoard> {
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
-  /// After each layout: anything that moved slides from where it was (only while editing).
-  void _slide() {
+  /// Right after an item is lifted: Home adds the editing frames above it, so scroll by as
+  /// much to keep its spot under the finger. (Sliding is done while painting, see [_RenderSlide].)
+  void _keepUnderFinger() {
     if (!mounted) return;
-    final board = context.findRenderObject();
-    if (board is! RenderBox || !board.hasSize) return;
-    final drop = _dropAt;
-    _dropAt = null;
     final anchor = _anchor;
     final f = _from;
     _anchor = null;
-    if (anchor != null && f != null) {
-      final now = _rect(f)?.top;
-      final sc = Scrollable.maybeOf(context);
-      if (now != null && sc != null && (now - anchor).abs() > 0.5) {
-        final p = sc.position;
-        p.jumpTo((p.pixels + now - anchor).clamp(p.minScrollExtent, p.maxScrollExtent));
-      }
-    }
-    for (final it in widget.items) {
-      final st = _keys[it.id]?.currentState;
-      final box = _keys[it.id]?.currentContext?.findRenderObject();
-      if (st == null || box is! RenderBox || !box.hasSize) continue;
-      final pos = box.localToGlobal(Offset.zero, ancestor: board);
-      final prev = _last[it.id];
-      _last[it.id] = pos;
-      if (!widget.editing) continue;
-      if (drop != null && st.dropped) {
-        st.dropped = false;
-        st.slideFrom(board.globalToLocal(drop) - pos);
-      } else if (prev != null && (prev - pos).distance > 0.5) {
-        st.slideFrom(prev + st.offset - pos);
-      }
+    if (anchor == null || f == null) return;
+    final now = _rect(f)?.top;
+    final sc = Scrollable.maybeOf(context);
+    if (now != null && sc != null && (now - anchor).abs() > 0.5) {
+      final p = sc.position;
+      p.jumpTo((p.pixels + now - anchor).clamp(p.minScrollExtent, p.maxScrollExtent));
     }
   }
 
@@ -308,6 +292,7 @@ class _HomeBoardState extends State<HomeBoard> {
       _to = i;
     });
     widget.onLift?.call(i);
+    widget.onDragging?.call(true);
     _scroll?.cancel();
     _scroll = Timer.periodic(const Duration(milliseconds: 16), (_) => _autoScroll());
   }
@@ -375,8 +360,10 @@ class _HomeBoardState extends State<HomeBoard> {
     AppHaptics.land();
     final to = _to;
     final id = widget.items[f].id;
-    _keys[id]?.currentState?.dropped = true;
-    _dropAt = d.offset;
+    // The item slides from where it was let go to its new place.
+    final board = context.findRenderObject();
+    if (board is RenderBox && board.hasSize) _keys[id]?.currentState?.dropAt = board.globalToLocal(d.offset);
+    widget.onDragging?.call(false);
     setState(() => _from = null);
     if (to != f) widget.onMove?.call(f, to);
   }
@@ -386,7 +373,8 @@ class _HomeBoardState extends State<HomeBoard> {
     final key = _key(it.id);
     final child = widget.builder(it, i);
     final lifted = _from == i;
-    if (widget.onMove == null) return _Slot(key: key, lifted: false, child: child);
+    final animate = widget.editing;
+    if (widget.onMove == null) return _Slot(key: key, lifted: false, animate: animate, child: child);
     final lift = widget.liftBuilder ?? widget.builder;
     return LongPressDraggable<int>(
       // Keyed so a lifted item keeps its drag as it moves between rows.
@@ -395,14 +383,14 @@ class _HomeBoardState extends State<HomeBoard> {
       delay: Duration(milliseconds: widget.editing ? 200 : 420),
       hapticFeedbackOnStart: false,
       feedback: _Lifted(slot: key, child: lift(it, i)),
-      childWhenDragging: _Slot(key: key, lifted: true, child: child),
+      childWhenDragging: _Slot(key: key, lifted: true, animate: animate, child: child),
       onDragStarted: () {
         AppHaptics.confirm();
         _start(i);
       },
       onDragUpdate: (d) => _over(d.globalPosition),
       onDragEnd: _end,
-      child: _Slot(key: key, lifted: lifted, child: child),
+      child: _Slot(key: key, lifted: lifted, animate: animate, child: child),
     );
   }
 
@@ -411,69 +399,109 @@ class _HomeBoardState extends State<HomeBoard> {
     final items = widget.items;
     _keys.removeWhere((id, _) => !items.any((it) => it.id == id));
     _drags.removeWhere((id, _) => !items.any((it) => it.id == id));
-    WidgetsBinding.instance.addPostFrameCallback((_) => _slide());
+    if (_anchor != null) WidgetsBinding.instance.addPostFrameCallback((_) => _keepUnderFinger());
     final order = _order;
     final shown = [for (final i in order) items[i]];
     final gap = widget.gap;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final r in HomeBoardRows.of(shown))
-          Padding(
-            padding: EdgeInsets.only(top: gap),
-            child:
-                r.length == 2 || (shown[r.first].isTile && !shown[r.first].big)
-                    ? IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _slot(order[r.first])),
-                          SizedBox(width: gap),
-                          Expanded(child: r.length == 2 ? _slot(order[r[1]]) : const SizedBox()),
-                        ],
-                      ),
-                    )
-                    : _slot(order[r.first]),
-          ),
-      ],
+    // Its own layer: what's inside paints at the same offsets however the page scrolls, so a
+    // slot can tell when it has moved.
+    return RepaintBoundary(
+      child: HomeBoardScope(
+        rect: () {
+          final b = context.findRenderObject();
+          return b is RenderBox && b.hasSize ? b.localToGlobal(Offset.zero) & b.size : null;
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final r in HomeBoardRows.of(shown))
+              Padding(
+                padding: EdgeInsets.only(top: gap),
+                child:
+                    r.length == 2 || (shown[r.first].isTile && !shown[r.first].big)
+                        ? IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: _slot(order[r.first])),
+                              SizedBox(width: gap),
+                              Expanded(child: r.length == 2 ? _slot(order[r[1]]) : const SizedBox()),
+                            ],
+                          ),
+                        )
+                        : _slot(order[r.first]),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-/// One place on the board. Slides from where it was when the board moves around it, and
-/// while its item is lifted shows a dashed spot where it will land.
+/// Tells a frame on the board where the board is (so a resize outline stays inside it).
+class HomeBoardScope extends InheritedWidget {
+  final Rect? Function() rect;
+  const HomeBoardScope({super.key, required this.rect, required super.child});
+
+  static HomeBoardScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<HomeBoardScope>();
+
+  @override
+  bool updateShouldNotify(HomeBoardScope old) => false;
+}
+
+/// One place on the board. When the board changes around it (something moved, picked up or
+/// resized) it slides from where it was, and a resized item grows into its new size; while its
+/// item is lifted it shows a dashed spot where it will land.
 class _Slot extends StatefulWidget {
   final Widget child;
   final bool lifted;
-  const _Slot({super.key, required this.child, required this.lifted});
+
+  /// Slide and grow (only while editing).
+  final bool animate;
+  const _Slot({super.key, required this.child, required this.lifted, this.animate = false});
 
   @override
   State<_Slot> createState() => _SlotState();
 }
 
-class _SlotState extends State<_Slot> with SingleTickerProviderStateMixin {
-  late final _t = AnimationController.unbounded(vsync: this, value: 0);
+class _SlotState extends State<_Slot> with TickerProviderStateMixin {
+  late final _move = AnimationController.unbounded(vsync: this, value: 0);
+  late final _size = AnimationController.unbounded(vsync: this, value: 0);
   Offset _from = Offset.zero;
-  bool dropped = false;
+  Size? _fromSize;
+  bool _grew = false;
 
-  Offset get offset => _from * _t.value;
+  /// Where the item was let go, in the board's coordinates (set by the board on a drop).
+  Offset? dropAt;
 
-  void slideFrom(Offset d) {
+  Offset get offset => _from * _move.value;
+
+  void _slideFrom(Offset d) {
+    if (!mounted) return;
     _from = d;
-    _t.value = 1;
-    _t.animateWith(SpringSimulation(AppMotion.move, 1, 0, 0));
+    _move.value = 1;
+    _move.animateWith(SpringSimulation(AppMotion.move, 1, 0, 0));
+  }
+
+  void _resizeFrom(Size from, bool grew) {
+    if (!mounted) return;
+    _fromSize = from;
+    _grew = grew;
+    _size.value = 1;
+    _size.animateWith(SpringSimulation(AppMotion.move, 1, 0, 0));
   }
 
   @override
   void dispose() {
-    _t.dispose();
+    _move.dispose();
+    _size.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _t,
-    builder: (context, child) => Transform.translate(offset: offset, child: child),
+  Widget build(BuildContext context) => _SlideBox(
+    state: this,
+    animate: widget.animate,
     child: Stack(
       fit: StackFit.passthrough,
       children: [
@@ -489,6 +517,126 @@ class _SlotState extends State<_Slot> with SingleTickerProviderStateMixin {
       ],
     ),
   );
+}
+
+class _SlideBox extends SingleChildRenderObjectWidget {
+  final _SlotState state;
+  final bool animate;
+  const _SlideBox({required this.state, required this.animate, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSlide(state, animate);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSlide r) =>
+      r
+        ..state = state
+        ..animate = animate;
+}
+
+/// Moves and grows its child where it is painted, so a slide starts in the same frame as the
+/// change (no frame at the new place first). Offsets are the board layer's, so scrolling
+/// doesn't count as moving.
+class _RenderSlide extends RenderProxyBox {
+  _RenderSlide(this._state, this.animate);
+
+  _SlotState _state;
+  set state(_SlotState v) {
+    if (v == _state) return;
+    if (attached) _unlisten();
+    _state = v;
+    if (attached) _listen();
+  }
+
+  bool animate;
+  Offset? _last;
+  Size? _lastSize;
+
+  void _listen() {
+    _state._move.addListener(markNeedsPaint);
+    _state._size.addListener(markNeedsPaint);
+  }
+
+  void _unlisten() {
+    _state._move.removeListener(markNeedsPaint);
+    _state._size.removeListener(markNeedsPaint);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _listen();
+  }
+
+  @override
+  void detach() {
+    _unlisten();
+    super.detach();
+  }
+
+  void _later(VoidCallback f) => SchedulerBinding.instance.addPostFrameCallback((_) => f());
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final st = _state;
+    var shift = st.offset;
+    final last = _last, lastSize = _lastSize;
+    _last = offset;
+    _lastSize = size;
+    final drop = st.dropAt;
+    if (drop != null) {
+      st.dropAt = null;
+      final d = drop - offset;
+      shift = d;
+      _later(() => st._slideFrom(d));
+    } else if (animate && last != null && (last - offset).distance > 0.5) {
+      final d = last + shift - offset;
+      shift = d;
+      _later(() => st._slideFrom(d));
+    }
+    var t = st._size.value;
+    var from = st._fromSize;
+    var grew = st._grew;
+    if (animate &&
+        lastSize != null &&
+        ((lastSize.width - size.width).abs() + (lastSize.height - size.height).abs()) > 12) {
+      grew = size.width * size.height > lastSize.width * lastSize.height;
+      from = lastSize;
+      t = 1;
+      final f = lastSize, g = grew;
+      _later(() => st._resizeFrom(f, g));
+    }
+    final o = offset + shift;
+    if (from != null && t.abs() > 0.002) {
+      if (grew) {
+        // Bigger: the new look is revealed from the old size outwards.
+        final w = (size.width + (from.width - size.width) * t).clamp(0.0, size.width + 40);
+        final h = (size.height + (from.height - size.height) * t).clamp(0.0, size.height + 40);
+        final r = RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, w, h), const Radius.circular(26));
+        layer = context.pushClipRRect(
+          needsCompositing,
+          o,
+          r.outerRect,
+          r,
+          super.paint,
+          oldLayer: layer is ClipRRectLayer ? layer as ClipRRectLayer : null,
+        );
+      } else {
+        // Smaller: it settles in with a little give.
+        final k = 1 + 0.035 * t;
+        layer = context.pushTransform(
+          needsCompositing,
+          o,
+          Matrix4.diagonal3Values(k, k, 1),
+          super.paint,
+          oldLayer: layer is TransformLayer ? layer as TransformLayer : null,
+        );
+      }
+      return;
+    }
+    layer = null;
+    super.paint(context, o);
+  }
 }
 
 /// Where a lifted item will land: a soft accent fill with a dashed edge.
@@ -565,9 +713,11 @@ typedef HomeSize = ({String name, String what});
 /// A tile or card while Home is being edited: a dashed outline, ink and a little tag once
 /// picked. What's inside can't be pressed; a tap picks it.
 ///
-/// Once picked, a lime handle sits on its edge (the right edge with [Axis.horizontal], the
-/// bottom with [Axis.vertical]): pull it out to make it bigger, push it in for smaller, or tap
-/// it for the next size. The tag shows the size while it changes.
+/// Once picked, a round handle sits in its bottom-right corner. Pull it down or out and an
+/// outline stretches with the finger, saying the size it will take ("Wide · Whole row, with a
+/// chart"); let go and it takes that size. Push it up or in for smaller. A tap on the handle
+/// gives the next size. Anything that starts on the handle is a resize (the page doesn't
+/// scroll and the item isn't picked up).
 class HomeSelectFrame extends StatefulWidget {
   final Widget child;
   final bool selected;
@@ -576,7 +726,6 @@ class HomeSelectFrame extends StatefulWidget {
   final List<HomeSize> sizes;
   final int size;
   final ValueChanged<int>? onSize;
-  final Axis axis;
 
   /// Extra actions for screen readers (Move up, Move down).
   final Map<CustomSemanticsAction, VoidCallback> actions;
@@ -589,20 +738,22 @@ class HomeSelectFrame extends StatefulWidget {
     this.sizes = const [],
     this.size = 0,
     this.onSize,
-    this.axis = Axis.horizontal,
     this.actions = const {},
   });
 
-  /// How far to pull the handle for one size step.
-  static const step = 44.0;
+  /// How far to pull (down plus right) for one size step.
+  static const step = 48.0;
 
   @override
   State<HomeSelectFrame> createState() => _HomeSelectFrameState();
 }
 
 class _HomeSelectFrameState extends State<HomeSelectFrame> {
-  double _pull = 0;
+  final _ghost = OverlayPortalController();
+  Offset? _down;
+  Offset _pull = Offset.zero;
   bool _pulling = false;
+  int _target = 0;
   Timer? _tagTimer;
   bool _showSize = false;
 
@@ -614,188 +765,216 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     super.dispose();
   }
 
-  void _set(int size) {
-    if (size == widget.size || size < 0 || size >= widget.sizes.length) return;
-    AppHaptics.tap();
-    widget.onSize!(size);
-    _flashSize();
-  }
-
   void _flashSize() {
     _tagTimer?.cancel();
     setState(() => _showSize = true);
     _tagTimer = Timer(const Duration(milliseconds: 1400), () {
-      if (mounted && !_pulling) setState(() => _showSize = false);
+      if (mounted) setState(() => _showSize = false);
     });
   }
 
-  void _drag(double d) {
-    _pull += d;
-    var at = widget.size;
-    while (_pull > HomeSelectFrame.step && at < widget.sizes.length - 1) {
-      _pull -= HomeSelectFrame.step;
-      at++;
+  /// Down or right is bigger, up or left smaller, one size per [HomeSelectFrame.step].
+  int _targetFor(Offset p) {
+    final d = p.dx + p.dy;
+    final steps = (d.abs() / HomeSelectFrame.step).floor() * (d < 0 ? -1 : 1);
+    return (widget.size + steps).clamp(0, widget.sizes.length - 1);
+  }
+
+  void _start(PointerDownEvent e) {
+    _down = e.position;
+    _pull = Offset.zero;
+    _target = widget.size;
+    setState(() => _pulling = true);
+  }
+
+  void _move(PointerMoveEvent e) {
+    final d = _down;
+    if (d == null) return;
+    _pull = e.position - d;
+    if (!_ghost.isShowing && _pull.distance > 6) _ghost.show();
+    final t = _targetFor(_pull);
+    if (t != _target) {
+      _target = t;
+      AppHaptics.tap();
     }
-    while (_pull < -HomeSelectFrame.step && at > 0) {
-      _pull += HomeSelectFrame.step;
-      at--;
-    }
-    if (at != widget.size) _set(at);
     setState(() {});
   }
 
-  void _release() {
-    _pulling = false;
+  void _end(PointerUpEvent e) {
+    if (_down == null) return;
+    final moved = _pull.distance > 6;
+    final to = moved ? _target : (widget.size + 1) % widget.sizes.length;
+    _stop();
+    if (to == widget.size) return;
+    if (!moved) AppHaptics.tap();
+    widget.onSize!(to);
     _flashSize();
-    setState(() => _pull = 0);
+  }
+
+  void _stop() {
+    _down = null;
+    if (_ghost.isShowing) _ghost.hide();
+    setState(() {
+      _pulling = false;
+      _pull = Offset.zero;
+    });
   }
 
   Widget _handle() {
-    final h = widget.axis == Axis.horizontal;
     final at = widget.size;
     final next = (at + 1) % widget.sizes.length;
-    // Follows the finger a little, with a stop: the size itself changes in steps.
-    final give = (_pull * 0.45).clamp(-14.0, 14.0);
-    final pill = AnimatedScale(
-      scale: _pulling ? 1.12 : 1,
-      duration: const Duration(milliseconds: 160),
-      curve: AppMotion.easeOut,
-      child: Container(
-        width: h ? 16 : 54,
-        height: h ? 54 : 16,
-        decoration: BoxDecoration(
-          color: AppColors.accent,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: AppColors.dark, width: 2),
-          boxShadow: AppShadows.soft,
-        ),
-        child: Center(
-          child: Flex(
-            direction: h ? Axis.horizontal : Axis.vertical,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var k = 0; k < 2; k++) ...[
-                if (k > 0) const SizedBox(width: 2.5, height: 2.5),
-                Container(
-                  width: h ? 2 : 18,
-                  height: h ? 18 : 2,
-                  decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(2)),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-    final touch = Semantics(
-      button: true,
-      label: 'Size: ${widget.sizes[at].name}. Tap for ${widget.sizes[next].name}',
-      excludeSemantics: true,
-      child: RawGestureDetector(
-        behavior: HitTestBehavior.opaque,
-        // Held a moment then pulled: the handle takes it before the board would lift the tile.
-        gestures: {
-          LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 100)),
-            (r) {
-              Offset last = Offset.zero;
-              r
-                ..onLongPressStart = (_) {
-                  last = Offset.zero;
-                  setState(() => _pulling = true);
-                }
-                ..onLongPressMoveUpdate = (d) {
-                  final by = d.offsetFromOrigin - last;
-                  last = d.offsetFromOrigin;
-                  _drag(h ? by.dx : by.dy);
-                }
-                ..onLongPressEnd = ((_) => _release())
-                ..onLongPressCancel = () {
-                  if (_pulling) _release();
-                };
-            },
-          ),
-        },
-        child: GestureDetector(
+    return Positioned(
+      right: -2,
+      bottom: -2,
+      child: Semantics(
+        button: true,
+        label: 'Size: ${widget.sizes[at].name}. Tap for ${widget.sizes[next].name}',
+        excludeSemantics: true,
+        child: RawGestureDetector(
           key: const ValueKey('home-size-handle'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => _set(next),
-          onHorizontalDragStart: h ? (_) => setState(() => _pulling = true) : null,
-          onHorizontalDragUpdate: h ? (d) => _drag(d.delta.dx) : null,
-          onHorizontalDragEnd: h ? (_) => _release() : null,
-          onHorizontalDragCancel: h ? _release : null,
-          onVerticalDragStart: h ? null : (_) => setState(() => _pulling = true),
-          onVerticalDragUpdate: h ? null : (d) => _drag(d.delta.dy),
-          onVerticalDragEnd: h ? null : (_) => _release(),
-          onVerticalDragCancel: h ? null : _release,
-          child: SizedBox(
-            width: h ? 34 : 96,
-            height: h ? 72 : 34,
-            child: Align(
-              alignment: h ? Alignment.centerRight : Alignment.bottomCenter,
-              child: Transform.translate(offset: h ? Offset(give, 0) : Offset(0, give), child: pill),
+          // Wins straight away: no scrolling, picking up or tapping the frame from here.
+          gestures: {
+            EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+              EagerGestureRecognizer.new,
+              (_) {},
+            ),
+          },
+          child: Listener(
+            onPointerDown: _start,
+            onPointerMove: _move,
+            onPointerUp: _end,
+            onPointerCancel: (_) => _stop(),
+            child: SizedBox(
+              width: 50,
+              height: 50,
+              child: Align(
+                alignment: const Alignment(0.55, 0.55),
+                child: AnimatedScale(
+                  scale: _pulling ? 1.15 : 1,
+                  duration: const Duration(milliseconds: 160),
+                  curve: AppMotion.easeOut,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.dark, width: 2),
+                      boxShadow: AppShadows.soft,
+                    ),
+                    child: const Icon(Icons.open_in_full_rounded, size: 15, color: AppColors.dark),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
-    return h
-        ? Positioned(top: 0, bottom: 0, right: -3, child: Center(child: touch))
-        : Positioned(left: 0, right: 0, bottom: -3, child: Center(child: touch));
+  }
+
+  /// The outline that stretches with the finger, above everything, with the size it will take.
+  Widget _ghostView(BuildContext overlayContext) {
+    final box = context.findRenderObject();
+    final over = Overlay.of(context).context.findRenderObject();
+    if (box is! RenderBox || over is! RenderBox || !box.hasSize) return const SizedBox.shrink();
+    final rect = (over.globalToLocal(box.localToGlobal(Offset.zero)) & box.size).deflate(4);
+    final board = HomeBoardScope.maybeOf(context)?.rect();
+    final maxRight = board != null ? over.globalToLocal(board.topRight).dx : over.size.width - 16;
+    final g = Rect.fromLTRB(
+      rect.left,
+      rect.top,
+      (rect.right + _pull.dx).clamp(rect.left + 72, math.max(maxRight, rect.right)),
+      (rect.bottom + _pull.dy).clamp(rect.top + 56, over.size.height - 24),
+    );
+    final s = widget.sizes[_target];
+    final same = _target == widget.size;
+    return Positioned.fromRect(
+      rect: g,
+      child: IgnorePointer(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(child: CustomPaint(painter: _SpotPainter(AppColors.accent, KitColors.light(3)))),
+            Positioned(
+              top: -14,
+              right: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.dark,
+                  borderRadius: BorderRadius.circular(99),
+                  boxShadow: AppShadows.soft,
+                ),
+                child: Text(
+                  same ? '${s.name} · let go to keep' : '${s.name} · ${s.what}',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: same ? AppColors.darkMuted : AppColors.accent,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final sized = _canSize && widget.selected;
     final tag =
-        sized && (_showSize || _pulling)
-            ? '${widget.sizes[widget.size].name} · ${widget.sizes[widget.size].what}'
-            : 'Editing';
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: 'Edit ${widget.label}',
-      customSemanticsActions: widget.actions,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          AppHaptics.tap();
-          widget.onTap();
-        },
-        child: AnimatedScale(
-          scale: widget.selected ? 0.98 : 1,
-          duration: const Duration(milliseconds: 220),
-          curve: AppMotion.easeOut,
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Stack(
-              clipBehavior: Clip.none,
-              fit: StackFit.passthrough,
-              children: [
-                IgnorePointer(child: ExcludeSemantics(child: widget.child)),
-                Positioned(
-                  left: -4,
-                  top: -4,
-                  right: -4,
-                  bottom: -4,
-                  child: IgnorePointer(child: CustomPaint(painter: _FramePainter(widget.selected))),
-                ),
-                Positioned(
-                  top: -12,
-                  right: 12,
-                  left: 12,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: AnimatedOpacity(
-                      opacity: widget.selected ? 1 : 0,
-                      duration: const Duration(milliseconds: 180),
-                      curve: AppMotion.easeOut,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(99)),
-                        child: AnimatedSize(
-                          duration: const Duration(milliseconds: 180),
-                          curve: AppMotion.easeOut,
+        sized && _showSize ? '${widget.sizes[widget.size].name} · ${widget.sizes[widget.size].what}' : 'Editing';
+    return OverlayPortal(
+      controller: _ghost,
+      overlayChildBuilder: _ghostView,
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        label: 'Edit ${widget.label}',
+        customSemanticsActions: widget.actions,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            AppHaptics.tap();
+            widget.onTap();
+          },
+          child: AnimatedScale(
+            scale: widget.selected ? 0.98 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: AppMotion.easeOut,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.passthrough,
+                children: [
+                  IgnorePointer(child: ExcludeSemantics(child: widget.child)),
+                  Positioned(
+                    left: -4,
+                    top: -4,
+                    right: -4,
+                    bottom: -4,
+                    child: IgnorePointer(child: CustomPaint(painter: _FramePainter(widget.selected))),
+                  ),
+                  Positioned(
+                    top: -12,
+                    right: 12,
+                    left: 12,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AnimatedOpacity(
+                        opacity: widget.selected ? 1 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        curve: AppMotion.easeOut,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(99)),
                           child: Text(
                             tag,
                             maxLines: 1,
@@ -806,9 +985,9 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
                       ),
                     ),
                   ),
-                ),
-                if (sized) _handle(),
-              ],
+                  if (sized) _handle(),
+                ],
+              ),
             ),
           ),
         ),

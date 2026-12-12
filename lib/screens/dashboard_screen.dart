@@ -1824,6 +1824,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   int? _sel;
   static const _main = -1, _addRow = -2;
 
+  /// Something on the board is being dragged: the edit bar steps aside.
+  bool _dragging = false;
+
   void _startEditing([int? select]) {
     if (!_editing) AppHaptics.confirm();
     setState(() {
@@ -1979,7 +1982,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   Widget? _toolbar(DashboardData d, HomeLensData l) {
     final i = _sel;
-    if (!_editing) return null;
+    if (!_editing || _dragging) return null;
     final h = _hidden;
     if (i == null) {
       if (h == null) return null;
@@ -2027,7 +2030,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     final next = (it.size + 1) % (it.maxSize + 1);
     return HomeEditToolbar(
       title: it.name,
-      hint: it.isTile ? 'Hold to move · pull the handle to resize' : 'Hold to move · pull the handle down',
+      hint: 'Hold to move · pull the corner to resize',
       buttons: [
         HomeToolButton(
           icon: const [Icons.crop_square_rounded, Icons.crop_16_9_rounded, Icons.crop_landscape_rounded][it.size],
@@ -2100,7 +2103,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                               text: 'Editing Home',
                               style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                             ),
-                            TextSpan(text: ' · hold and drag to move, pull the lime handle to resize'),
+                            TextSpan(text: ' · hold and drag to move, pull the corner to resize'),
                           ],
                         ),
                         textAlign: TextAlign.center,
@@ -2111,7 +2114,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                         label: 'the main number',
                         selected: _sel == _main,
                         onTap: () => _select(_main),
-                        axis: Axis.vertical,
                         sizes: _topSizes,
                         size: _layout.simple ? 0 : 1,
                         onSize: (k) => _setLayout(_layout.withSimple(k == 0).copyWith(setUp: true)),
@@ -2148,6 +2150,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                     editing: _editing,
                     onLift: (i) => _startEditing(i),
                     onMove: _moveTo,
+                    onDragging: (on) => setState(() => _dragging = on),
                     liftBuilder: (it, i) => _item(d, lens, stats, it, preview: _editing),
                     builder:
                         (it, i) =>
@@ -2156,7 +2159,6 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                                   label: it.name,
                                   selected: _sel == i,
                                   onTap: () => _select(i),
-                                  axis: it.isTile ? Axis.horizontal : Axis.vertical,
                                   sizes: _sizesOf(it),
                                   size: it.size,
                                   onSize: (k) => _resize(i, k),

@@ -133,9 +133,9 @@ class Rec {
     await settle();
   }
 
-  /// The lime handle on the picked tile or card, pulled by [by].
+  /// The corner handle on the picked tile or card, pulled by [by].
   Future<void> pull(Offset by, {int after = 900}) =>
-      drag(find.byKey(const ValueKey('home-size-handle')), by, hold: 120, steps: 18, after: after);
+      drag(find.byKey(const ValueKey('home-size-handle')), by, hold: 120, steps: 22, after: after);
 
   /// Press and hold (starts editing Home).
   Future<void> hold(Finder f, {int after = 900}) => tap(f, hold: 750, after: after);
@@ -251,11 +251,11 @@ void main() {
     await r.wait(500);
     await r.scroll(300);
     await r.drag(semStart('Daily average:'), const Offset(0, 150), after: 1000);
-    r.say('Pull the lime handle out: Wide, then Large');
-    await r.pull(const Offset(70, 0), after: 1000);
-    await r.pull(const Offset(70, 0), after: 1100);
+    r.say('Pull the corner out: Wide, then Large');
+    await r.pull(const Offset(40, 45), after: 1000);
+    await r.pull(const Offset(40, 45), after: 1100);
     r.say('Push it back in to make it small');
-    await r.pull(const Offset(-110, 0), after: 1000);
+    await r.pull(const Offset(-55, -70), after: 1000);
     r.say('Hide a tile, Undo brings it back');
     await r.tap(sem('Edit Left this month'), after: 800);
     await r.tap(sem('Hide from Home'), after: 1300);
@@ -293,7 +293,7 @@ void main() {
     r.say('Press and hold the top card');
     await r.wait(500);
     await r.hold(find.text('You can spend'), after: 900);
-    r.say('Push the handle up: Simple, just the number');
+    r.say('Push the corner up: Simple, just the number');
     await r.pull(const Offset(0, -70), after: 1100);
     r.say('Pull it down: Detailed, Month, Week and Today');
     await r.pull(const Offset(0, 70), after: 1000);
@@ -320,7 +320,7 @@ void main() {
     await r.wait(400);
     await r.scroll(560);
     await r.hold(find.text('Where it\'s going'), after: 900);
-    r.say('Pull the handle down: Full shows everything');
+    r.say('Pull the corner down: Full shows everything');
     await r.pull(const Offset(0, 70), after: 1200);
     r.say('Push it up: Short, just a glance');
     await r.scroll(260, at: const Offset(195, 300), after: 300);

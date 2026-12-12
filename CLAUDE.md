@@ -75,10 +75,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
   dashed spot shows where it lands; near the top or bottom the page scrolls. Home enters editing on
   that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit Home" at
   the bottom also starts it. Tap a tile, card, the main number or the Add expense row to pick it
-  (`HomeSelectFrame`): a **lime handle** sits on its edge (tiles: right edge, out for Wide then Large,
-  in for Small; cards and the top card: bottom edge, down for Full / Detailed, up for Short / Simple),
-  one step per `HomeSelectFrame.step`, a haptic tick per step and the size in the frame's tag
-  ("Wide · Whole row, with a chart"); tapping the handle goes to the next size. The ink
+  (`HomeSelectFrame`): a **round handle in its bottom-right corner** (accent colour, never called
+  "lime" in copy since the accent can change). Anything starting on the handle is a resize
+  (`EagerGestureRecognizer`: no scroll, no pick-up). Down or right is bigger, up or left smaller, one
+  size per `HomeSelectFrame.step`; while pulling, an outline in the overlay stretches with the finger
+  and says the size it will take ("Wide · Whole row, with a chart"), a haptic tick per step. The size
+  changes only when the finger lifts, then the item grows into it (`_RenderSlide`). A tap on the handle
+  gives the next size. Sliding is done while painting (`_RenderSlide`, board on its own layer), so it
+  starts in the same frame as the change. The edit bar steps aside while something is dragged. The ink
   `HomeEditToolbar` above the nav is slim: the size (tap for the next), More (cards: `showCardEditor`;
   top card: Change and `showTopCardEditor`) and Hide. Hide shows "… hidden · Undo" (`HomeUndoBar`) for
   5 s. Move up / Move down are screen-reader actions on each frame. "Add a tile or card" opens
