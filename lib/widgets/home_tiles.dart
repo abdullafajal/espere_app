@@ -229,7 +229,7 @@ class HomeBoard extends StatefulWidget {
   State<HomeBoard> createState() => _HomeBoardState();
 }
 
-class _HomeBoardState extends State<HomeBoard> {
+class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
   final _keys = <String, GlobalKey<_SlotState>>{};
   final _drags = <String, GlobalKey>{};
 
@@ -237,7 +237,10 @@ class _HomeBoardState extends State<HomeBoard> {
   int? _from;
   int _to = 0;
   Offset? _pointer;
-  Timer? _scroll;
+
+  /// Scrolls the page near the top or bottom edge while dragging, once per frame.
+  late final Ticker _scroll = createTicker(_autoScroll);
+  Duration _lastTick = Duration.zero;
 
   GlobalKey<_SlotState> _key(String id) => _keys.putIfAbsent(id, () => GlobalKey<_SlotState>(debugLabel: id));
 
@@ -254,8 +257,88 @@ class _HomeBoardState extends State<HomeBoard> {
 
   @override
   void dispose() {
-    _scroll?.cancel();
+    _scroll.dispose();
+    _fly?.remove();
+    _flyAnim?.dispose();
     super.dispose();
+  }
+
+  /// A dropped item on its way from the finger to its place, drawn above everything (inside the
+  /// board it would pass under the items after it). Its place on the board stays empty until
+  /// it lands.
+  OverlayEntry? _fly;
+  AnimationController? _flyAnim;
+  String? _landing;
+
+  void _land() {
+    _fly?.remove();
+    _fly = null;
+    _flyAnim?.dispose();
+    _flyAnim = null;
+    if (mounted && _landing != null) setState(() => _landing = null);
+  }
+
+  void _flyHome(HomeItem it, int i, Offset from) {
+    _land();
+    final overlay = Overlay.maybeOf(context);
+    final box = _keys[it.id]?.currentContext?.findRenderObject();
+    if (overlay == null || box is! RenderBox || !box.hasSize) return;
+    final over = overlay.context.findRenderObject() as RenderBox;
+    final size = box.size;
+    final start = over.globalToLocal(from);
+    final anim = AnimationController.unbounded(vsync: this, value: 0);
+    Offset? to;
+    final lift = widget.liftBuilder ?? widget.builder;
+    final child = lift(it, i);
+    _flyAnim = anim;
+    _landing = it.id;
+    _fly = OverlayEntry(
+      builder:
+          (_) => AnimatedBuilder(
+            animation: anim,
+            builder: (_, c) {
+              final t = anim.value;
+              final at = Offset.lerp(start, to ?? start, t)!;
+              final k = _Lifted.scale + (1 - _Lifted.scale) * t;
+              return Positioned(
+                left: at.dx,
+                top: at.dy,
+                width: size.width,
+                height: size.height,
+                child: IgnorePointer(
+                  child: Transform.scale(
+                    scale: k,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.dark.withValues(alpha: (0.26 * (1 - t)).clamp(0.0, 0.26)),
+                            blurRadius: 28,
+                            offset: const Offset(0, 14),
+                          ),
+                        ],
+                      ),
+                      child: c,
+                    ),
+                  ),
+                ),
+              );
+            },
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
+    );
+    overlay.insert(_fly!);
+    // Where it lands is known once the board has laid out the new order.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_flyAnim != anim) return;
+      final b = _keys[it.id]?.currentContext?.findRenderObject();
+      if (b is! RenderBox || !b.hasSize) return _land();
+      to = over.globalToLocal(b.localToGlobal(Offset.zero));
+      anim.animateWith(SpringSimulation(AppMotion.move, 0, 1, 0)).whenCompleteOrCancel(() {
+        if (_flyAnim == anim) _land();
+      });
+    });
   }
 
   Rect? _rect(int i) {
@@ -293,8 +376,9 @@ class _HomeBoardState extends State<HomeBoard> {
     });
     widget.onLift?.call(i);
     widget.onDragging?.call(true);
-    _scroll?.cancel();
-    _scroll = Timer.periodic(const Duration(milliseconds: 16), (_) => _autoScroll());
+    if (_scroll.isActive) _scroll.stop();
+    _lastTick = Duration.zero;
+    _scroll.start();
   }
 
   /// What the finger was last over (an item and which half), and when the board last changed.
@@ -320,7 +404,7 @@ class _HomeBoardState extends State<HomeBoard> {
       final after = half ? g.dx > r.center.dx : g.dy > r.center.dy;
       final hover = '${widget.items[i].id}:$after';
       // Act once per item and half, and not while things are still sliding into place.
-      if (hover == _hover || _moved != Duration.zero && (_clock - _moved).inMilliseconds < 180) return;
+      if (hover == _hover || _moved != Duration.zero && (_clock - _moved).inMilliseconds < 120) return;
       _hover = hover;
       final to = after ? (pos > _to ? pos : pos + 1) : (pos < _to ? pos : pos - 1);
       if (to != _to && to >= 0 && to < order.length) {
@@ -333,7 +417,10 @@ class _HomeBoardState extends State<HomeBoard> {
     _hover = null;
   }
 
-  void _autoScroll() {
+  void _autoScroll(Duration now) {
+    // Speed per second, so it moves the same on 60 and 120 Hz screens.
+    final dt = _lastTick == Duration.zero ? 1 / 60 : (now - _lastTick).inMicroseconds / 1e6;
+    _lastTick = now;
     final g = _pointer;
     final sc = Scrollable.maybeOf(context);
     if (g == null || sc == null) return;
@@ -343,8 +430,10 @@ class _HomeBoardState extends State<HomeBoard> {
     const zone = 90.0;
     final bottom = view.bottom - MediaQuery.paddingOf(context).bottom - 140;
     double by = 0;
-    if (g.dy < view.top + zone) by = -(view.top + zone - g.dy) / zone * 14;
-    if (g.dy > bottom - zone) by = (g.dy - (bottom - zone)) / zone * 14;
+    // Faster the deeper the finger is in the edge zone (eased, up to ~840 px a second).
+    double speed(double into) => Curves.easeIn.transform((into / zone).clamp(0.0, 1.0)) * 840 * dt;
+    if (g.dy < view.top + zone) by = -speed(view.top + zone - g.dy);
+    if (g.dy > bottom - zone) by = speed(g.dy - (bottom - zone));
     if (by == 0) return;
     final p = sc.position;
     final to = (p.pixels + by).clamp(p.minScrollExtent, p.maxScrollExtent);
@@ -354,15 +443,16 @@ class _HomeBoardState extends State<HomeBoard> {
   }
 
   void _end(DraggableDetails d) {
-    _scroll?.cancel();
+    _scroll.stop();
     final f = _from;
     if (f == null) return;
     AppHaptics.land();
     final to = _to;
-    final id = widget.items[f].id;
-    // The item slides from where it was let go to its new place.
-    final board = context.findRenderObject();
-    if (board is RenderBox && board.hasSize) _keys[id]?.currentState?.dropAt = board.globalToLocal(d.offset);
+    final it = widget.items[f];
+    // Its place takes it as it is now, without sliding there inside the board; the item flies
+    // there from the finger, above everything.
+    _keys[it.id]?.currentState?.snapNext();
+    _flyHome(it, f, d.offset);
     widget.onDragging?.call(false);
     setState(() => _from = null);
     if (to != f) widget.onMove?.call(f, to);
@@ -372,7 +462,7 @@ class _HomeBoardState extends State<HomeBoard> {
     final it = widget.items[i];
     final key = _key(it.id);
     final child = widget.builder(it, i);
-    final lifted = _from == i;
+    final lifted = _from == i || _landing == it.id;
     final animate = widget.editing;
     if (widget.onMove == null) return _Slot(key: key, lifted: false, animate: animate, child: child);
     final lift = widget.liftBuilder ?? widget.builder;
@@ -471,8 +561,14 @@ class _SlotState extends State<_Slot> with TickerProviderStateMixin {
   Size? _fromSize;
   bool _grew = false;
 
-  /// Where the item was let go, in the board's coordinates (set by the board on a drop).
-  Offset? dropAt;
+  /// Set on a drop: take the new place without sliding (the dropped item flies there itself).
+  bool snap = false;
+
+  void snapNext() {
+    snap = true;
+    _from = Offset.zero;
+    _move.stop();
+  }
 
   Offset get offset => _from * _move.value;
 
@@ -507,7 +603,9 @@ class _SlotState extends State<_Slot> with TickerProviderStateMixin {
       children: [
         AnimatedOpacity(
           opacity: widget.lifted ? 0 : 1,
-          duration: const Duration(milliseconds: 120),
+          // Fades out as it lifts; back at once on a drop, so it never blinks out while it
+          // slides from the finger to its place.
+          duration: Duration(milliseconds: widget.lifted ? 120 : 0),
           child: widget.child,
         ),
         if (widget.lifted)
@@ -583,12 +681,9 @@ class _RenderSlide extends RenderProxyBox {
     final last = _last, lastSize = _lastSize;
     _last = offset;
     _lastSize = size;
-    final drop = st.dropAt;
-    if (drop != null) {
-      st.dropAt = null;
-      final d = drop - offset;
-      shift = d;
-      _later(() => st._slideFrom(d));
+    if (st.snap) {
+      st.snap = false;
+      shift = Offset.zero;
     } else if (animate && last != null && (last - offset).distance > 0.5) {
       final d = last + shift - offset;
       shift = d;
@@ -667,6 +762,9 @@ class _SpotPainter extends CustomPainter {
 
 /// The item under the finger: the size it had on the board, a little bigger, with a shadow.
 class _Lifted extends StatelessWidget {
+  /// How much bigger it is under the finger.
+  static const scale = 1.04;
+
   final GlobalKey slot;
   final Widget child;
   const _Lifted({required this.slot, required this.child});
@@ -677,7 +775,7 @@ class _Lifted extends StatelessWidget {
     final size = box is RenderBox && box.hasSize ? box.size : const Size(160, 120);
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 1, end: 1.04),
+        tween: Tween(begin: 1, end: scale),
         duration: const Duration(milliseconds: 200),
         curve: AppMotion.easeOut,
         builder:
@@ -989,7 +1087,19 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
           children: [
             Padding(
               padding: const EdgeInsets.all(p),
-              child: IgnorePointer(child: ExcludeSemantics(child: Opacity(opacity: 0.82, child: widget.child))),
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  // Faded with a light wash on top (cheap to paint while things slide, unlike Opacity).
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      color: AppColors.background.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(widget.radius),
+                    ),
+                    child: widget.child,
+                  ),
+                ),
+              ),
             ),
             Positioned.fill(
               child: IgnorePointer(

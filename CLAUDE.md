@@ -72,7 +72,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
   the main number with Simple / Detailed, then the tiles). "Keep this" hides the invite.
 - Editing (like a phone's quick-panel edit screen): press and hold any tile or card and it lifts (a
   little bigger, a shadow, one haptic) and follows the finger; the others slide out of its way (`_Slot`,
-  spring) and a dashed spot shows where it lands; near the top or bottom the page scrolls. Home enters
+  spring) and a dashed spot shows where it lands; near the top or bottom the page scrolls (on the
+  frame clock, speed per second). Let go and it flies from the finger to its place above everything
+  (an overlay, `_flyHome`; inside the board it would pass under later items) and settles from its
+  lifted size; its place stays empty until it lands. No `Opacity` on edit frames (a light wash on
+  top instead), so sliding stays cheap. Home enters
   editing on that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit
   Home" at the bottom also starts it. While editing, the top of Home is a round gear button (Home
   settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it) and Done, then "Touch and hold
