@@ -887,10 +887,11 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
   }
 
   /// Only the way the item grows counts.
+  /// Cards and the top card only grow taller, so only down counts. A tile's handle takes right
+  /// and down both: a tile at the right edge of the screen has no room to be pulled right.
   Offset _along(Offset p) => switch (widget.handle) {
-    HomeHandle.side => Offset(p.dx, 0),
     HomeHandle.bottom => Offset(0, p.dy),
-    HomeHandle.corner => p,
+    HomeHandle.side || HomeHandle.corner => p,
   };
 
   /// Right or down is bigger, left or up smaller, one size per [HomeSelectFrame.step].
@@ -1027,17 +1028,36 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     final over = Overlay.of(context).context.findRenderObject();
     if (box is! RenderBox || over is! RenderBox || !box.hasSize) return const SizedBox.shrink();
     final rect = (over.globalToLocal(box.localToGlobal(Offset.zero)) & box.size).deflate(HomeSelectFrame.pad);
-    final board = HomeBoardScope.maybeOf(context)?.rect();
-    final maxRight = board != null ? over.globalToLocal(board.topRight).dx : over.size.width - 16;
-    final g = Rect.fromLTRB(
-      rect.left,
-      rect.top,
-      (rect.right + _pull.dx).clamp(rect.left + 72, math.max(maxRight, rect.right)),
-      (rect.bottom + _pull.dy).clamp(rect.top + 56, over.size.height - 24),
-    );
+    final b = HomeBoardScope.maybeOf(context)?.rect();
+    final board =
+        b != null
+            ? Rect.fromPoints(over.globalToLocal(b.topLeft), over.globalToLocal(b.bottomRight)).deflate(HomeSelectFrame.pad)
+            : null;
+    final maxRight = board?.right ?? over.size.width - 16;
     final s = widget.sizes[_target];
     final same = _target == widget.size;
-    return Positioned.fromRect(
+    final bottom = (rect.bottom + _pull.dy).clamp(rect.top + 56, over.size.height - 24);
+    Rect g;
+    if (!same && board != null && widget.handle != HomeHandle.bottom) {
+      // A tile changing size: show where it will be. Wide and Large take the whole row (a small
+      // tile on the right moves down to the next line); Small takes half of it.
+      const gap = 12.0;
+      final full = _target >= 1;
+      final onRight = rect.left > board.left + 4;
+      final top = full && widget.size == 0 && onRight ? rect.bottom + gap + 2 * HomeSelectFrame.pad : rect.top;
+      final w = full ? board.width : (board.width - gap - 2 * HomeSelectFrame.pad) / 2;
+      g = Rect.fromLTWH(full ? board.left : rect.left, top, w, math.max(56.0, bottom - rect.top));
+    } else {
+      g = Rect.fromLTRB(
+        rect.left,
+        rect.top,
+        (rect.right + _pull.dx).clamp(rect.left + 72, math.max(maxRight, rect.right)),
+        bottom,
+      );
+    }
+    return AnimatedPositioned.fromRect(
+      duration: const Duration(milliseconds: 180),
+      curve: AppMotion.easeOut,
       rect: g,
       child: IgnorePointer(
         child: Stack(

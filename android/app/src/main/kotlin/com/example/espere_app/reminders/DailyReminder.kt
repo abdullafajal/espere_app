@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.espere_app.MainActivity
@@ -60,6 +61,20 @@ object DailyReminder {
                     )
                     result.success(true)
                 }
+                "canExact" -> result.success(canExact(app))
+                "askExact" -> {
+                    // Android 12+: opens the phone's "Alarms & reminders" switch for this app.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                            app.startActivity(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + app.packageName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
+                    result.success(true)
+                }
                 "test" -> {
                     fire(app, call.argument<String>("slot") ?: NIGHT, reschedule = false)
                     result.success(true)
@@ -95,6 +110,14 @@ object DailyReminder {
         )
     }
 
+    /** Whether alarms can go off at the exact minute. Android 14 turns this off by default;
+     *  without it the phone may hold a reminder back by an hour or more to save battery. */
+    fun canExact(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return am.canScheduleExactAlarms()
+    }
+
     fun scheduleAll(context: Context) {
         schedule(context, MORNING)
         schedule(context, NIGHT)
@@ -114,7 +137,7 @@ object DailyReminder {
             set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis() + 5_000) add(Calendar.DAY_OF_YEAR, 1)
         }
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        val exact = canExact(context)
         try {
             if (exact) {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pi)
