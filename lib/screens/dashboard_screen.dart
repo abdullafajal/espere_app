@@ -1998,9 +1998,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
         ),
         if (!it.isTile)
           HomeToolButton(icon: Icons.tune_rounded, semantics: 'More options', onTap: () => _moreCard(i, d, l)),
+        // A card has one more button (More options), so its Hide is the icon alone to leave
+        // room for Short / Full.
         HomeToolButton(
           icon: Icons.visibility_off_rounded,
-          label: 'Hide',
+          label: it.isTile ? 'Hide' : null,
           semantics: 'Hide from Home',
           onTap: () => _hide(i),
         ),
