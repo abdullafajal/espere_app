@@ -73,7 +73,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Editing (like a phone's quick-panel edit screen): press and hold any tile or card and it lifts (a
   little bigger, a shadow, one haptic) and follows the finger; the others slide out of its way (`_Slot`,
   spring) and a dashed spot shows where it lands; near the top or bottom the page scrolls (on the
-  frame clock, speed per second). Let go and it flies from the finger to its place above everything
+  frame clock, speed per second), but only once the finger has moved toward that edge, so picking up an
+  item that already sits near the bottom never runs the page away. Let go and it flies from the finger to its place above everything
   (an overlay, `_flyHome`; inside the board it would pass under later items) and settles from its
   lifted size; its place stays empty until it lands. No `Opacity` on edit frames (a light wash on
   top instead), so sliding stays cheap. Home enters

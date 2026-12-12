@@ -41,6 +41,35 @@ void main() {
     expect(moves.last.$2, 2);
   });
 
+  testWidgets('picking up an item near the bottom does not run the page away', (tester) async {
+    final items = [
+      for (final id in ['dailyavg', 'today', 'week', 'biggest', 'topcat', 'nospend', 'kept', 'best', 'rate', 'perday', 'income', 'owe'])
+        HomeLayout.tile(id, wide: true),
+    ];
+    await tester.pumpWidget(board(items, onMove: (_, _) {}));
+    final page = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    // The lowest item on screen, in the bottom edge zone.
+    final low = find.text('topcat');
+    final at = tester.getCenter(low);
+    expect(at.dy, greaterThan(400));
+    final g = await tester.startGesture(at);
+    await tester.pump(const Duration(milliseconds: 300));
+    // A little wobble while holding it still.
+    for (var k = 0; k < 20; k++) {
+      await g.moveTo(at + Offset(k.isEven ? 4 : -4, k.isEven ? 3 : -3));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(page.pixels, 0);
+    // Dragging on down toward the edge does scroll.
+    for (var k = 1; k <= 10; k++) {
+      await g.moveTo(at + Offset(0, 6.0 * k));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(page.pixels, greaterThan(0));
+    await g.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a quick tap does not move anything', (tester) async {
     final moves = <(int, int)>[];
     await tester.pumpWidget(
