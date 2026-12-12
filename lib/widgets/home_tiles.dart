@@ -238,6 +238,11 @@ class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
   int _to = 0;
   Offset? _pointer;
 
+  /// Where the finger was when the item was picked up. The page scrolls at an edge only once
+  /// the finger has moved toward it, so picking up an item near the bottom doesn't run the
+  /// page away.
+  Offset? _pickup;
+
   /// Scrolls the page near the top or bottom edge while dragging, once per frame.
   late final Ticker _scroll = createTicker(_autoScroll);
   Duration _lastTick = Duration.zero;
@@ -369,6 +374,8 @@ class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
 
   void _start(int i) {
     _hover = null;
+    _pointer = null;
+    _pickup = null;
     _anchor = widget.editing ? null : _rect(i)?.top;
     setState(() {
       _from = i;
@@ -391,6 +398,7 @@ class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
   /// that item's first half (top, or left for a tile sharing a row), after it on the second.
   void _over(Offset g) {
     _pointer = g;
+    _pickup ??= g;
     final f = _from;
     if (f == null) return;
     final order = _order;
@@ -422,18 +430,21 @@ class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
     final dt = _lastTick == Duration.zero ? 1 / 60 : (now - _lastTick).inMicroseconds / 1e6;
     _lastTick = now;
     final g = _pointer;
+    final from = _pickup;
     final sc = Scrollable.maybeOf(context);
-    if (g == null || sc == null) return;
+    if (g == null || from == null || sc == null) return;
     final box = sc.context.findRenderObject();
     if (box is! RenderBox) return;
     final view = box.localToGlobal(Offset.zero) & box.size;
-    const zone = 90.0;
+    const zone = 72.0;
+    // Only toward where the finger went: down by a little for the bottom, up for the top.
+    const toward = 24.0;
     final bottom = view.bottom - MediaQuery.paddingOf(context).bottom - 140;
     double by = 0;
     // Faster the deeper the finger is in the edge zone (eased, up to ~840 px a second).
     double speed(double into) => Curves.easeIn.transform((into / zone).clamp(0.0, 1.0)) * 840 * dt;
-    if (g.dy < view.top + zone) by = -speed(view.top + zone - g.dy);
-    if (g.dy > bottom - zone) by = speed(g.dy - (bottom - zone));
+    if (g.dy < view.top + zone && from.dy - g.dy > toward) by = -speed(view.top + zone - g.dy);
+    if (g.dy > bottom - zone && g.dy - from.dy > toward) by = speed(g.dy - (bottom - zone));
     if (by == 0) return;
     final p = sc.position;
     final to = (p.pixels + by).clamp(p.minScrollExtent, p.maxScrollExtent);
@@ -444,6 +455,8 @@ class _HomeBoardState extends State<HomeBoard> with TickerProviderStateMixin {
 
   void _end(DraggableDetails d) {
     _scroll.stop();
+    _pointer = null;
+    _pickup = null;
     final f = _from;
     if (f == null) return;
     AppHaptics.land();
