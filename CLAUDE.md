@@ -79,7 +79,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   top instead), so sliding stays cheap. Home enters
   editing on that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit
   Home" at the bottom also starts it. While editing, the top of Home is a round gear button (Home
-  settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it) and Done, then "Touch and hold
+  settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it),
+  an Undo / Redo pill in the middle (steps back and forward through this editing session's changes; cleared on
+  Done) and Done, then "Touch and hold
   to change order.". Every item sits in a `HomeSelectFrame`: a soft ring, a **minus badge** top-left
   (hides it; "… hidden · Undo" via `HomeUndoBar` for 5 s), an **Edit** pill in the middle of cards
   and the top card (cards: `showCardEditor`; top card: `showHomeChoices` → Change the main number /
@@ -87,7 +89,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   (`HomeHandle`), shaped like the outline there**: Small tiles (grow wider) a straight line on the
   middle of the right side; Wide and Large tiles (narrower or taller) an arc that bends with the
   bottom-right corner; cards and the top card (taller) a straight line in the middle of the bottom.
-  Only that direction counts while pulling. The item is a little faded while editing; the minus is ink
+  Cards count only down; a tile's handle counts right and down both (a tile at the right edge has no
+  room to the right). While a tile is pulled to a new size the outline jumps to where it will be:
+  Wide or Large take the whole row (a small tile on the right moves down to the next line). The item is a little faded while editing; the minus is ink
   (no red). Anything starting on the handle is a resize (`EagerGestureRecognizer`: no scroll, no
   pick-up). Down or right is bigger, up or left smaller, one size per `HomeSelectFrame.step`; while
   pulling, an outline in the overlay stretches with the finger and says the size it will take ("Wide ·

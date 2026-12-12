@@ -89,5 +89,12 @@ void main() {
     await tester.tap(handle);
     await tester.pumpAndSettle();
     expect(size, 2);
+    // A tile at the right edge has no room to the right: pulling down works too.
+    await tester.drag(handle, const Offset(0, -HomeSelectFrame.step * 2 - 30));
+    await tester.pumpAndSettle();
+    expect(size, 0);
+    await tester.drag(handle, const Offset(0, HomeSelectFrame.step + 20));
+    await tester.pumpAndSettle();
+    expect(size, 1);
   });
 }

@@ -1,7 +1,7 @@
 name: espere_app
 description: "Espere — Modern Expense & Income Tracker"
 publish_to: 'none'
-version: 1.8.1+66
+version: 1.8.2+67
 
 environment:
   sdk: ^3.7.0

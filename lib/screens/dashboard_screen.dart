@@ -1836,18 +1836,89 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   void _startEditing() {
     if (_layout.locked) return;
-    if (!_editing) AppHaptics.confirm();
+    if (!_editing) {
+      AppHaptics.confirm();
+      _undo.clear();
+      _redo.clear();
+    }
     setState(() => _editing = true);
   }
 
   void _stopEditing() => setState(() {
     _editing = false;
     _hidden = null;
+    _undo.clear();
+    _redo.clear();
   });
 
-  Future<void> _setLayout(HomeLayout l) async {
+  /// While editing: the layouts before each change (Undo) and the ones undone (Redo).
+  final _undo = <HomeLayout>[];
+  final _redo = <HomeLayout>[];
+
+  Future<void> _setLayout(HomeLayout l, {bool record = true}) async {
+    if (_editing && record && !l.sameAs(_layout)) {
+      _undo.add(_layout);
+      if (_undo.length > 50) _undo.removeAt(0);
+      _redo.clear();
+    }
     setState(() => _layout = l);
     await l.save();
+  }
+
+  void _undoStep() {
+    if (_undo.isEmpty) return;
+    AppHaptics.tap();
+    _redo.add(_layout);
+    _hidden = null;
+    _setLayout(_undo.removeLast(), record: false);
+  }
+
+  void _redoStep() {
+    if (_redo.isEmpty) return;
+    AppHaptics.tap();
+    _undo.add(_layout);
+    _hidden = null;
+    _setLayout(_redo.removeLast(), record: false);
+  }
+
+  /// Undo and Redo, side by side in one pill (between Home settings and Done).
+  Widget _undoRedo() {
+    Widget button(IconData icon, String label, bool on, VoidCallback onTap) => Semantics(
+      key: ValueKey('home-${label.toLowerCase()}'),
+      button: true,
+      enabled: on,
+      label: label,
+      excludeSemantics: true,
+      child: SpringPress(
+        haptic: HapticKind.none,
+        onTap: on ? onTap : null,
+        child: SizedBox(
+          width: 48,
+          height: 44,
+          child: Center(
+            child: AnimatedOpacity(
+              opacity: on ? 1 : 0.3,
+              duration: const Duration(milliseconds: 160),
+              curve: AppMotion.easeOut,
+              child: Icon(icon, size: 22, color: AppColors.dark),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(22), boxShadow: AppShadows.soft),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          button(Icons.undo_rounded, 'Undo', _undo.isNotEmpty, _undoStep),
+          Container(width: 1, height: 20, color: KitColors.track),
+          button(Icons.redo_rounded, 'Redo', _redo.isNotEmpty, _redoStep),
+        ],
+      ),
+    );
   }
 
   void _setItems(List<HomeItem> items) => _setLayout(_layout.copyWith(items: items, setUp: true));
@@ -2067,6 +2138,8 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   ),
                 ),
               ),
+              const Spacer(),
+              _undoRedo(),
               const Spacer(),
               pill('Done', dark: true, onTap: _stopEditing, semantics: 'Done editing Home'),
             ],

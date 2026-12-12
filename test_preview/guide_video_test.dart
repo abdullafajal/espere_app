@@ -262,8 +262,8 @@ void main() {
     await r.wait(500);
     await r.scroll(300);
     await r.drag(semStart('Daily average:'), const Offset(0, 150), after: 1000);
-    r.say('Pull the edge out: Wide, then Large');
-    await r.pull(const Offset(70, 0), on: find.text('Daily average'), after: 1000);
+    r.say('Pull the edge out or down: Wide, then Large');
+    await r.pull(const Offset(10, 70), on: find.text('Daily average'), after: 1000);
     await r.pull(const Offset(70, 0), on: find.text('Daily average'), after: 1100);
     r.say('Push it back in to make it small');
     await r.pull(const Offset(-130, 0), on: find.text('Daily average'), after: 1000);

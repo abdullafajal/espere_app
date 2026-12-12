@@ -471,6 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _life.dispose();
     _firstNameController.dispose();
     _lastNameController.dispose();
     _emailController.dispose();
@@ -493,11 +494,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     for (final s in ReminderSlot.values) s: ReminderSetting(true, DailyReminders.defaults[s]!),
   };
 
+  /// Reminders can come at the exact minute (see [DailyReminders.canExact]).
+  bool _exactOk = true;
+  late final _life = AppLifecycleListener(onResume: _checkExact);
+
+  Future<void> _checkExact() async {
+    final ok = await DailyReminders.canExact();
+    if (!mounted || ok == _exactOk) return;
+    setState(() => _exactOk = ok);
+    // Just allowed: set them again at the exact minute.
+    if (ok) await DailyReminders.reschedule();
+  }
+
   Future<void> _loadReminders() async {
+    _life;
     for (final s in ReminderSlot.values) {
       final v = await DailyReminders.get(s);
       if (mounted) setState(() => _reminders[s] = v);
     }
+    await _checkExact();
   }
 
   Future<void> _setReminder(ReminderSlot slot, ReminderSetting v) async {
@@ -1142,6 +1157,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       slot,
                                       ReminderSetting(!_reminders[slot]!.on, _reminders[slot]!.minutes),
                                     ),
+                              ),
+                            if (!_exactOk && _reminders.values.any((r) => r.on))
+                              _row(
+                                icon: Icons.alarm_rounded,
+                                label: 'Allow on-time reminders',
+                                hint: 'Your phone may send them late. Turn on Alarms & reminders',
+                                onTap: () {
+                                  AppHaptics.tap();
+                                  DailyReminders.askExact();
+                                },
                               ),
                           ]),
                           _group('Spread the word', [

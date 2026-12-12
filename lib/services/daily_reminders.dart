@@ -55,6 +55,25 @@ class DailyReminders {
     } catch (_) {}
   }
 
+  /// Whether reminders can come at the exact minute (Android 14 turns "Alarms & reminders"
+  /// off by default; then the phone may send them an hour or more late).
+  static Future<bool> canExact() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+    try {
+      return await _channel.invokeMethod<bool>('canExact') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Opens the phone's "Alarms & reminders" switch for Espere.
+  static Future<void> askExact() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod('askExact');
+    } catch (_) {}
+  }
+
   /// Android 13+: notifications need the user's OK.
   static Future<void> askPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
