@@ -20,6 +20,7 @@ import 'package:espere_app/screens/split_group_detail_screen.dart';
 import 'package:espere_app/screens/friends_screen.dart';
 
 import 'package:espere_app/services/home_layout.dart';
+import 'package:espere_app/widgets/home_customise.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -375,6 +376,93 @@ void main() {
         await t.pump(const Duration(milliseconds: 700));
         await t.enterText(find.byType(TextField).first, 'Goa Trip');
         await t.pump(const Duration(milliseconds: 400));
+      }));
+  // The website's Home shots (run with --dart-define=ACCENT=i for each app colour). Each prints
+  // where its parts are ("AREA name x,y,w,h") for the website's what's-this boxes.
+  Map<String, Object> sitePrefs([HomeLayout? l]) => {
+        ..._nearLimitPrefs(),
+        'home_layout': jsonEncode((l ?? HomeLayout.standard.copyWith(setUp: true)).toJson()),
+      };
+  void area(WidgetTester t, String name, Finder f) {
+    if (f.evaluate().isEmpty) return debugPrint('AREA $name missing');
+    final r = t.getRect(f.first);
+    debugPrint('AREA $name ${r.left.round()},${r.top.round()},${r.width.round()},${r.height.round()}');
+  }
+  Finder sem(String label) => find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
+  testWidgets('site_home', (t) => shot(t, 'site_home', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
+        area(t, 'monthTab', find.bySemanticsLabel('Month'));
+        area(t, 'youcan', find.text('You can spend'));
+        area(t, 'chipLeft', find.textContaining('left of'));
+        area(t, 'gone', find.textContaining('days gone'));
+        area(t, 'add', sem('Add expense'));
+        area(t, 'dailyavg', sem('Daily average:'));
+        area(t, 'year', sem('Saved this year:'));
+      }));
+  for (final v in ['Week', 'Today']) {
+    testWidgets('site_home_${v.toLowerCase()}', (t) => shot(t, 'site_home_${v.toLowerCase()}', const DashboardScreen(),
+        prefs: sitePrefs(), act: (t) async {
+          await t.tap(find.bySemanticsLabel(v));
+          await t.pumpAndSettle();
+        }));
+  }
+  testWidgets('site_home_tiles', (t) => shot(t, 'site_home_tiles', const DashboardScreen(),
+      prefs: sitePrefs(HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: [
+        HomeLayout.tile('dailyavg', wide: true),
+        HomeLayout.tile('kept'),
+        HomeLayout.tile('nospend'),
+        HomeLayout.tile('avgsave', wide: true),
+        HomeLayout.tile('year'),
+        HomeLayout.tile('best'),
+        HomeLayout.tile('streak'),
+        HomeLayout.tile('rate'),
+        HomeLayout.block('recent'),
+      ])), act: (t) async {
+        _homeScroll(t).position.jumpTo(330);
+        await t.pump(const Duration(milliseconds: 300));
+        for (final n in ['Daily average:', 'Kept this month:', 'No-spend days:', 'Average saving:', 'Saved this year:', 'Best month:']) {
+          area(t, n, sem(n));
+        }
+      }));
+  testWidgets('site_home_edit', (t) => shot(t, 'site_home_edit', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
+        await _homeToEnd(t);
+        await t.tap(find.text('Edit Home'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        _homeScroll(t).position.jumpTo(330);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.bySemanticsLabel('Edit Saved this year'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        area(t, 'toolbar', find.byType(HomeEditToolbar));
+        area(t, 'wide', find.bySemanticsLabel('Wide'));
+        area(t, 'hide', find.bySemanticsLabel('Hide from Home'));
+      }));
+  for (final step in [0, 2]) {
+    testWidgets('site_home_setup_$step', (t) => shot(t, 'site_home_setup_$step', const DashboardScreen(),
+        prefs: _nearLimitPrefs(), act: (t) async {
+          await t.tap(find.text('Set up Home'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 600));
+          await t.tap(find.text('Save more'));
+          await t.pump(const Duration(milliseconds: 200));
+          if (step == 2) {
+            for (var i = 0; i < 2; i++) {
+              await t.tap(find.text('Next'));
+              await t.pump();
+              await t.pump(const Duration(milliseconds: 600));
+            }
+            await t.tap(find.text('Saving').last);
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 600));
+          }
+        }));
+  }
+  testWidgets('site_home_insights', (t) => shot(t, 'site_home_insights', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
+        await _homeToEnd(t);
+        await t.pump(const Duration(milliseconds: 600));
+        area(t, 'recent', find.text('Recent'));
+        area(t, 'worth', find.text('Worth knowing'));
+        area(t, 'edit', find.text('Edit Home'));
       }));
   testWidgets('sheet_budget', (t) => shot(t, 'sheet_budget', const BudgetsScreen(),
       act: (t) => t.tap(find.byTooltip('New budget'))));

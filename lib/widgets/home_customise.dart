@@ -120,7 +120,12 @@ Widget _label(String t) => Padding(
   child: Text(t.toUpperCase(), style: AppText.label.copyWith(fontSize: 10.5, letterSpacing: 0.8)),
 );
 
-Widget _sheetShell(BuildContext context, {required List<Widget> children, required Widget actions}) {
+Widget _sheetShell(
+  BuildContext context, {
+  required List<Widget> children,
+  required Widget actions,
+  ScrollController? controller,
+}) {
   final h = MediaQuery.of(context).size.height;
   return Container(
     constraints: BoxConstraints(maxHeight: h * 0.9),
@@ -135,6 +140,7 @@ Widget _sheetShell(BuildContext context, {required List<Widget> children, requir
         children: [
           Flexible(
             child: SingleChildScrollView(
+              controller: controller,
               physics: const EspereScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
@@ -1164,6 +1170,21 @@ class _Setup extends StatefulWidget {
 
 class _SetupState extends State<_Setup> {
   int _step = 0;
+
+  /// Each step opens at its top, wherever the last one was scrolled to.
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _go(int step) {
+    setState(() => _step = step);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
   String? _pack;
   late HomeLayout _draft = widget.current;
 
@@ -1184,6 +1205,7 @@ class _SetupState extends State<_Setup> {
     ];
     return _sheetShell(
       context,
+      controller: _scroll,
       children: [
         _grab(),
         _steps(_step, 3),
@@ -1226,7 +1248,7 @@ class _SetupState extends State<_Setup> {
       ],
       actions: Row(
         children: [
-          if (_step > 0) ...[_button('Back', () => setState(() => _step--), primary: false), const SizedBox(width: 8)],
+          if (_step > 0) ...[_button('Back', () => _go(_step - 1), primary: false), const SizedBox(width: 8)],
           Expanded(
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 180),
@@ -1234,7 +1256,7 @@ class _SetupState extends State<_Setup> {
               child: _button(_step < 2 ? 'Next' : 'Done', () {
                 if (_step == 0 && _pack == null) return;
                 if (_step < 2) {
-                  setState(() => _step++);
+                  _go(_step + 1);
                 } else {
                   Navigator.pop(context, _draft.copyWith(setUp: true));
                 }
@@ -1372,7 +1394,7 @@ class HomeToolButton extends StatelessWidget {
           curve: AppMotion.easeOut,
           height: 44,
           constraints: const BoxConstraints(minWidth: 44),
-          padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 8),
+          padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 6),
           decoration: BoxDecoration(
             color: on ? AppColors.accent : AppColors.darkCardRaised,
             borderRadius: BorderRadius.circular(16),
@@ -1383,7 +1405,7 @@ class HomeToolButton extends StatelessWidget {
             children: [
               Icon(icon, size: 18, color: on ? AppColors.dark : Colors.white),
               if (label != null) ...[
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Flexible(
                   child: Text(
                     label!,
