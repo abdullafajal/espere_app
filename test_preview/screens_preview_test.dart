@@ -434,7 +434,7 @@ void main() {
         await t.pump();
         await t.pump(const Duration(milliseconds: 500));
         area(t, 'toolbar', find.byType(HomeEditToolbar));
-        area(t, 'wide', find.bySemanticsLabel('Wide'));
+        area(t, 'handle', find.byKey(const ValueKey('home-size-handle')));
         area(t, 'hide', find.bySemanticsLabel('Hide from Home'));
       }));
   for (final step in [0, 2]) {

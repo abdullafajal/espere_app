@@ -366,49 +366,96 @@ class HomeItem {
   /// The card, or null for a tile.
   final HomeCardConfig? block;
 
-  /// Wide (tiles) or full (cards).
+  /// Wide or large (tiles) or full (cards).
   final bool big;
 
-  const HomeItem.tile(String this.tile, {this.big = false}) : block = null;
-  const HomeItem.block(HomeCardConfig this.block, {this.big = false}) : tile = null;
+  /// A tile at its largest: the whole row, taller, with a bigger chart. Always [big] too, so
+  /// anything that only knows small / wide treats it as wide.
+  final bool large;
+
+  const HomeItem.tile(String this.tile, {bool big = false, this.large = false}) : big = big || large, block = null;
+  const HomeItem.block(HomeCardConfig this.block, {this.big = false}) : tile = null, large = false;
 
   bool get isTile => tile != null;
   String get id => tile ?? block!.id;
   String get name => isTile ? HomeLayout.tileSpec(tile!)!.name : block!.spec.name;
 
-  /// The same item the other size (a card takes its short or full look).
-  HomeItem resized() =>
-      isTile ? HomeItem.tile(tile!, big: !big) : HomeItem.block(HomeLayout.blockConfig(block!.id, !big), big: !big);
+  /// 0 small / short, 1 wide / full, 2 large (tiles only).
+  int get size => large ? 2 : (big ? 1 : 0);
+
+  /// The biggest size this item can take.
+  int get maxSize => isTile ? 2 : 1;
+
+  /// The same item at [size] (clamped); a card takes its short or full look.
+  HomeItem sized(int size) {
+    final s = size.clamp(0, maxSize);
+    return isTile
+        ? HomeItem.tile(tile!, big: s >= 1, large: s == 2)
+        : HomeItem.block(HomeLayout.blockConfig(block!.id, s == 1), big: s == 1);
+  }
+
+  /// The same item the other size (small ↔ wide, short ↔ full).
+  HomeItem resized() => sized(big ? 0 : 1);
+
+  /// What the size is called, and what it shows.
+  static String sizeName(bool tile, int size) =>
+      tile ? const ['Small', 'Wide', 'Large'][size.clamp(0, 2)] : (size >= 1 ? 'Full' : 'Short');
+
+  static String sizeWhat(bool tile, int size) =>
+      tile
+          ? const ['Half a row', 'Whole row, with a chart', 'Whole row, big chart'][size.clamp(0, 2)]
+          : (size >= 1 ? 'Everything on the card' : 'Just the main line');
 
   Map<String, dynamic> toJson() =>
-      isTile ? {'t': 'tile', 'id': tile, 'big': big} : {'t': 'block', 'big': big, 'card': block!.toJson()};
+      isTile
+          ? {'t': 'tile', 'id': tile, 'big': big, if (large) 'size': 2}
+          : {'t': 'block', 'big': big, 'card': block!.toJson()};
 
   static HomeItem? fromJson(Object? j) {
     if (j is! Map) return null;
     final big = j['big'] == true;
     if (j['t'] == 'tile') {
       final id = j['id']?.toString();
-      return id != null && HomeLayout.tileSpec(id) != null ? HomeItem.tile(id, big: big) : null;
+      return id != null && HomeLayout.tileSpec(id) != null
+          ? HomeItem.tile(id, big: big, large: j['size'] == 2)
+          : null;
     }
     final c = HomeCardConfig.fromJson(j['card']);
     return c == null ? null : HomeItem.block(c, big: big);
   }
 
-  String get _key => jsonEncode({'t': tile, 'b': big, 'c': block?._key});
+  String get _key => jsonEncode({'t': tile, 'b': big, 'l': large, 'c': block?._key});
 }
 
-/// How the board lays out: small tiles two to a row (a later small tile fills the gap left
-/// before a wide tile or a card), wide tiles and cards across the whole row.
+/// How the board lays out: two small tiles side by side share a row; a small tile next to
+/// anything else sits alone (half a row), wide and large tiles and cards take the whole row.
+/// Where things go is up to the person: they drag them.
 class HomeBoardRows {
   HomeBoardRows._();
+
+  static bool _small(HomeItem it) => it.isTile && !it.big;
 
   /// The rows, as lists of item indexes (one or two).
   static List<List<int>> of(List<HomeItem> items) {
     final out = <List<int>>[];
-    int? waiting; // the row holding a lone small tile
     for (var i = 0; i < items.length; i++) {
-      final it = items[i];
-      if (it.isTile && !it.big) {
+      if (_small(items[i]) && i + 1 < items.length && _small(items[i + 1])) {
+        out.add([i, i + 1]);
+        i++;
+      } else {
+        out.add([i]);
+      }
+    }
+    return out;
+  }
+
+  /// The order an older Home showed in: back then a later small tile filled the gap left
+  /// before a wide tile or a card. Putting the pairs next to each other keeps the same look.
+  static List<HomeItem> packed(List<HomeItem> items) {
+    final out = <List<int>>[];
+    int? waiting;
+    for (var i = 0; i < items.length; i++) {
+      if (_small(items[i])) {
         if (waiting != null) {
           out[waiting].add(i);
           waiting = null;
@@ -420,7 +467,7 @@ class HomeBoardRows {
         out.add([i]);
       }
     }
-    return out;
+    return [for (final r in out) for (final i in r) items[i]];
   }
 }
 
@@ -434,7 +481,8 @@ class HomePack {
   final List<HomeItem> items;
   const HomePack(this.id, this.name, this.about, this.icon, this.main, this.items);
 
-  HomeLayout get layout => HomeLayout(top: HomeTopConfig(number: main), items: items, setUp: true);
+  HomeLayout get layout =>
+      HomeLayout(top: HomeTopConfig(number: main), items: HomeBoardRows.packed(items), setUp: true);
 }
 
 class HomeLayout {
@@ -787,7 +835,7 @@ class HomeLayout {
       [for (var i = 0; i < items.length; i++) items[i]._key == o.items[i]._key].every((x) => x);
 
   Map<String, dynamic> toJson() => {
-    'v': 2,
+    'v': 3,
     'lens': lens,
     'items': [for (final i in items) i.toJson()],
     'top': top.toJson(),
@@ -816,7 +864,8 @@ class HomeLayout {
     final lens = j['lens'] is int ? (j['lens'] as int).clamp(0, 2) : 0;
     return HomeLayout(
       lens: lens,
-      items: items,
+      // Saved before tiles were dragged: keep the rows it showed.
+      items: (j['v'] is int && (j['v'] as int) >= 3) ? items : HomeBoardRows.packed(items),
       top: HomeTopConfig.fromJson(j['top']),
       bars: HomeBarsConfig.fromJson(j['bars']),
       // A Home changed before the board came counts as set up.

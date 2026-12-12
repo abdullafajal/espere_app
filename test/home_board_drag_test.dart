@@ -1,0 +1,94 @@
+import 'package:espere_app/services/home_layout.dart';
+import 'package:espere_app/widgets/home_tiles.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Widget board(List<HomeItem> items, {required void Function(int, int) onMove, bool editing = true, int? lifted}) =>
+      MaterialApp(
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: HomeBoard(
+                  items: items,
+                  editing: editing,
+                  onMove: onMove,
+                  builder: (it, i) => SizedBox(height: it.isTile ? 90 : 160, child: Center(child: Text(it.id))),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  testWidgets('hold and drag a card below the tiles moves it there', (tester) async {
+    final items = [HomeLayout.block('recent'), HomeLayout.tile('dailyavg'), HomeLayout.tile('year', wide: true)];
+    final moves = <(int, int)>[];
+    await tester.pumpWidget(board(items, onMove: (f, t) => moves.add((f, t))));
+    final g = await tester.startGesture(tester.getCenter(find.text('recent')));
+    await tester.pump(const Duration(milliseconds: 300));
+    final end = tester.getCenter(find.text('year')) + const Offset(0, 30);
+    final from = tester.getCenter(find.text('recent').first);
+    for (var k = 1; k <= 30; k++) {
+      await g.moveTo(Offset.lerp(from, end, k / 30)!);
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(moves, isNotEmpty);
+    expect(moves.last.$1, 0);
+    expect(moves.last.$2, 2);
+  });
+
+  testWidgets('a quick tap does not move anything', (tester) async {
+    final moves = <(int, int)>[];
+    await tester.pumpWidget(
+      board([HomeLayout.tile('dailyavg'), HomeLayout.tile('year')], onMove: (f, t) => moves.add((f, t))),
+    );
+    await tester.tap(find.text('dailyavg'));
+    await tester.pumpAndSettle();
+    expect(moves, isEmpty);
+  });
+
+  testWidgets('pulling the handle out makes a tile bigger, step by step', (tester) async {
+    var size = 0;
+    late StateSetter set;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              child: StatefulBuilder(
+                builder: (context, s) {
+                  set = s;
+                  return HomeSelectFrame(
+                    label: 'Year',
+                    selected: true,
+                    onTap: () {},
+                    sizes: const [(name: 'Small', what: ''), (name: 'Wide', what: ''), (name: 'Large', what: '')],
+                    size: size,
+                    onSize: (k) => set(() => size = k),
+                    child: const SizedBox(height: 100),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final handle = find.byKey(const ValueKey('home-size-handle'));
+    expect(handle, findsOneWidget);
+    await tester.drag(handle, const Offset(HomeSelectFrame.step * 2 + 30, 0));
+    await tester.pumpAndSettle();
+    expect(size, 2);
+    await tester.drag(handle, const Offset(-HomeSelectFrame.step - 30, 0));
+    await tester.pumpAndSettle();
+    expect(size, 1);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(size, 2);
+  });
+}

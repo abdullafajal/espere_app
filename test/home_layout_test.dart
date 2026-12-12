@@ -88,20 +88,60 @@ void main() {
     }
   });
 
-  test('the board puts small tiles two to a row and fills the gap before a wide one', () {
-    final rows = HomeBoardRows.of([
+  test('the board pairs small tiles side by side; a small tile next to anything else sits alone', () {
+    final items = [
       HomeLayout.tile('dailyavg'),
       HomeLayout.tile('year', wide: true),
       HomeLayout.tile('month'),
       HomeLayout.block('recent'),
       HomeLayout.tile('owe'),
-    ]);
-    expect(rows, [
-      [0, 2],
+      HomeLayout.tile('left'),
+    ];
+    expect(HomeBoardRows.of(items), [
+      [0],
       [1],
+      [2],
       [3],
-      [4],
+      [4, 5],
     ]);
+    // An older Home (a later small tile filled the gap) keeps its rows when it loads.
+    final packed = HomeBoardRows.packed(items).map((i) => i.id).toList();
+    expect(packed, ['dailyavg', 'month', 'year', 'recent', 'owe', 'left']);
+    final old = {
+      'v': 2,
+      'items': [for (final i in items) i.toJson()],
+    };
+    expect(HomeLayout.fromJson(old).items.map((i) => i.id), packed);
+    // Saved now: the order stays as the person left it.
+    final now = HomeLayout(items: items, setUp: true);
+    expect(HomeLayout.fromJson(jsonDecode(jsonEncode(now.toJson()))).items.map((i) => i.id), items.map((i) => i.id));
+  });
+
+  test('a tile can be large: saved, loaded, and laid across the whole row', () {
+    final big = HomeLayout.tile('year').sized(2);
+    expect(big.large, isTrue);
+    expect(big.big, isTrue);
+    expect(big.size, 2);
+    expect(HomeItem.sizeName(true, big.size), 'Large');
+    final back = HomeItem.fromJson(jsonDecode(jsonEncode(big.toJson())))!;
+    expect(back.size, 2);
+    // A wide tile saved before Large existed stays wide.
+    expect(HomeItem.fromJson({'t': 'tile', 'id': 'year', 'big': true})!.size, 1);
+    // Sizes stop at the end: a card has no Large.
+    final card = HomeItem.block(HomeLayout.card('pace')).sized(2);
+    expect(card.size, 1);
+    expect(card.large, isFalse);
+    expect(HomeLayout.tile('year', wide: true).sized(0).size, 0);
+    final rows = HomeBoardRows.of([HomeLayout.tile('dailyavg'), big, HomeLayout.tile('owe')]);
+    expect(rows, [
+      [0],
+      [1],
+      [2],
+    ]);
+    // Large and wide are not the same Home.
+    final a = HomeLayout(items: [HomeLayout.tile('year', wide: true)]);
+    final b = HomeLayout(items: [big]);
+    expect(a.sameAs(b), isFalse);
   });
 
   test('top card settings survive a round trip and bad data', () {
