@@ -41,6 +41,8 @@ import '../widgets/ui_kit.dart';
 import '../widgets/home_cards.dart';
 import '../widgets/home_customise.dart';
 import '../services/home_layout.dart';
+import '../services/home_stats.dart';
+import '../widgets/home_tiles.dart';
 import 'package:image_picker/image_picker.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -1750,48 +1752,152 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
   }
 
-  void _startEditing() {
-    if (_editing) return;
-    AppHaptics.confirm();
-    setState(() => _editing = true);
+  // ─── Home: the board (tiles and cards) and editing it ────────────────────
+
+  /// What the tiles are worked out from: this month, the months before, Split.
+  HomeStats _stats(DashboardData d, HomeLensData l) {
+    final now = DateTime.now();
+    final months = HomeStats.months(
+      upTo: DateTime(now.year, now.month),
+      entries: _txns.map((t) => (t.date.toLocal(), double.tryParse(t.amount) ?? 0, t.isIncome)),
+      serverIncome: d.barIncome,
+      serverSpent: d.barExpense,
+    );
+    final keep = l.isThisMonth && l.share > 0 ? _keepStats(l) : null;
+    return HomeStats(
+      now: now,
+      month: l.month,
+      isThisMonth: l.isThisMonth,
+      day: l.day,
+      days: l.days,
+      income: l.income,
+      spent: l.spent,
+      byDate: _byDate,
+      entries: [
+        for (final t in _inMonth(l.month))
+          if (!t.isIncome)
+            StatEntry(
+              t.notes.trim().isNotEmpty ? t.notes.trim() : t.category.name,
+              t.category.name,
+              t.date.toLocal(),
+              double.tryParse(t.amount) ?? 0,
+            ),
+      ],
+      history: [
+        for (final m in months)
+          if (!m.month.isAfter(l.month)) m.month == l.month ? MonthMoney(m.month, l.income, l.spent) : m,
+      ],
+      lastMonthSameDay: l.lastMonthSameDay,
+      kept: keep?.kept ?? 0,
+      counted: keep?.counted ?? 0,
+      under: keep?.underDays.length ?? 0,
+      getBack: _getBack,
+      owe: _owe,
+      getBackFrom: _getBackFrom,
+      oweTo: _oweTo,
+      symbol: d.currencySymbol,
+    );
   }
 
-  void _stopEditing() => setState(() => _editing = false);
+  /// A tile or card as Home shows it; [preview] says why a card is empty.
+  Widget _item(DashboardData d, HomeLensData l, HomeStats s, HomeItem it, {bool preview = false}) {
+    if (it.isTile) {
+      return HomeTileCard(spec: HomeLayout.tileSpec(it.tile!)!, value: s.value(it.tile!), wide: it.big);
+    }
+    return preview ? _previewCard(d, l, it.block!) : _cardFor(d, l, it.block!);
+  }
+
+  /// The top card for a layout (the main number picker and the setup).
+  Widget _lensFor(HomeLensData l, HomeLayout layout) => HomeLensCard(
+    key: ValueKey('lens-preview-${layout.top.key}'),
+    data: l,
+    onPickMonth: () {},
+    onUsual: (_) {},
+    onDoneToday: () {},
+    initialLens: layout.opensOn,
+    config: layout.top,
+  );
+
+  /// While editing: the picked item (an index on the board, or [_main] / [_addRow]).
+  int? _sel;
+  static const _main = -1, _addRow = -2;
+
+  void _startEditing([int? select]) {
+    if (!_editing) AppHaptics.confirm();
+    setState(() {
+      _editing = true;
+      _sel = select;
+    });
+  }
+
+  void _stopEditing() => setState(() {
+    _editing = false;
+    _sel = null;
+  });
+
+  void _select(int i) => setState(() => _sel = _sel == i ? null : i);
 
   Future<void> _setLayout(HomeLayout l) async {
     setState(() => _layout = l);
     await l.save();
   }
 
-  Future<void> _editCard(int i, DashboardData d, HomeLensData l) async {
-    final res = await showCardEditor(context, config: _layout.cards[i], preview: (c) => _previewCard(d, l, c));
-    if (res == null || !mounted) return;
-    final cards = [..._layout.cards];
-    if (res.remove) {
-      cards.removeAt(i);
-    } else {
-      cards[i] = res.config!;
-    }
-    _setLayout(_layout.copyWith(cards: cards));
+  void _setItems(List<HomeItem> items) => _setLayout(_layout.copyWith(items: items, setUp: true));
+
+  void _move(int i, int by) {
+    final to = i + by;
+    if (to < 0 || to >= _layout.items.length) return;
+    AppHaptics.land();
+    final list = [..._layout.items];
+    list.insert(to, list.removeAt(i));
+    _sel = to;
+    _setItems(list);
   }
 
-  void _removeCard(int i) {
+  void _resize(int i, bool big) {
+    final it = _layout.items[i];
+    if (it.big == big) return;
     AppHaptics.tap();
-    _setLayout(_layout.copyWith(cards: [..._layout.cards]..removeAt(i)));
+    _setItems([..._layout.items]..[i] = it.resized());
   }
 
-  Future<void> _addCard(DashboardData d, HomeLensData l) async {
-    final id = await showAddCardSheet(context, _layout);
-    if (id == null || !mounted) return;
-    final res = await showCardEditor(
+  void _hide(int i) {
+    AppHaptics.tap();
+    _sel = null;
+    _setItems([..._layout.items]..removeAt(i));
+  }
+
+  Future<void> _moreCard(int i, DashboardData d, HomeLensData l) async {
+    final it = _layout.items[i];
+    final res = await showCardEditor(context, config: it.block!, preview: (c) => _previewCard(d, l, c));
+    if (res == null || !mounted) return;
+    if (res.remove) return _hide(i);
+    _setItems([..._layout.items]..[i] = HomeItem.block(res.config!, big: it.big));
+  }
+
+  Future<void> _openGallery(DashboardData d, HomeLensData l, HomeStats s) async {
+    final v = await showTileGallery(context, layout: _layout, preview: (it) => _item(d, l, s, it, preview: true));
+    if (v == null || !mounted) return;
+    _sel = null;
+    _setLayout(v.copyWith(setUp: true));
+  }
+
+  Future<void> _openSetup(DashboardData d, HomeLensData l, HomeStats s) async {
+    final v = await showHomeSetup(
       context,
-      config: HomeLayout.card(id),
-      preview: (c) => _previewCard(d, l, c),
-      isNew: true,
+      current: _layout,
+      mainPreview: (layout) => _lensFor(l, layout),
+      itemPreview: (it) => _item(d, l, s, it, preview: true),
     );
-    final cfg = res?.config;
-    if (cfg == null || !mounted) return;
-    _setLayout(_layout.copyWith(cards: [..._layout.cards, cfg]));
+    if (v == null || !mounted) return;
+    _setLayout(v);
+    AppToast.success(context, 'Home is set up. Press and hold any tile to change it.');
+  }
+
+  Future<void> _openMain(HomeLensData l) async {
+    final v = await showMainPicker(context, layout: _layout, preview: (layout) => _lensFor(l, layout));
+    if (v == null || !mounted) return;
+    _setLayout(v.copyWith(setUp: true));
   }
 
   Future<void> _editLens(HomeLensData l) async {
@@ -1811,7 +1917,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
           ),
     );
     if (v == null || !mounted) return;
-    _setLayout(_layout.copyWith(top: v.top, lens: v.lens));
+    _setLayout(_layout.copyWith(top: v.top, lens: v.lens, setUp: true));
   }
 
   Future<void> _editBars(DashboardData d) async {
@@ -1821,13 +1927,85 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       preview: (b) => Column(mainAxisSize: MainAxisSize.min, children: [_header(d, b, true), _actions(b)]),
     );
     if (v == null || !mounted) return;
-    _setLayout(_layout.copyWith(bars: v));
+    _setLayout(_layout.copyWith(bars: v, setUp: true));
   }
 
-  void _pickPreset(HomePreset p) {
-    AppHaptics.confirm();
-    _setLayout(p.layout);
-    AppToast.success(context, '${p.name} layout is on Home.');
+  /// Two buttons that switch a size (Small / Wide, Short / Full, Simple / Detailed).
+  List<Widget> _sizes(String a, IconData ia, String b, IconData ib, bool big, ValueChanged<bool> set) => [
+    HomeToolButton(icon: ia, label: a, semantics: a, on: !big, onTap: () => set(false)),
+    HomeToolButton(icon: ib, label: b, semantics: b, on: big, onTap: () => set(true)),
+  ];
+
+  Widget? _toolbar(DashboardData d, HomeLensData l) {
+    final i = _sel;
+    if (!_editing || i == null) return null;
+    if (i == _main) {
+      return HomeEditToolbar(
+        title: 'Main number',
+        hint: 'Top card',
+        buttons: [
+          ..._sizes(
+            'Simple',
+            Icons.crop_7_5_rounded,
+            'Detailed',
+            Icons.view_agenda_rounded,
+            !_layout.simple,
+            (on) => _setLayout(_layout.withSimple(!on).copyWith(setUp: true)),
+          ),
+          HomeToolButton(
+            icon: Icons.swap_horiz_rounded,
+            label: 'Change',
+            semantics: 'Change the main number',
+            onTap: () => _openMain(l),
+          ),
+          HomeToolButton(icon: Icons.tune_rounded, semantics: 'More options', onTap: () => _editLens(l)),
+        ],
+      );
+    }
+    if (i == _addRow) {
+      return HomeEditToolbar(
+        title: 'Greeting & Add expense',
+        hint: 'Top of Home',
+        buttons: [
+          HomeToolButton(
+            icon: Icons.tune_rounded,
+            label: 'Change',
+            semantics: 'Change the greeting and Add expense',
+            onTap: () => _editBars(d),
+          ),
+        ],
+      );
+    }
+    if (i >= _layout.items.length) return null;
+    final it = _layout.items[i];
+    final n = _layout.items.length;
+    return HomeEditToolbar(
+      title: it.name,
+      hint: it.isTile ? 'Tile' : 'Card',
+      buttons: [
+        ...(it.isTile
+            ? _sizes('Small', Icons.crop_square_rounded, 'Wide', Icons.crop_16_9_rounded, it.big, (b) => _resize(i, b))
+            : _sizes('Short', Icons.short_text_rounded, 'Full', Icons.notes_rounded, it.big, (b) => _resize(i, b))),
+        HomeToolButton(
+          icon: Icons.arrow_upward_rounded,
+          semantics: 'Move up',
+          onTap: i > 0 ? () => _move(i, -1) : null,
+        ),
+        HomeToolButton(
+          icon: Icons.arrow_downward_rounded,
+          semantics: 'Move down',
+          onTap: i < n - 1 ? () => _move(i, 1) : null,
+        ),
+        if (!it.isTile)
+          HomeToolButton(icon: Icons.tune_rounded, semantics: 'More options', onTap: () => _moreCard(i, d, l)),
+        HomeToolButton(
+          icon: Icons.visibility_off_rounded,
+          label: 'Hide',
+          semantics: 'Hide from Home',
+          onTap: () => _hide(i),
+        ),
+      ],
+    );
   }
 
   Future<void> _handleRefresh() async {
@@ -1842,7 +2020,8 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     final d = _data!;
     final lens = _lensData(d);
-    final cards = _layout.cards;
+    final stats = _stats(d, lens);
+    final items = _layout.items;
     final lensCard = HomeLensCard(
       key: ValueKey('lens${_month.year}-${_month.month}-${_layout.opensOn}-${_layout.top.key}'),
       data: lens,
@@ -1853,123 +2032,139 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       config: _layout.top,
     );
     const side = EdgeInsets.symmetric(horizontal: 20);
+    final toolbar = _toolbar(d, lens);
+    final inNav = NavScope.isIn(context);
+    final bottom = MediaQuery.paddingOf(context).bottom + (inNav ? 88 : 12);
 
-    return RefreshIndicator(
-      onRefresh: _handleRefresh,
-      color: AppColors.dark,
-      child: CustomScrollView(
-        physics: const EspereScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        slivers: [
-          SliverPadding(
-            padding: side,
-            sliver: SliverList.list(
-              children: [
-                _header(d),
-                if (_editing) ...[
-                  Text.rich(
-                    const TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Editing Home',
-                          style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _handleRefresh,
+          color: AppColors.dark,
+          child: CustomScrollView(
+            physics: const EspereScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            slivers: [
+              SliverPadding(
+                padding: side,
+                sliver: SliverList.list(
+                  children: [
+                    _header(d),
+                    if (_editing) ...[
+                      Text.rich(
+                        const TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Editing Home',
+                              style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
+                            ),
+                            TextSpan(text: ' · tap a tile to change it'),
+                          ],
                         ),
-                        TextSpan(text: ' · tap any part to change it'),
+                        textAlign: TextAlign.center,
+                        style: AppText.rowSub,
+                      ),
+                      const SizedBox(height: 6),
+                      HomeSelectFrame(
+                        label: 'the main number',
+                        selected: _sel == _main,
+                        onTap: () => _select(_main),
+                        child: lensCard,
+                      ),
+                      const SizedBox(height: 6),
+                      HomeSelectFrame(
+                        label: 'the greeting and Add expense',
+                        selected: _sel == _addRow,
+                        onTap: () => _select(_addRow),
+                        child: _actions(),
+                      ),
+                    ] else ...[
+                      GestureDetector(onLongPress: () => _startEditing(_main), child: lensCard),
+                      const SizedBox(height: 12),
+                      _actions(),
+                      if (!_layout.setUp) ...[
+                        const SizedBox(height: 12),
+                        HomeSetupInvite(
+                          onSetUp: () => _openSetup(d, lens, stats),
+                          onKeep: () => _setLayout(_layout.copyWith(setUp: true)),
+                        ),
                       ],
-                    ),
-                    textAlign: TextAlign.center,
-                    style: AppText.rowSub,
-                  ),
-                  HomeEditFrame(name: 'Top card', onEdit: () => _editLens(lens), child: lensCard),
-                ] else
-                  lensCard,
-                if (_editing)
-                  HomeEditFrame(name: 'Greeting & Add expense', onEdit: () => _editBars(d), child: _actions())
-                else ...[
-                  const SizedBox(height: 12),
-                  _actions(),
-                ],
-              ],
-            ),
-          ),
-          SliverPadding(
-            padding: side,
-            sliver:
-                _editing
-                    ? SliverReorderableList(
-                      itemCount: cards.length,
-                      onReorderItem: (from, to) {
-                        if (to == from) return;
-                        AppHaptics.land();
-                        final list = [...cards];
-                        list.insert(to, list.removeAt(from));
-                        _setLayout(_layout.copyWith(cards: list));
-                      },
-                      proxyDecorator:
-                          (child, i, anim) => AnimatedBuilder(
-                            animation: anim,
-                            builder:
-                                (_, c) => Transform.scale(
-                                  scale: 1 + 0.03 * AppMotion.easeOut.transform(anim.value),
-                                  child: Material(type: MaterialType.transparency, child: c),
+                    ],
+                  ],
+                ),
+              ),
+              SliverPadding(
+                padding: side,
+                sliver: SliverToBoxAdapter(
+                  child: HomeBoard(
+                    items: items,
+                    gap: _editing ? 12 : 10,
+                    builder:
+                        (it, i) =>
+                            _editing
+                                ? HomeSelectFrame(
+                                  key: ValueKey('edit-${it.id}'),
+                                  label: it.name,
+                                  selected: _sel == i,
+                                  onTap: () => _select(i),
+                                  child: _item(d, lens, stats, it, preview: true),
+                                )
+                                : GestureDetector(
+                                  key: ValueKey('item-${it.id}'),
+                                  onLongPress: () => _startEditing(i),
+                                  child: _item(d, lens, stats, it),
                                 ),
-                            child: child,
-                          ),
-                      itemBuilder: (ctx, i) {
-                        final c = cards[i];
-                        return HomeEditFrame(
-                          key: ValueKey('edit-${c.id}'),
-                          name: c.spec.name,
-                          showName: false,
-                          onEdit: () => _editCard(i, d, lens),
-                          onRemove: () => _removeCard(i),
-                          dragHandle: (h) => ReorderableDragStartListener(index: i, child: h),
-                          child: _previewCard(d, lens, c),
-                        );
-                      },
-                    )
-                    : SliverList.list(
-                      children: [
-                        for (final c in cards)
-                          GestureDetector(
-                            key: ValueKey('card-${c.id}'),
-                            onLongPress: _startEditing,
-                            child: _cardFor(d, lens, c),
-                          ),
-                      ],
-                    ),
-          ),
-          SliverPadding(
-            padding: side,
-            sliver: SliverList.list(
-              children: [
-                if (_editing) ...[
-                  AddCardTile(onTap: () => _addCard(d, lens)),
-                  PresetRow(current: _layout, onPick: _pickPreset),
-                  const SizedBox(height: 18),
-                  SpringPress(
-                    haptic: HapticKind.confirm,
-                    onTap: _stopEditing,
-                    child: Container(
-                      height: 54,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.dark,
-                        borderRadius: BorderRadius.circular(AppRadius.xl),
-                      ),
-                      child: const Text(
-                        'Done',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white),
-                      ),
-                    ),
                   ),
-                ] else
-                  CustomiseHomeButton(onTap: _startEditing),
-                const NavBottomSpace(),
-              ],
-            ),
+                ),
+              ),
+              SliverPadding(
+                padding: side,
+                sliver: SliverList.list(
+                  children: [
+                    if (_editing) ...[
+                      AddCardTile(onTap: () => _openGallery(d, lens, stats)),
+                      const SizedBox(height: 10),
+                      SpringPress(
+                        onTap: () => _openSetup(d, lens, stats),
+                        child: const SizedBox(
+                          height: 44,
+                          child: Center(
+                            child: Text(
+                              'Start again with the setup',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.muted),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 120),
+                    ] else
+                      CustomiseHomeButton(onTap: _startEditing),
+                    const NavBottomSpace(),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: bottom,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: AppMotion.easeOut,
+            switchOutCurve: AppMotion.easeOut,
+            transitionBuilder:
+                (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(
+                    position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(a),
+                    child: child,
+                  ),
+                ),
+            child: toolbar == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey(_sel), child: toolbar),
+          ),
+        ),
+      ],
     );
   }
 

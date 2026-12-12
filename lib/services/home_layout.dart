@@ -272,7 +272,7 @@ class HomeTopConfig {
               for (final v in j['views'] as List)
                 if (v is int && v >= 0 && v <= 2) v,
             }.toList()
-            : d.views;
+            : [...d.views];
     views.sort();
     final tiles =
         j['tiles'] is List
@@ -345,34 +345,218 @@ class HomeBarsConfig {
   String get key => jsonEncode(toJson());
 }
 
-/// A ready-made Home.
-class HomePreset {
+/// One number tile on Home: a question it answers, and its group in the "Add a tile" gallery.
+class HomeTileSpec {
+  final String id;
+  final String group;
+  final IconData icon;
+  final String name;
+  final String question;
+
+  /// Lime tiles: the saving ones that should feel like good news.
+  final bool lime;
+  const HomeTileSpec(this.id, this.group, this.icon, this.name, this.question, {this.lime = false});
+}
+
+/// One thing on the Home board: a number tile (small or wide) or a card (short or full).
+class HomeItem {
+  /// The tile's id, or null for a card.
+  final String? tile;
+
+  /// The card, or null for a tile.
+  final HomeCardConfig? block;
+
+  /// Wide (tiles) or full (cards).
+  final bool big;
+
+  const HomeItem.tile(String this.tile, {this.big = false}) : block = null;
+  const HomeItem.block(HomeCardConfig this.block, {this.big = false}) : tile = null;
+
+  bool get isTile => tile != null;
+  String get id => tile ?? block!.id;
+  String get name => isTile ? HomeLayout.tileSpec(tile!)!.name : block!.spec.name;
+
+  /// The same item the other size (a card takes its short or full look).
+  HomeItem resized() =>
+      isTile ? HomeItem.tile(tile!, big: !big) : HomeItem.block(HomeLayout.blockConfig(block!.id, !big), big: !big);
+
+  Map<String, dynamic> toJson() =>
+      isTile ? {'t': 'tile', 'id': tile, 'big': big} : {'t': 'block', 'big': big, 'card': block!.toJson()};
+
+  static HomeItem? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final big = j['big'] == true;
+    if (j['t'] == 'tile') {
+      final id = j['id']?.toString();
+      return id != null && HomeLayout.tileSpec(id) != null ? HomeItem.tile(id, big: big) : null;
+    }
+    final c = HomeCardConfig.fromJson(j['card']);
+    return c == null ? null : HomeItem.block(c, big: big);
+  }
+
+  String get _key => jsonEncode({'t': tile, 'b': big, 'c': block?._key});
+}
+
+/// How the board lays out: small tiles two to a row (a later small tile fills the gap left
+/// before a wide tile or a card), wide tiles and cards across the whole row.
+class HomeBoardRows {
+  HomeBoardRows._();
+
+  /// The rows, as lists of item indexes (one or two).
+  static List<List<int>> of(List<HomeItem> items) {
+    final out = <List<int>>[];
+    int? waiting; // the row holding a lone small tile
+    for (var i = 0; i < items.length; i++) {
+      final it = items[i];
+      if (it.isTile && !it.big) {
+        if (waiting != null) {
+          out[waiting].add(i);
+          waiting = null;
+        } else {
+          out.add([i]);
+          waiting = out.length - 1;
+        }
+      } else {
+        out.add([i]);
+      }
+    }
+    return out;
+  }
+}
+
+/// A ready-made Home picked in the first-time setup: what it's for, the main number and the board.
+class HomePack {
   final String id;
   final String name;
   final String about;
   final IconData icon;
-  final HomeLayout layout;
-  const HomePreset(this.id, this.name, this.about, this.icon, this.layout);
+  final String main;
+  final List<HomeItem> items;
+  const HomePack(this.id, this.name, this.about, this.icon, this.main, this.items);
+
+  HomeLayout get layout => HomeLayout(top: HomeTopConfig(number: main), items: items, setUp: true);
 }
 
 class HomeLayout {
   /// Which view the top card opens on: 0 Month, 1 Week, 2 Today.
   final int lens;
-  final List<HomeCardConfig> cards;
   final HomeTopConfig top;
   final HomeBarsConfig bars;
 
+  /// The board under Add expense: number tiles and cards, in order.
+  final List<HomeItem> items;
+
+  /// Whether the person has been through the setup (or changed Home before), so the
+  /// "Set up your Home" invite no longer shows.
+  final bool setUp;
+
   const HomeLayout({
     this.lens = 0,
-    required this.cards,
+    required this.items,
     this.top = const HomeTopConfig(),
     this.bars = const HomeBarsConfig(),
+    this.setUp = false,
   });
 
   /// The view the top card opens on, among the tabs it has.
   int get opensOn => top.views.contains(lens) ? lens : top.views.first;
 
+  /// The cards on the board, in order.
+  List<HomeCardConfig> get cards => [
+    for (final i in items)
+      if (i.block != null) i.block!,
+  ];
+
+  /// Simple: the main number with one bar. Detailed: Month / Week / Today with tiles.
+  bool get simple => top.compact;
+
+  HomeLayout withSimple(bool on) =>
+      copyWith(top: on ? top.copyWith(size: 'compact', views: [0]) : top.copyWith(size: 'full', views: [0, 1, 2]));
+
   static const _key = 'home_layout';
+
+  static const tiles = <HomeTileSpec>[
+    HomeTileSpec('dailyavg', 'Spending', Icons.functions_rounded, 'Daily average', 'How much do I spend a day?'),
+    HomeTileSpec('today', 'Spending', Icons.today_rounded, 'Spent today', 'What did I spend today?'),
+    HomeTileSpec('week', 'Spending', Icons.view_week_rounded, 'This week', 'How is this week going?'),
+    HomeTileSpec(
+      'month',
+      'Spending',
+      Icons.calendar_month_rounded,
+      'Spent this month',
+      'What have I spent this month?',
+    ),
+    HomeTileSpec(
+      'vslast',
+      'Spending',
+      Icons.compare_arrows_rounded,
+      'Vs last month',
+      'Am I spending less than before?',
+    ),
+    HomeTileSpec('biggest', 'Spending', Icons.trending_up_rounded, 'Biggest spend', 'What was my biggest buy?'),
+    HomeTileSpec('topcat', 'Spending', Icons.donut_small_rounded, 'Most spent on', 'Where does most of it go?'),
+    HomeTileSpec('nospend', 'Spending', Icons.block_rounded, 'No-spend days', 'How many days did I spend nothing?'),
+    HomeTileSpec('kept', 'Saving', Icons.savings_rounded, 'Kept this month', 'Am I saving this month?', lime: true),
+    HomeTileSpec(
+      'avgsave',
+      'Saving',
+      Icons.stacked_line_chart_rounded,
+      'Average saving',
+      'How much do I save a month?',
+    ),
+    HomeTileSpec(
+      'year',
+      'Saving',
+      Icons.event_available_rounded,
+      'Saved this year',
+      'How much did I save this year?',
+      lime: true,
+    ),
+    HomeTileSpec('best', 'Saving', Icons.emoji_events_rounded, 'Best month', 'When did I save the most?'),
+    HomeTileSpec('rate', 'Saving', Icons.percent_rounded, 'Saving rate', 'What part of my income do I keep?'),
+    HomeTileSpec(
+      'streak',
+      'Saving',
+      Icons.local_fire_department_rounded,
+      'Days under share',
+      'How often do I stay under?',
+    ),
+    HomeTileSpec(
+      'left',
+      'Money',
+      Icons.account_balance_wallet_rounded,
+      'Left this month',
+      'What is left of my income?',
+    ),
+    HomeTileSpec('perday', 'Money', Icons.event_repeat_rounded, 'You can spend', 'How much can I spend a day?'),
+    HomeTileSpec('income', 'Money', Icons.payments_rounded, 'Income', 'What came in this month?'),
+    HomeTileSpec('getback', 'Friends', Icons.call_received_rounded, 'You get back', 'What do friends owe me?'),
+    HomeTileSpec('owe', 'Friends', Icons.call_made_rounded, 'You owe', 'What do I owe?'),
+  ];
+
+  /// The gallery's groups, each with the question it answers.
+  static const groups = <(String, String, IconData)>[
+    ('Spending', 'How much do I spend?', Icons.shopping_bag_rounded),
+    ('Saving', 'Am I saving?', Icons.savings_rounded),
+    ('Money', 'What do I have left?', Icons.account_balance_wallet_rounded),
+    ('Friends', 'Who owes whom?', Icons.group_rounded),
+  ];
+
+  static HomeTileSpec? tileSpec(String id) {
+    for (final t in tiles) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  /// The main number (the top card), as picked in the setup and the editor.
+  static const mains = <HomeCardStyle>[
+    HomeCardStyle('perday', 'A day from now', Icons.event_repeat_rounded),
+    HomeCardStyle('today', 'Free today', Icons.today_rounded),
+    HomeCardStyle('left', 'Left this month', Icons.account_balance_wallet_rounded),
+    HomeCardStyle('kept', 'Kept this month', Icons.savings_rounded),
+    HomeCardStyle('spent', 'Spent this month', Icons.shopping_bag_rounded),
+  ];
 
   static const specs = <HomeCardSpec>[
     HomeCardSpec(
@@ -515,110 +699,128 @@ class HomeLayout {
     );
   }
 
-  /// Home as it was before it could be changed.
-  static HomeLayout get standard =>
-      HomeLayout(cards: [card('categories'), card('keep'), card('split'), card('recent'), card('insights')]);
+  /// A card's short look (a glance) or full look (everything it has).
+  static HomeCardConfig blockConfig(String id, bool full) => switch (id) {
+    'recent' => card('recent', style: full ? 'day' : 'compact', count: full ? 6 : 3),
+    'categories' => card('categories', style: full ? 'list' : 'bar', count: full ? 5 : 3),
+    'split' => card('split', style: full ? 'tiles' : 'net'),
+    'insights' => card('insights', count: full ? 6 : 2),
+    'keep' => card('keep', show: full ? const {} : const {'skips': false, 'streak': false}),
+    'pace' => card('pace', style: full ? 'line' : 'summary'),
+    'week' => card('week', style: full ? 'bars' : 'dots'),
+    'calendar' => card('calendar', style: full ? 'amount' : 'dots', show: full ? const {} : const {'legend': false}),
+    _ => card(id),
+  };
 
-  static List<HomePreset> get presets => [
-    HomePreset('standard', 'Standard', 'Home as it comes', Icons.home_rounded, standard),
-    HomePreset(
-      'everyday',
-      'Everyday',
-      'Today first, then where it went',
-      Icons.today_rounded,
-      HomeLayout(
-        lens: 2,
-        top: HomeTopConfig(number: 'today', tiles: ['spent', 'avg', 'left']),
-        cards: [card('recent', count: 3), card('week'), card('categories', count: 3), card('insights')],
-      ),
-    ),
-    HomePreset(
-      'saver',
-      'Saver',
-      'What you kept and the days you stayed under',
-      Icons.savings_rounded,
-      HomeLayout(
-        top: HomeTopConfig(number: 'kept', tiles: ['left', 'byend', 'avg'], weekStyle: 'dots'),
-        cards: [
-          card('keep'),
-          card('calendar'),
-          card('week', style: 'dots'),
-          card('pace', style: 'summary', show: {'forecast': true}),
-          card('recent', style: 'compact', count: 3),
-        ],
-      ),
-    ),
-    HomePreset(
-      'friends',
-      'Trips & friends',
-      'Split first, then recent',
-      Icons.group_rounded,
-      HomeLayout(cards: [card('split'), card('recent'), card('categories', style: 'bar'), card('insights')]),
-    ),
-    HomePreset(
-      'numbers',
-      'Numbers',
-      'Charts for people who like to dig in',
-      Icons.bar_chart_rounded,
-      HomeLayout(
-        top: HomeTopConfig(number: 'left', picture: 'bars', tiles: ['avg', 'vs', 'byend']),
-        cards: [
-          card('pace', show: {'forecast': true}),
-          card('categories', style: 'bar', show: {'share': true}),
-          card('calendar', style: 'amount'),
-          card('week'),
-          card('recent', count: 3),
-        ],
-      ),
-    ),
-    HomePreset(
-      'minimal',
-      'Minimal',
-      'The top card and your last few entries',
-      Icons.crop_square_rounded,
-      HomeLayout(
-        top: HomeTopConfig(color: 'white', size: 'compact', views: [0, 2]),
-        bars: HomeBarsConfig(greeting: false, name: 'first', add: 'slim'),
-        cards: [card('recent', style: 'compact', count: 3)],
-      ),
-    ),
+  static HomeItem tile(String id, {bool wide = false}) => HomeItem.tile(id, big: wide);
+  static HomeItem block(String id, {bool full = false}) => HomeItem.block(blockConfig(id, full), big: full);
+
+  /// Home as it comes: a few everyday numbers, where it's going and recent.
+  static HomeLayout get standard => HomeLayout(
+    items: [
+      tile('dailyavg'),
+      tile('avgsave'),
+      tile('year', wide: true),
+      tile('month'),
+      tile('left'),
+      block('categories'),
+      block('recent'),
+      block('insights'),
+    ],
+  );
+
+  /// The ready-made Homes the setup starts from.
+  static List<HomePack> get packs => [
+    HomePack('track', 'Track my spending', 'See what goes out', Icons.receipt_long_rounded, 'today', [
+      tile('dailyavg'),
+      tile('week'),
+      tile('vslast', wide: true),
+      block('recent'),
+      block('categories'),
+    ]),
+    HomePack('save', 'Save more', 'Spend less, watch what you keep', Icons.savings_rounded, 'kept', [
+      tile('avgsave', wide: true),
+      tile('year'),
+      tile('streak'),
+      tile('dailyavg'),
+      tile('nospend'),
+      block('recent'),
+    ]),
+    HomePack('split', 'Split with friends', 'Trips, flatmates, dinners', Icons.group_rounded, 'left', [
+      tile('getback'),
+      tile('owe'),
+      block('split', full: true),
+      block('recent'),
+    ]),
+    HomePack('all', 'A bit of everything', 'Spending, saving and friends', Icons.apps_rounded, 'perday', [
+      tile('dailyavg'),
+      tile('avgsave'),
+      tile('year', wide: true),
+      tile('getback'),
+      tile('month'),
+      block('recent'),
+      block('categories'),
+    ]),
   ];
 
-  HomeLayout copyWith({int? lens, List<HomeCardConfig>? cards, HomeTopConfig? top, HomeBarsConfig? bars}) =>
-      HomeLayout(lens: lens ?? this.lens, cards: cards ?? this.cards, top: top ?? this.top, bars: bars ?? this.bars);
+  HomeLayout copyWith({int? lens, List<HomeItem>? items, HomeTopConfig? top, HomeBarsConfig? bars, bool? setUp}) =>
+      HomeLayout(
+        lens: lens ?? this.lens,
+        items: items ?? this.items,
+        top: top ?? this.top,
+        bars: bars ?? this.bars,
+        setUp: setUp ?? this.setUp,
+      );
 
-  bool has(String id) => cards.any((c) => c.id == id);
+  bool has(String id) => items.any((i) => i.id == id);
+
+  /// Adds the tile or card at the end, or takes it off when it's already there.
+  HomeLayout toggled(HomeItem item) =>
+      has(item.id) ? copyWith(items: items.where((i) => i.id != item.id).toList()) : copyWith(items: [...items, item]);
 
   bool sameAs(HomeLayout o) =>
       lens == o.lens &&
+      setUp == o.setUp &&
       top.key == o.top.key &&
       bars.key == o.bars.key &&
-      cards.length == o.cards.length &&
-      [
-        for (var i = 0; i < cards.length; i++) cards[i].id == o.cards[i].id && cards[i]._key == o.cards[i]._key,
-      ].every((x) => x);
+      items.length == o.items.length &&
+      [for (var i = 0; i < items.length; i++) items[i]._key == o.items[i]._key].every((x) => x);
 
   Map<String, dynamic> toJson() => {
+    'v': 2,
     'lens': lens,
-    'cards': [for (final c in cards) c.toJson()],
+    'items': [for (final i in items) i.toJson()],
     'top': top.toJson(),
     'bars': bars.toJson(),
+    'setUp': setUp,
   };
 
   static HomeLayout fromJson(Object? j) {
-    if (j is! Map || j['cards'] is! List) return standard;
+    if (j is! Map) return standard;
     final seen = <String>{};
-    final cards = <HomeCardConfig>[];
-    for (final c in j['cards'] as List) {
-      final cfg = HomeCardConfig.fromJson(c);
-      if (cfg != null && seen.add(cfg.id)) cards.add(cfg);
+    final items = <HomeItem>[];
+    if (j['items'] is List) {
+      for (final x in j['items'] as List) {
+        final i = HomeItem.fromJson(x);
+        if (i != null && seen.add(i.id)) items.add(i);
+      }
+    } else if (j['cards'] is List) {
+      // Saved before the board: each card keeps its look, as a full card.
+      for (final c in j['cards'] as List) {
+        final cfg = HomeCardConfig.fromJson(c);
+        if (cfg != null && seen.add(cfg.id)) items.add(HomeItem.block(cfg, big: true));
+      }
+    } else {
+      return standard;
     }
     final lens = j['lens'] is int ? (j['lens'] as int).clamp(0, 2) : 0;
     return HomeLayout(
       lens: lens,
-      cards: cards,
+      items: items,
       top: HomeTopConfig.fromJson(j['top']),
       bars: HomeBarsConfig.fromJson(j['bars']),
+      // A Home changed before the board came counts as set up.
+      setUp: j['items'] is List ? j['setUp'] == true : true,
     );
   }
 

@@ -1,91 +1,110 @@
 import 'dart:convert';
 
 import 'package:espere_app/services/home_layout.dart';
+import 'package:espere_app/services/home_stats.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('standard layout keeps Home as it was', () {
-    expect(HomeLayout.standard.cards.map((c) => c.id), ['categories', 'keep', 'split', 'recent', 'insights']);
-    expect(HomeLayout.standard.lens, 0);
+  test('Home as it comes: everyday tiles, then cards, and the setup invite', () {
+    final s = HomeLayout.standard;
+    expect(s.items.where((i) => i.isTile).map((i) => i.id), ['dailyavg', 'avgsave', 'year', 'month', 'left']);
+    expect(s.cards.map((c) => c.id), ['categories', 'recent', 'insights']);
+    expect(s.setUp, isFalse);
+    expect(s.simple, isFalse);
   });
 
-  test('a layout survives saving and loading', () {
+  test('a board survives saving and loading', () {
     final l = HomeLayout(
       lens: 2,
-      cards: [
-        HomeLayout.card('pace', style: 'bars', show: {'forecast': true, 'last': false}),
-        HomeLayout.card('recent', style: 'compact', count: 3),
+      setUp: true,
+      items: [
+        HomeLayout.tile('year', wide: true),
+        HomeItem.block(HomeLayout.card('pace', style: 'bars', show: {'forecast': true, 'last': false}), big: true),
+        HomeLayout.tile('owe'),
       ],
-    );
+    ).withSimple(true);
     final back = HomeLayout.fromJson(jsonDecode(jsonEncode(l.toJson())));
     expect(back.sameAs(l), isTrue);
-    expect(back.cards.first.on('forecast'), isTrue);
-    expect(back.cards.first.on('last'), isFalse);
-    expect(back.cards.first.on('even'), isTrue); // default
-    expect(back.cards.last.count, 3);
+    expect(back.items.first.big, isTrue);
+    expect(back.cards.single.on('forecast'), isTrue);
+    expect(back.cards.single.on('last'), isFalse);
+    expect(back.simple, isTrue);
+    expect(back.setUp, isTrue);
   });
 
-  test('unknown cards, styles, counts and repeats are dropped', () {
+  test('a Home saved before the board keeps its cards, full, and counts as set up', () {
     final back = HomeLayout.fromJson({
-      'lens': 9,
+      'lens': 1,
       'cards': [
+        {'id': 'recent', 'style': 'compact', 'count': 3},
         {'id': 'nope'},
+        {'id': 'split'},
+      ],
+      'top': {'number': 'kept'},
+    });
+    expect(back.items.map((i) => i.id), ['recent', 'split']);
+    expect(back.items.every((i) => !i.isTile && i.big), isTrue);
+    expect(back.cards.first.style, 'compact');
+    expect(back.top.number, 'kept');
+    expect(back.setUp, isTrue);
+  });
+
+  test('unknown tiles and repeats are dropped; bad data gives the standard Home', () {
+    final back = HomeLayout.fromJson({
+      'items': [
+        {'t': 'tile', 'id': 'nope'},
+        {'t': 'tile', 'id': 'year'},
+        {'t': 'tile', 'id': 'year', 'big': true},
         {
-          'id': 'recent',
-          'style': 'weird',
-          'count': 99,
-          'show': {'totals': false, 'x': true},
+          't': 'block',
+          'card': {'id': 'recent'},
         },
-        {'id': 'recent'},
       ],
     });
-    expect(back.lens, 2);
-    expect(back.cards.length, 1);
-    expect(back.cards.single.style, 'day');
-    expect(back.cards.single.count, 6);
-    expect(back.cards.single.show.keys, ['totals']);
-  });
-
-  test('bad data falls back to the standard Home', () {
+    expect(back.items.map((i) => i.id), ['year', 'recent']);
+    expect(back.setUp, isFalse);
     expect(HomeLayout.fromJson('x').sameAs(HomeLayout.standard), isTrue);
   });
 
-  test('presets are told apart, and a toggle makes a layout custom', () {
-    final ps = HomeLayout.presets;
-    for (final p in ps) {
-      expect(ps.where((q) => q.layout.sameAs(p.layout)).length, 1, reason: p.id);
-    }
-    final std = HomeLayout.standard;
-    final changed = std.copyWith(cards: [std.cards.first.toggled('share'), ...std.cards.skip(1)]);
-    expect(changed.sameAs(std), isFalse);
-    // Turning a default back on explicitly is still the same layout.
-    final same = std.copyWith(
-      cards: [
-        std.cards.first.copyWith(show: {'budget': true}),
-        ...std.cards.skip(1),
-      ],
-    );
-    expect(same.sameAs(std), isTrue);
+  test('resizing a card switches its short and full looks; toggling adds and takes off', () {
+    final short = HomeLayout.block('recent');
+    expect(short.block!.style, 'compact');
+    final full = short.resized();
+    expect(full.big, isTrue);
+    expect(full.block!.style, 'day');
+    expect(full.block!.count, 6);
+    final l = HomeLayout(items: [short]);
+    expect(l.toggled(HomeLayout.tile('owe')).items.map((i) => i.id), ['recent', 'owe']);
+    expect(l.toggled(HomeLayout.block('recent')).items, isEmpty);
   });
 
-  test('top card and greeting settings survive a round trip and bad data', () {
-    const top = HomeTopConfig(
-      color: 'white',
-      size: 'compact',
-      views: [0, 2],
-      number: 'kept',
-      picture: 'line',
-      tiles: ['avg', 'vs'],
-      weekStyle: 'dots',
-      todayDone: false,
-    );
-    final l = HomeLayout.standard.copyWith(top: top, bars: const HomeBarsConfig(greeting: false, add: 'pair'), lens: 2);
-    final back = HomeLayout.fromJson(jsonDecode(jsonEncode(l.toJson())));
-    expect(back.sameAs(l), isTrue);
-    expect(back.top.views, [0, 2]);
-    expect(back.opensOn, 2);
-    expect(back.bars.add, 'pair');
+  test('every pack is set up and its tiles exist', () {
+    for (final p in HomeLayout.packs) {
+      expect(p.layout.setUp, isTrue);
+      expect(HomeLayout.mains.any((m) => m.id == p.main), isTrue, reason: p.id);
+      for (final i in p.items.where((i) => i.isTile)) {
+        expect(HomeLayout.tileSpec(i.tile!), isNotNull, reason: i.id);
+      }
+    }
+  });
 
+  test('the board puts small tiles two to a row and fills the gap before a wide one', () {
+    final rows = HomeBoardRows.of([
+      HomeLayout.tile('dailyavg'),
+      HomeLayout.tile('year', wide: true),
+      HomeLayout.tile('month'),
+      HomeLayout.block('recent'),
+      HomeLayout.tile('owe'),
+    ]);
+    expect(rows, [
+      [0, 2],
+      [1],
+      [3],
+      [4],
+    ]);
+  });
+
+  test('top card settings survive a round trip and bad data', () {
     final bad = HomeTopConfig.fromJson({
       'color': 'red',
       'views': [5, 1, 1],
@@ -96,17 +115,97 @@ void main() {
     expect(bad.views, [1]);
     expect(bad.tiles, ['spent', 'kept', 'left']);
     expect(bad.number, 'perday');
-    expect(HomeTopConfig.fromJson({'views': []}).views, [0, 1, 2]);
-    // An old layout (no top card settings) gets the card as it comes.
-    expect(HomeLayout.fromJson({'lens': 1, 'cards': []}).top.key, const HomeTopConfig().key);
+    expect(HomeLayout(items: const [], lens: 1, top: const HomeTopConfig(views: [0, 2])).opensOn, 0);
   });
 
-  test('tabs keep at least one, tiles stop at three, opens-on follows the tabs', () {
-    const top = HomeTopConfig();
-    expect(top.withView(1, false).views, [0, 2]);
-    expect(const HomeTopConfig(views: [1]).withView(1, false).views, [1]);
-    expect(top.withTile('avg').tiles, top.tiles);
-    expect(top.withTile('spent').withTile('avg').tiles, ['kept', 'byend', 'avg']);
-    expect(HomeLayout(cards: const [], lens: 1, top: const HomeTopConfig(views: [0, 2])).opensOn, 0);
+  group('tiles', () {
+    final now = DateTime(2026, 12, 10, 15);
+    final byDate = <DateTime, double>{
+      for (var d = 1; d <= 10; d++) DateTime(2026, 12, d): d == 4 ? 0 : 500,
+      DateTime(2026, 11, 30): 700,
+    };
+    final history = HomeStats.months(
+      upTo: DateTime(2026, 12),
+      entries: [
+        (DateTime(2026, 1, 5), 40000, true),
+        (DateTime(2026, 1, 9), 30000, false),
+        (DateTime(2026, 2, 5), 40000, true),
+        (DateTime(2026, 2, 9), 20000, false),
+      ],
+      serverIncome: [42000, 42000],
+      serverSpent: [32000, 4500],
+    );
+    HomeStats stats({double income = 42000}) => HomeStats(
+      now: now,
+      month: DateTime(2026, 12),
+      isThisMonth: true,
+      day: 10,
+      days: 31,
+      income: income,
+      spent: 4500,
+      byDate: byDate,
+      entries: [
+        StatEntry('DMart', 'Shopping', DateTime(2026, 12, 2), 2400),
+        StatEntry('Chai', 'Food', DateTime(2026, 12, 3), 20),
+        StatEntry('Lunch', 'Food', DateTime(2026, 12, 5), 300),
+      ],
+      history: history,
+      lastMonthSameDay: 5000,
+      kept: 3200,
+      counted: 9,
+      under: 8,
+      getBack: 1250,
+      getBackFrom: const ['Goa trip', 'Flat'],
+    );
+
+    test('months lay the server over the phone', () {
+      expect(history.length, 13);
+      expect(history.last.month, DateTime(2026, 12));
+      expect(history.last.spent, 4500);
+      expect(history[history.length - 2].income, 42000);
+      expect(history.firstWhere((m) => m.month == DateTime(2026, 2)).saved, 20000);
+    });
+
+    test('daily average, today and the week', () {
+      final s = stats();
+      expect(s.value('dailyavg').value, '₹450');
+      expect(s.value('dailyavg').unit, ' a day');
+      expect(s.value('today').words, contains('still free'));
+      expect(s.value('week').value, '₹3,000'); // 4th..10th: six days of 500
+    });
+
+    test('saving: average, this year, best month, rate', () {
+      final s = stats();
+      // Jan 10,000, Feb 20,000, Nov 10,000 (months with data before December).
+      expect(s.value('avgsave').value, '₹13,333');
+      expect(s.value('year').value, '₹40,000');
+      expect(s.value('best').value, 'February');
+      expect(s.value('rate').value, '33%');
+    });
+
+    test('spending: biggest, most spent on, no-spend days, against last month', () {
+      final s = stats();
+      expect(s.value('biggest').value, '₹2,400');
+      expect(s.value('topcat').value, 'Shopping');
+      expect(s.value('nospend').value, '1');
+      expect(s.value('vslast').value, '₹500');
+      expect(s.value('vslast').unit, ' less');
+    });
+
+    test('no income: says to add it, no share', () {
+      final s = stats(income: 0);
+      expect(s.value('left').value, '—');
+      expect(s.value('left').words, 'Add December\'s income to see this.');
+      expect(s.value('kept').value, '—');
+      expect(s.value('dailyavg').words, 'In December so far.');
+    });
+
+    test('friends and big numbers', () {
+      final s = stats();
+      expect(s.value('getback').words, 'From Goa trip and 1 more.');
+      expect(s.value('owe').value, '—');
+      expect(s.short(125000), '₹1.25L');
+      expect(s.short(99999), '₹99,999');
+    });
   });
 }
