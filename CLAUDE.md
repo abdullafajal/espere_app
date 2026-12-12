@@ -79,7 +79,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   top instead), so sliding stays cheap. Home enters
   editing on that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit
   Home" at the bottom also starts it. While editing, the top of Home is a round gear button (Home
-  settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it) and Done, then "Touch and hold
+  settings: Lock Home layout, Greeting and Add expense, Start again with the setup; no words on it),
+  an Undo / Redo pill in the middle (steps back and forward through this editing session's changes; cleared on
+  Done) and Done, then "Touch and hold
   to change order.". Every item sits in a `HomeSelectFrame`: a soft ring, a **minus badge** top-left
   (hides it; "… hidden · Undo" via `HomeUndoBar` for 5 s), an **Edit** pill in the middle of cards
   and the top card (cards: `showCardEditor`; top card: `showHomeChoices` → Change the main number /

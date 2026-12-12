@@ -21,6 +21,7 @@ import 'package:espere_app/screens/friends_screen.dart';
 
 import 'package:espere_app/services/home_layout.dart';
 import 'package:espere_app/widgets/home_customise.dart';
+import 'package:espere_app/widgets/home_tiles.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -438,6 +439,37 @@ void main() {
         area(t, 'hint', find.text('Touch and hold to change order.'));
         area(t, 'editMain', find.bySemanticsLabel('Edit the main number'));
         area(t, 'handle', find.byKey(const ValueKey('home-size-handle')));
+        area(t, 'minus', sem('Hide Daily average'));
+        final tile = find.ancestor(of: find.text('Daily average'), matching: find.byType(HomeSelectFrame)).first;
+        area(t, 'tile', tile);
+        area(t, 'tileHandle', find.descendant(of: tile, matching: find.byKey(const ValueKey('home-size-handle'))));
+      }));
+  testWidgets('home_edit_undo_redo', (t) => shot(t, 'home_edit_undo_redo', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
+        await _homeToEnd(t);
+        await t.tap(find.text('Edit Home'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        _homeScroll(t).position.jumpTo(0);
+        await t.pump(const Duration(milliseconds: 500));
+        final tile = find.ancestor(of: find.text('Daily average'), matching: find.byType(HomeSelectFrame));
+        expect(tile, findsWidgets);
+        await t.tap(sem('Hide Daily average'));
+        await t.pump(const Duration(milliseconds: 500));
+        _homeScroll(t).position.jumpTo(0);
+        await t.pump();
+        expect(tile, findsNothing);
+        await t.tap(find.byKey(const ValueKey('home-undo')));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(tile, findsWidgets);
+        await t.tap(find.byKey(const ValueKey('home-redo')));
+        await t.pump(const Duration(milliseconds: 500));
+        _homeScroll(t).position.jumpTo(0);
+        await t.pump();
+        expect(tile, findsNothing);
+        await t.tap(find.byKey(const ValueKey('home-undo')));
+        await t.pump(const Duration(milliseconds: 500));
+        expect(tile, findsWidgets);
+        await t.pump(const Duration(seconds: 6));
       }));
   testWidgets('site_home_edit_tiles', (t) => shot(t, 'site_home_edit_tiles', const DashboardScreen(), prefs: sitePrefs(), act: (t) async {
         await _homeToEnd(t);

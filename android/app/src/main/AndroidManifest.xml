@@ -11,7 +11,10 @@
     <!-- Daily reminders that run on the phone (morning / night, set in Settings) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- Reminders at the exact minute. USE_EXACT_ALARM is granted at install on Android 13+,
+         so nobody has to turn on "Alarms & reminders". SCHEDULE_EXACT_ALARM covers Android 12. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <application
         android:label="Espere"
         android:name="${applicationName}"
