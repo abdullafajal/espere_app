@@ -98,6 +98,45 @@ class Rec {
     await tap(f.hitTestable(), after: after);
   }
 
+  /// Press on [f] (or [grab] away from its middle), wait [hold] ms, then move by [by] at a
+  /// finger's pace and let go. Long enough a hold picks a tile up; a short one pulls a handle.
+  Future<void> drag(
+    Finder f,
+    Offset by, {
+    int hold = 650,
+    int steps = 26,
+    int after = 900,
+    Offset grab = Offset.zero,
+  }) async {
+    expect(f, findsWidgets, reason: f.toString());
+    await settle();
+    final c = t.getCenter(f.last) + grab;
+    touch = c;
+    await wait(260);
+    down = true;
+    final g = await t.createGesture();
+    await g.down(c, timeStamp: now);
+    await wait(hold);
+    for (var i = 1; i <= steps; i++) {
+      await t.pump(_step);
+      now += _step;
+      final at = c + by * (Curves.easeInOut.transform(i / steps));
+      await g.moveTo(at, timeStamp: now);
+      touch = at;
+      await frame();
+    }
+    await wait(350);
+    await g.up(timeStamp: now);
+    down = false;
+    await wait(after);
+    touch = null;
+    await settle();
+  }
+
+  /// The lime handle on the picked tile or card, pulled by [by].
+  Future<void> pull(Offset by, {int after = 900}) =>
+      drag(find.byKey(const ValueKey('home-size-handle')), by, hold: 120, steps: 18, after: after);
+
   /// Press and hold (starts editing Home).
   Future<void> hold(Finder f, {int after = 900}) => tap(f, hold: 750, after: after);
 
@@ -208,20 +247,19 @@ void main() {
 
   testWidgets('edit', (t) async {
     final r = await start(t, 'edit', setUpHome);
-    r.say('Press and hold a tile to start editing');
+    r.say('Hold a tile: it lifts, then drag it');
     await r.wait(500);
     await r.scroll(300);
-    await r.hold(semStart('Daily average:'), after: 1000);
-    r.say('Wide: the tile gets a little chart');
-    await r.tap(sem('Wide'), after: 1100);
-    r.say('Move it down, or up');
-    await r.tap(sem('Move down'), after: 900);
-    await r.tap(sem('Move down'), after: 900);
-    r.say('Small again');
-    await r.tap(sem('Small'), after: 900);
-    r.say('Pick another tile and hide it');
+    await r.drag(semStart('Daily average:'), const Offset(0, 150), after: 1000);
+    r.say('Pull the lime handle out: Wide, then Large');
+    await r.pull(const Offset(70, 0), after: 1000);
+    await r.pull(const Offset(70, 0), after: 1100);
+    r.say('Push it back in to make it small');
+    await r.pull(const Offset(-110, 0), after: 1000);
+    r.say('Hide a tile, Undo brings it back');
     await r.tap(sem('Edit Left this month'), after: 800);
-    await r.tap(sem('Hide from Home'), after: 1100);
+    await r.tap(sem('Hide from Home'), after: 1300);
+    await r.tap(sem('Undo, show it again'), after: 1100);
     r.say('Tap Done when you are happy');
     await r.scroll(-300, at: const Offset(195, 300));
     await r.tap(find.text('Done'), after: 1500);
@@ -255,10 +293,10 @@ void main() {
     r.say('Press and hold the top card');
     await r.wait(500);
     await r.hold(find.text('You can spend'), after: 900);
-    r.say('Simple: just the number and one bar');
-    await r.tap(sem('Simple'), after: 1100);
-    r.say('Detailed: Month, Week and Today');
-    await r.tap(sem('Detailed'), after: 1000);
+    r.say('Push the handle up: Simple, just the number');
+    await r.pull(const Offset(0, -70), after: 1100);
+    r.say('Pull it down: Detailed, Month, Week and Today');
+    await r.pull(const Offset(0, 70), after: 1000);
     r.say('Change picks the big number');
     await r.tap(sem('Change the main number'), after: 900);
     await r.scroll(300, at: const Offset(195, 700));
@@ -278,13 +316,15 @@ void main() {
 
   testWidgets('cards', (t) async {
     final r = await start(t, 'cards', setUpHome);
-    r.say('Cards are edited the same way');
+    r.say('Cards move and resize the same way');
     await r.wait(400);
     await r.scroll(560);
     await r.hold(find.text('Where it\'s going'), after: 900);
-    r.say('Full shows everything, Short just a glance');
-    await r.tap(sem('Full'), after: 1200);
-    await r.tap(sem('Short'), after: 1000);
+    r.say('Pull the handle down: Full shows everything');
+    await r.pull(const Offset(0, 70), after: 1200);
+    r.say('Push it up: Short, just a glance');
+    await r.scroll(260, at: const Offset(195, 300), after: 300);
+    await r.pull(const Offset(0, -70), after: 1000);
     r.say('More options: style, what it shows, how many');
     await r.tap(sem('More options'), after: 900);
     await r.tap(find.text('Tiles').last, after: 900);

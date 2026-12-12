@@ -1477,3 +1477,35 @@ class HomeEditToolbar extends StatelessWidget {
     ),
   );
 }
+
+/// The ink bar after something is hidden: what went, and Undo to bring it back.
+class HomeUndoBar extends StatelessWidget {
+  final String text;
+  final VoidCallback onUndo;
+  const HomeUndoBar({super.key, required this.text, required this.onUndo});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+    decoration: BoxDecoration(
+      color: AppColors.dark,
+      borderRadius: BorderRadius.circular(26),
+      boxShadow: AppShadows.soft,
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.visibility_off_rounded, size: 18, color: AppColors.darkMuted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: Colors.white),
+          ),
+        ),
+        HomeToolButton(icon: Icons.undo_rounded, label: 'Undo', semantics: 'Undo, show it again', on: true, onTap: onUndo),
+      ],
+    ),
+  );
+}

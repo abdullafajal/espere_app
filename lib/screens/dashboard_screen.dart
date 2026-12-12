@@ -7,6 +7,7 @@ library;
 import '../widgets/morph_text.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show CustomSemanticsAction;
 import 'package:intl/intl.dart';
 import 'dart:math' as math;
 import '../theme/app_theme.dart';
@@ -125,6 +126,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   @override
   void dispose() {
+    _undoTimer?.cancel();
     _syncSub?.cancel();
     _autoSub?.cancel();
     _inboxSub?.cancel();
@@ -1802,7 +1804,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   /// A tile or card as Home shows it; [preview] says why a card is empty.
   Widget _item(DashboardData d, HomeLensData l, HomeStats s, HomeItem it, {bool preview = false}) {
     if (it.isTile) {
-      return HomeTileCard(spec: HomeLayout.tileSpec(it.tile!)!, value: s.value(it.tile!), wide: it.big);
+      return HomeTileCard(spec: HomeLayout.tileSpec(it.tile!)!, value: s.value(it.tile!), wide: it.big, large: it.large);
     }
     return preview ? _previewCard(d, l, it.block!) : _cardFor(d, l, it.block!);
   }
@@ -1833,6 +1835,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   void _stopEditing() => setState(() {
     _editing = false;
     _sel = null;
+    _hidden = null;
   });
 
   void _select(int i) => setState(() => _sel = _sel == i ? null : i);
@@ -1848,24 +1851,62 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     final to = i + by;
     if (to < 0 || to >= _layout.items.length) return;
     AppHaptics.land();
+    _moveTo(i, to);
+  }
+
+  /// A tile or card dropped somewhere else on the board (or moved by a screen reader).
+  void _moveTo(int from, int to) {
+    if (from == to) return;
     final list = [..._layout.items];
-    list.insert(to, list.removeAt(i));
+    list.insert(to, list.removeAt(from));
     _sel = to;
     _setItems(list);
   }
 
-  void _resize(int i, bool big) {
+  /// [size]: 0 small / short, 1 wide / full, 2 large (tiles).
+  void _resize(int i, int size) {
     final it = _layout.items[i];
-    if (it.big == big) return;
-    AppHaptics.tap();
-    _setItems([..._layout.items]..[i] = it.resized());
+    if (it.size == size) return;
+    _setItems([..._layout.items]..[i] = it.sized(size));
   }
+
+  /// What was just hidden, so it can come back.
+  ({HomeItem item, int at})? _hidden;
+  Timer? _undoTimer;
 
   void _hide(int i) {
     AppHaptics.tap();
     _sel = null;
+    _hidden = (item: _layout.items[i], at: i);
+    _undoTimer?.cancel();
+    _undoTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _hidden = null);
+    });
     _setItems([..._layout.items]..removeAt(i));
   }
+
+  void _undoHide() {
+    final h = _hidden;
+    if (h == null) return;
+    AppHaptics.tap();
+    _undoTimer?.cancel();
+    _hidden = null;
+    final list = [..._layout.items];
+    if (list.any((it) => it.id == h.item.id)) return setState(() {});
+    final at = h.at.clamp(0, list.length);
+    list.insert(at, h.item);
+    _sel = at;
+    _setItems(list);
+  }
+
+  static List<HomeSize> _sizesOf(HomeItem it) => [
+    for (var k = 0; k <= it.maxSize; k++) (name: HomeItem.sizeName(it.isTile, k), what: HomeItem.sizeWhat(it.isTile, k)),
+  ];
+
+  static const List<HomeSize> _topSizes = [
+    (name: 'Simple', what: 'Just the main number'),
+    (name: 'Detailed', what: 'With the bar and more'),
+  ];
 
   Future<void> _moreCard(int i, DashboardData d, HomeLensData l) async {
     final it = _layout.items[i];
@@ -1891,7 +1932,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
     if (v == null || !mounted) return;
     _setLayout(v);
-    AppToast.success(context, 'Home is set up. Press and hold any tile to change it.');
+    AppToast.success(context, 'Home is set up. Hold any tile to move it or change its size.');
   }
 
   Future<void> _openMain(HomeLensData l) async {
@@ -1938,7 +1979,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   Widget? _toolbar(DashboardData d, HomeLensData l) {
     final i = _sel;
-    if (!_editing || i == null) return null;
+    if (!_editing) return null;
+    final h = _hidden;
+    if (i == null) {
+      if (h == null) return null;
+      return HomeUndoBar(text: '${h.item.name} hidden', onUndo: _undoHide);
+    }
     if (i == _main) {
       return HomeEditToolbar(
         title: 'Main number',
@@ -1978,31 +2024,26 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
     if (i >= _layout.items.length) return null;
     final it = _layout.items[i];
-    final n = _layout.items.length;
+    final next = (it.size + 1) % (it.maxSize + 1);
     return HomeEditToolbar(
       title: it.name,
-      hint: it.isTile ? 'Tile' : 'Card',
+      hint: it.isTile ? 'Hold to move · pull the handle to resize' : 'Hold to move · pull the handle down',
       buttons: [
-        ...(it.isTile
-            ? _sizes('Small', Icons.crop_square_rounded, 'Wide', Icons.crop_16_9_rounded, it.big, (b) => _resize(i, b))
-            : _sizes('Short', Icons.short_text_rounded, 'Full', Icons.notes_rounded, it.big, (b) => _resize(i, b))),
         HomeToolButton(
-          icon: Icons.arrow_upward_rounded,
-          semantics: 'Move up',
-          onTap: i > 0 ? () => _move(i, -1) : null,
-        ),
-        HomeToolButton(
-          icon: Icons.arrow_downward_rounded,
-          semantics: 'Move down',
-          onTap: i < n - 1 ? () => _move(i, 1) : null,
+          icon: const [Icons.crop_square_rounded, Icons.crop_16_9_rounded, Icons.crop_landscape_rounded][it.size],
+          label: HomeItem.sizeName(it.isTile, it.size),
+          semantics: 'Size: ${HomeItem.sizeName(it.isTile, it.size)}. Tap for ${HomeItem.sizeName(it.isTile, next)}',
+          on: true,
+          onTap: () {
+            AppHaptics.tap();
+            _resize(i, next);
+          },
         ),
         if (!it.isTile)
-          HomeToolButton(icon: Icons.tune_rounded, semantics: 'More options', onTap: () => _moreCard(i, d, l)),
-        // A card has one more button (More options), so its Hide is the icon alone to leave
-        // room for Short / Full.
+          HomeToolButton(icon: Icons.tune_rounded, label: 'More', semantics: 'More options', onTap: () => _moreCard(i, d, l)),
         HomeToolButton(
           icon: Icons.visibility_off_rounded,
-          label: it.isTile ? 'Hide' : null,
+          label: 'Hide',
           semantics: 'Hide from Home',
           onTap: () => _hide(i),
         ),
@@ -2059,7 +2100,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                               text: 'Editing Home',
                               style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.text),
                             ),
-                            TextSpan(text: ' · tap a tile to change it'),
+                            TextSpan(text: ' · hold and drag to move, pull the lime handle to resize'),
                           ],
                         ),
                         textAlign: TextAlign.center,
@@ -2070,6 +2111,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                         label: 'the main number',
                         selected: _sel == _main,
                         onTap: () => _select(_main),
+                        axis: Axis.vertical,
+                        sizes: _topSizes,
+                        size: _layout.simple ? 0 : 1,
+                        onSize: (k) => _setLayout(_layout.withSimple(k == 0).copyWith(setUp: true)),
                         child: lensCard,
                       ),
                       const SizedBox(height: 6),
@@ -2100,21 +2145,29 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                   child: HomeBoard(
                     items: items,
                     gap: _editing ? 12 : 10,
+                    editing: _editing,
+                    onLift: (i) => _startEditing(i),
+                    onMove: _moveTo,
+                    liftBuilder: (it, i) => _item(d, lens, stats, it, preview: _editing),
                     builder:
                         (it, i) =>
                             _editing
                                 ? HomeSelectFrame(
-                                  key: ValueKey('edit-${it.id}'),
                                   label: it.name,
                                   selected: _sel == i,
                                   onTap: () => _select(i),
+                                  axis: it.isTile ? Axis.horizontal : Axis.vertical,
+                                  sizes: _sizesOf(it),
+                                  size: it.size,
+                                  onSize: (k) => _resize(i, k),
+                                  actions: {
+                                    if (i > 0) const CustomSemanticsAction(label: 'Move up'): () => _move(i, -1),
+                                    if (i < items.length - 1)
+                                      const CustomSemanticsAction(label: 'Move down'): () => _move(i, 1),
+                                  },
                                   child: _item(d, lens, stats, it, preview: true),
                                 )
-                                : GestureDetector(
-                                  key: ValueKey('item-${it.id}'),
-                                  onLongPress: () => _startEditing(i),
-                                  child: _item(d, lens, stats, it),
-                                ),
+                                : _item(d, lens, stats, it),
                   ),
                 ),
               ),
@@ -2163,7 +2216,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                     child: child,
                   ),
                 ),
-            child: toolbar == null ? const SizedBox.shrink() : KeyedSubtree(key: ValueKey(_sel), child: toolbar),
+            child:
+                toolbar == null
+                    ? const SizedBox.shrink()
+                    : KeyedSubtree(key: ValueKey(_sel ?? 'undo'), child: toolbar),
           ),
         ),
       ],

@@ -57,19 +57,31 @@ the app must look and behave the same everywhere. Read this before touching UI.
 ### Customise Home
 - Home is the top card (the main number), Add expense, then a **board** the person sets up
   (`HomeLayout.items`, `lib/services/home_layout.dart`, saved on the phone, no server change):
-  number tiles (`HomeTileSpec`, small or wide) and cards (`HomeCardConfig`, short or full via
-  `HomeLayout.blockConfig`). `HomeBoard` (`lib/widgets/home_tiles.dart`) puts small tiles two to a
-  row and lets a later small tile fill a gap. Old saved layouts (cards only) load as full cards.
+  number tiles (`HomeTileSpec`: Small, Wide or Large, `HomeItem.size` 0 / 1 / 2) and cards
+  (`HomeCardConfig`, Short or Full via `HomeLayout.blockConfig`). `HomeBoard`
+  (`lib/widgets/home_tiles.dart`) puts two small tiles that sit next to each other in one row; a
+  small tile next to anything else sits alone. Things stay where the person drags them (no
+  auto-filling of gaps). Layouts saved before (`v` < 3) load with `HomeBoardRows.packed`, so they
+  look the same. Old saved layouts (cards only) load as full cards.
 - Tiles are one number each, with words saying what it is and the question it answers; their
   numbers come from `HomeStats` (`lib/services/home_stats.dart`: phone entries with the server's six
-  months laid over them). Wide tiles add a small bar chart (`TileSparkPainter`). Saving tiles that
+  months laid over them). Wide tiles add a small bar chart beside the number, Large a bigger one under
+  it (`TileSparkPainter`, `fill`). Saving tiles that
   are good news are lime. No income: the tile says "Add …'s income to see this.", never a share.
 - First time: a "Make Home yours" invite opens `showHomeSetup` (what it's for → `HomeLayout.packs`,
   the main number with Simple / Detailed, then the tiles). "Keep this" hides the invite.
-- Editing: "Edit Home" at the bottom, or press and hold anything. Tap a tile, card, the main number or
-  the Add expense row to pick it (`HomeSelectFrame`); the ink `HomeEditToolbar` above the nav has
-  Small / Wide (Short / Full, Simple / Detailed), move up / down, hide, and More for the detailed
-  editors (`showCardEditor`, `showTopCardEditor`, `showBarsEditor`). "Add a tile or card" opens
+- Editing (like phone widgets): press and hold any tile or card and it lifts (a little bigger, a
+  shadow, one haptic) and follows the finger; the others slide out of its way (`_Slot`, spring) and a
+  dashed spot shows where it lands; near the top or bottom the page scrolls. Home enters editing on
+  that same hold, and scrolls by the frames it adds so the spot stays under the finger. "Edit Home" at
+  the bottom also starts it. Tap a tile, card, the main number or the Add expense row to pick it
+  (`HomeSelectFrame`): a **lime handle** sits on its edge (tiles: right edge, out for Wide then Large,
+  in for Small; cards and the top card: bottom edge, down for Full / Detailed, up for Short / Simple),
+  one step per `HomeSelectFrame.step`, a haptic tick per step and the size in the frame's tag
+  ("Wide · Whole row, with a chart"); tapping the handle goes to the next size. The ink
+  `HomeEditToolbar` above the nav is slim: the size (tap for the next), More (cards: `showCardEditor`;
+  top card: Change and `showTopCardEditor`) and Hide. Hide shows "… hidden · Undo" (`HomeUndoBar`) for
+  5 s. Move up / Move down are screen-reader actions on each frame. "Add a tile or card" opens
   `showTileGallery` (tabs by question, real previews, tap to add or take off). Done replaces the bell.
 - The top card (Month / Week / Today) and Add expense always stay first. The bell stays as it is
   (lime circle, ink dot, no count).
