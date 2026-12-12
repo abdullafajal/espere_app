@@ -1083,6 +1083,8 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
         label: widget.label,
         customSemanticsActions: widget.actions,
         child: Stack(
+          // Passes the row's height on, so a tile next to a taller one fills its place too.
+          fit: StackFit.passthrough,
           clipBehavior: Clip.none,
           children: [
             Padding(
