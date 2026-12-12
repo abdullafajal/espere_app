@@ -153,66 +153,106 @@ void main() {
     return shot(t, 'budgets_many', const BudgetsScreen(), prefs: prefs, size: const Size(390, 1500));
   });
   testWidgets('home_near_limit', (t) => shot(t, 'home_near_limit', const DashboardScreen(), prefs: _nearLimitPrefs(), size: const Size(390, 2600)));
-  // Home with budgets over and close, at phone size (the website's Home shot).
-  // Customise Home: edit mode, the card editor, and two ready-made layouts.
-  testWidgets('home_edit', (t) => shot(t, 'home_edit', const DashboardScreen(), prefs: _nearLimitPrefs(),
-      size: const Size(390, 2800), act: (t) async {
+  // Edit Home: picking a tile shows the toolbar; picking a card, Short / Full and More.
+  Future<void> startEdit(WidgetTester t) async {
     await _homeToEnd(t);
-    await t.tap(find.text('Customise Home'));
+    await t.tap(find.text('Edit Home'));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     _homeScroll(t).position.jumpTo(0);
     await t.pump(const Duration(milliseconds: 300));
+  }
+  testWidgets('home_edit', (t) => shot(t, 'home_edit', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 2400), act: (t) async {
+    await startEdit(t);
+    await t.tap(find.bySemanticsLabel('Edit Daily average'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+  }));
+  testWidgets('home_edit_main', (t) => shot(t, 'home_edit_main', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 900), act: (t) async {
+    await startEdit(t);
+    await t.tap(find.bySemanticsLabel('Edit the main number'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
   }));
   testWidgets('home_editor', (t) => shot(t, 'home_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
-      size: const Size(390, 900), act: (t) async {
+      size: const Size(390, 1000), act: (t) async {
+    await startEdit(t);
     await _homeToEnd(t);
-    await t.tap(find.text('Customise Home'));
+    await t.tap(find.bySemanticsLabel('Edit Worth knowing'));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 400));
-    _homeScroll(t).position.jumpTo(0);
-    await t.pump(const Duration(milliseconds: 300));
-    await t.tap(find.text('Style & data').at(1));
-    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.bySemanticsLabel('More options'));
+    await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
   }));
-  // The top card editor (Style & data on the top card), and the greeting / Add expense one.
-  testWidgets('home_top_editor', (t) => shot(t, 'home_top_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
-      size: const Size(390, 900), act: (t) async {
+  testWidgets('home_gallery', (t) => shot(t, 'home_gallery', const DashboardScreen(), prefs: _nearLimitPrefs(),
+      size: const Size(390, 1000), act: (t) async {
+    await startEdit(t);
     await _homeToEnd(t);
-    await t.tap(find.text('Customise Home'));
-    await t.pump(const Duration(milliseconds: 400));
-    _homeScroll(t).position.jumpTo(0);
-    await t.pump(const Duration(milliseconds: 300));
-    await t.tap(find.text('Style & data').first);
-    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Add a tile or card'));
+    await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Saving').last);
+    await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
   }));
-  testWidgets('home_bars_editor', (t) => shot(t, 'home_bars_editor', const DashboardScreen(), prefs: _nearLimitPrefs(),
-      size: const Size(390, 900), act: (t) async {
-    await _homeToEnd(t);
-    await t.tap(find.text('Customise Home'));
-    await t.pump(const Duration(milliseconds: 400));
-    _homeScroll(t).position.jumpTo(0);
-    await t.pump(const Duration(milliseconds: 300));
-    await t.tap(find.text('Style & data').at(1));
-    await t.pump(const Duration(milliseconds: 600));
-  }));
-  // Top card looks: white with a pace line, week as dots, compact today.
-  final tops = {
-    'white_line': const HomeTopConfig(color: 'white', picture: 'line', number: 'left', tiles: ['avg', 'vs', 'byend']),
-    'bars_kept': const HomeTopConfig(picture: 'bars', number: 'kept', tiles: ['left', 'income']),
-    'week_dots': const HomeTopConfig(weekStyle: 'dots', color: 'white'),
-    'compact': const HomeTopConfig(size: 'compact', views: [0, 2]),
-  };
-  for (final e in tops.entries) {
-    testWidgets('home_top_${e.key}', (t) => shot(t, 'home_top_${e.key}', const DashboardScreen(), size: const Size(390, 900), prefs: {
+  // The setup: the invite, then its three steps.
+  for (final step in [0, 1, 2]) {
+    testWidgets('home_setup_$step', (t) => shot(t, 'home_setup_$step', const DashboardScreen(), prefs: _nearLimitPrefs(),
+        size: const Size(390, 1000), act: (t) async {
+      await t.tap(find.text('Set up Home'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      if (step > 0) {
+        await t.tap(find.text('Save more'));
+        await t.pump(const Duration(milliseconds: 200));
+        await t.tap(find.text('Next'));
+        await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      }
+      if (step > 1) {
+        await t.tap(find.text('Next'));
+        await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      }
+    }));
+  }
+  testWidgets('home_insights_list', (t) => shot(t, 'home_insights_list', const DashboardScreen(), size: const Size(390, 900), prefs: {
+        ..._nearLimitPrefs(),
+        'home_layout': jsonEncode(HomeLayout(setUp: true, items: [
+          HomeItem.block(HomeLayout.card('insights', style: 'list', count: 4, show: {'habit': false}), big: true),
+        ]).toJson()),
+      }, act: (t) async {
+        await _homeToEnd(t);
+        await t.pump(const Duration(milliseconds: 600));
+      }));
+  // Each pack from the setup, and every tile wide.
+  for (final p in HomeLayout.packs) {
+    testWidgets('home_pack_${p.id}', (t) => shot(t, 'home_pack_${p.id}', const DashboardScreen(), size: const Size(390, 2000), prefs: {
           ..._nearLimitPrefs(),
-          'home_layout': jsonEncode(HomeLayout.standard.copyWith(top: e.value, lens: e.key == 'week_dots' ? 1 : 0).toJson()),
+          'home_layout': jsonEncode(p.layout.toJson()),
         }));
   }
-  for (final id in ['numbers', 'saver', 'everyday', 'minimal']) {
-    testWidgets('home_$id', (t) => shot(t, 'home_$id', const DashboardScreen(), size: const Size(390, 2600), prefs: {
-          ..._nearLimitPrefs(),
-          'home_layout': jsonEncode(HomeLayout.presets.firstWhere((p) => p.id == id).layout.toJson()),
-        }));
-  }
+  testWidgets('home_tiles_all', (t) => shot(t, 'home_tiles_all', const DashboardScreen(), size: const Size(390, 3600), prefs: {
+        ..._nearLimitPrefs(),
+        'home_layout': jsonEncode(HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: [
+          for (final s in HomeLayout.tiles) HomeLayout.tile(s.id, wide: HomeLayout.tiles.indexOf(s) % 3 == 0),
+        ]).toJson()),
+      }));
+  // An old saved Home (cards only) and the compact top card.
+  testWidgets('home_old_layout', (t) => shot(t, 'home_old_layout', const DashboardScreen(), size: const Size(390, 1600), prefs: {
+        ..._nearLimitPrefs(),
+        'home_layout': jsonEncode({
+          'lens': 0,
+          'cards': [
+            {'id': 'pace', 'style': 'bars'},
+            {'id': 'recent', 'style': 'compact', 'count': 3},
+          ],
+          'top': {'color': 'white', 'number': 'left'},
+        }),
+      }));
   testWidgets('home_site', (t) => shot(t, 'home_site', const DashboardScreen(), prefs: _nearLimitPrefs()));
   // Home scrolled to the end (Recent, Worth knowing), for the website.
   testWidgets('home_insights', (t) => shot(t, 'home_insights', const DashboardScreen(), prefs: _nearLimitPrefs(), act: (t) async {

@@ -55,21 +55,27 @@ the app must look and behave the same everywhere. Read this before touching UI.
   Never shame: missed days are grey, never a warning colour.
 
 ### Customise Home
-- Home is a list of cards the person sets up (`HomeLayout`, `lib/services/home_layout.dart`,
-  saved on the phone, no server change): order, hidden/added cards, each card's style, which
-  data it shows and how many rows. Ready-made layouts live in `HomeLayout.presets`.
-- The top card (Month / Week / Today) and Add expense always stay first. Every part of Home can be
-  changed: the top card (`HomeTopConfig`: ink or white (`LensInk`), full or compact, which tabs and
-  the one it opens on, Month's big number / picture / tiles / chips, Week's style and lines, Today's
-  bar, timeline and Done) through `showTopCardEditor`, and the greeting and Add expense row
-  (`HomeBarsConfig`) through `showBarsEditor`. Old saved layouts load with the defaults.
-- The bell stays as it is (lime circle, ink dot, no count).
-- "Customise Home" sits at the bottom of Home; pressing and holding a card also starts editing.
-  While editing, Done replaces the bell. Editor: `showCardEditor` (`home_customise.dart`) with a
-  live preview, Style tiles, "How many" pills and on/off rows.
-- A new card: add its `HomeCardSpec` (styles, fields, counts), draw it from `HomeCardConfig`
-  (`config.style`, `config.on('field')`, `config.count`) and add it to `_cardFor` in the
-  dashboard. New card widgets go in `lib/widgets/home_cards.dart` and follow every rule here.
+- Home is the top card (the main number), Add expense, then a **board** the person sets up
+  (`HomeLayout.items`, `lib/services/home_layout.dart`, saved on the phone, no server change):
+  number tiles (`HomeTileSpec`, small or wide) and cards (`HomeCardConfig`, short or full via
+  `HomeLayout.blockConfig`). `HomeBoard` (`lib/widgets/home_tiles.dart`) puts small tiles two to a
+  row and lets a later small tile fill a gap. Old saved layouts (cards only) load as full cards.
+- Tiles are one number each, with words saying what it is and the question it answers; their
+  numbers come from `HomeStats` (`lib/services/home_stats.dart`: phone entries with the server's six
+  months laid over them). Wide tiles add a small bar chart (`TileSparkPainter`). Saving tiles that
+  are good news are lime. No income: the tile says "Add …'s income to see this.", never a share.
+- First time: a "Make Home yours" invite opens `showHomeSetup` (what it's for → `HomeLayout.packs`,
+  the main number with Simple / Detailed, then the tiles). "Keep this" hides the invite.
+- Editing: "Edit Home" at the bottom, or press and hold anything. Tap a tile, card, the main number or
+  the Add expense row to pick it (`HomeSelectFrame`); the ink `HomeEditToolbar` above the nav has
+  Small / Wide (Short / Full, Simple / Detailed), move up / down, hide, and More for the detailed
+  editors (`showCardEditor`, `showTopCardEditor`, `showBarsEditor`). "Add a tile or card" opens
+  `showTileGallery` (tabs by question, real previews, tap to add or take off). Done replaces the bell.
+- The top card (Month / Week / Today) and Add expense always stay first. The bell stays as it is
+  (lime circle, ink dot, no count).
+- A new tile: add a `HomeTileSpec` and its case in `HomeStats.value`. A new card: add its
+  `HomeCardSpec`, its short / full looks in `blockConfig`, draw it from `HomeCardConfig` and add it to
+  `_cardFor` in the dashboard and the gallery's card list.
 
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
