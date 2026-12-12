@@ -132,6 +132,9 @@ class Rec {
 
 Future<Rec> start(WidgetTester t, String clip, HomeLayout layout) async {
   debugDisableShadows = false;
+  // --dart-define=ACCENT=i records in that app colour (the website swaps clips by colour).
+  const accent = int.fromEnvironment('ACCENT', defaultValue: -1);
+  if (accent >= 0) AppAccent.debugIndex = accent;
   SharedPreferences.setMockInitialValues({...baseCache(), 'home_layout': jsonEncode(layout.toJson())});
   t.view.devicePixelRatio = 2;
   t.view.physicalSize = const Size(780, 1688);
