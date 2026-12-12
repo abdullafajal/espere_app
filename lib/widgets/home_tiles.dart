@@ -710,39 +710,45 @@ class _Lifted extends StatelessWidget {
 /// One size a tile or card can take: its name and what it shows.
 typedef HomeSize = ({String name, String what});
 
-/// A tile or card while Home is being edited: a dashed outline, ink and a little tag once
-/// picked. What's inside can't be pressed; a tap picks it.
+/// A tile or card while Home is being edited, like a phone's quick panel in edit mode: a soft
+/// ring around it, a minus in the top-left corner to take it off ([onRemove]), an "Edit" chip
+/// in the middle for its options ([onEdit]) and a resize handle hugging its edge (the right
+/// edge with [Axis.horizontal], the bottom with [Axis.vertical]).
 ///
-/// Once picked, a round handle sits in its bottom-right corner. Pull it down or out and an
-/// outline stretches with the finger, saying the size it will take ("Wide · Whole row, with a
-/// chart"); let go and it takes that size. Push it up or in for smaller. A tap on the handle
-/// gives the next size. Anything that starts on the handle is a resize (the page doesn't
-/// scroll and the item isn't picked up).
+/// Pull the handle out (right or down) and an outline stretches with the finger, saying the size
+/// it will take ("Wide · Whole row, with a chart"); let go and it takes that size. Push it in for
+/// smaller. A tap on the handle gives the next size. Anything that starts on the handle is a
+/// resize (the page doesn't scroll and the item isn't picked up).
 class HomeSelectFrame extends StatefulWidget {
   final Widget child;
-  final bool selected;
-  final VoidCallback onTap;
   final String label;
   final List<HomeSize> sizes;
   final int size;
   final ValueChanged<int>? onSize;
+  final Axis axis;
+  final VoidCallback? onRemove;
+  final VoidCallback? onEdit;
 
   /// Extra actions for screen readers (Move up, Move down).
   final Map<CustomSemanticsAction, VoidCallback> actions;
   const HomeSelectFrame({
     super.key,
     required this.child,
-    required this.selected,
-    required this.onTap,
     required this.label,
     this.sizes = const [],
     this.size = 0,
     this.onSize,
+    this.axis = Axis.horizontal,
+    this.onRemove,
+    this.onEdit,
     this.actions = const {},
   });
 
-  /// How far to pull (down plus right) for one size step.
+  /// How far to pull (right plus down) for one size step.
   static const step = 48.0;
+
+  /// Room around the item for the ring, the minus and the handle.
+  static const pad = 7.0;
 
   @override
   State<HomeSelectFrame> createState() => _HomeSelectFrameState();
@@ -773,7 +779,7 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     });
   }
 
-  /// Down or right is bigger, up or left smaller, one size per [HomeSelectFrame.step].
+  /// Right or down is bigger, left or up smaller, one size per [HomeSelectFrame.step].
   int _targetFor(Offset p) {
     final d = p.dx + p.dy;
     final steps = (d.abs() / HomeSelectFrame.step).floor() * (d < 0 ? -1 : 1);
@@ -821,65 +827,101 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
   }
 
   Widget _handle() {
+    final h = widget.axis == Axis.horizontal;
     final at = widget.size;
     final next = (at + 1) % widget.sizes.length;
-    return Positioned(
-      right: -2,
-      bottom: -2,
-      child: Semantics(
-        button: true,
-        label: 'Size: ${widget.sizes[at].name}. Tap for ${widget.sizes[next].name}',
-        excludeSemantics: true,
-        child: RawGestureDetector(
-          key: const ValueKey('home-size-handle'),
+    final touch = Semantics(
+      button: true,
+      label: 'Size: ${widget.sizes[at].name}. Tap for ${widget.sizes[next].name}',
+      excludeSemantics: true,
+      child: RawGestureDetector(
+        key: const ValueKey('home-size-handle'),
+        behavior: HitTestBehavior.opaque,
+        // Wins straight away: no scrolling or picking up from here.
+        gestures: {
+          EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+            EagerGestureRecognizer.new,
+            (_) {},
+          ),
+        },
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          // Wins straight away: no scrolling, picking up or tapping the frame from here.
-          gestures: {
-            EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
-              EagerGestureRecognizer.new,
-              (_) {},
-            ),
-          },
-          child: Listener(
-            onPointerDown: _start,
-            onPointerMove: _move,
-            onPointerUp: _end,
-            onPointerCancel: (_) => _stop(),
-            child: SizedBox(
-              width: 50,
-              height: 50,
-              child: Align(
-                alignment: const Alignment(0.55, 0.55),
-                child: AnimatedScale(
-                  scale: _pulling ? 1.15 : 1,
-                  duration: const Duration(milliseconds: 160),
-                  curve: AppMotion.easeOut,
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.dark, width: 2),
-                      boxShadow: AppShadows.soft,
-                    ),
-                    child: const Icon(Icons.open_in_full_rounded, size: 15, color: AppColors.dark),
-                  ),
-                ),
-              ),
+          onPointerDown: _start,
+          onPointerMove: _move,
+          onPointerUp: _end,
+          onPointerCancel: (_) => _stop(),
+          child: SizedBox(
+            width: h ? 44 : 84,
+            height: h ? 44 : 30,
+            child: AnimatedScale(
+              scale: _pulling ? 1.15 : 1,
+              alignment: h ? Alignment.bottomRight : Alignment.bottomCenter,
+              duration: const Duration(milliseconds: 160),
+              curve: AppMotion.easeOut,
+              child: CustomPaint(painter: _EdgeHandlePainter(h, _pulling ? AppColors.accent : AppColors.dark)),
             ),
           ),
         ),
       ),
     );
+    return h
+        ? Positioned(right: -6, bottom: -6, child: touch)
+        : Positioned(left: 0, right: 0, bottom: -6, child: Center(child: touch));
   }
+
+  Widget _minus() => Positioned(
+    left: 0,
+    top: 0,
+    child: Semantics(
+      container: true,
+      button: true,
+      label: 'Hide ${widget.label}',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: widget.onRemove,
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(color: AppColors.card, shape: BoxShape.circle, boxShadow: AppShadows.soft),
+          child: const Icon(Icons.remove_rounded, size: 18, color: AppColors.dark),
+        ),
+      ),
+    ),
+  );
+
+  Widget _editChip() => Positioned(
+    right: 0,
+    top: 0,
+    child: Semantics(
+      container: true,
+      button: true,
+      label: 'Edit ${widget.label}',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: widget.onEdit,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
+          decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(14), boxShadow: AppShadows.soft),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.edit_rounded, size: 14, color: AppColors.dark),
+              SizedBox(width: 5),
+              Text('Edit', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.dark)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// The outline that stretches with the finger, above everything, with the size it will take.
   Widget _ghostView(BuildContext overlayContext) {
     final box = context.findRenderObject();
     final over = Overlay.of(context).context.findRenderObject();
     if (box is! RenderBox || over is! RenderBox || !box.hasSize) return const SizedBox.shrink();
-    final rect = (over.globalToLocal(box.localToGlobal(Offset.zero)) & box.size).deflate(4);
+    final rect = (over.globalToLocal(box.localToGlobal(Offset.zero)) & box.size).deflate(HomeSelectFrame.pad);
     final board = HomeBoardScope.maybeOf(context)?.rect();
     final maxRight = board != null ? over.globalToLocal(board.topRight).dx : over.size.width - 16;
     final g = Rect.fromLTRB(
@@ -927,98 +969,100 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
 
   @override
   Widget build(BuildContext context) {
-    final sized = _canSize && widget.selected;
-    final tag =
-        sized && _showSize ? '${widget.sizes[widget.size].name} · ${widget.sizes[widget.size].what}' : 'Editing';
+    const p = HomeSelectFrame.pad;
     return OverlayPortal(
       controller: _ghost,
       overlayChildBuilder: _ghostView,
       child: Semantics(
-        button: true,
-        selected: widget.selected,
-        label: 'Edit ${widget.label}',
+        container: true,
+        label: widget.label,
         customSemanticsActions: widget.actions,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            AppHaptics.tap();
-            widget.onTap();
-          },
-          child: AnimatedScale(
-            scale: widget.selected ? 0.98 : 1,
-            duration: const Duration(milliseconds: 220),
-            curve: AppMotion.easeOut,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Stack(
-                clipBehavior: Clip.none,
-                fit: StackFit.passthrough,
-                children: [
-                  IgnorePointer(child: ExcludeSemantics(child: widget.child)),
-                  Positioned(
-                    left: -4,
-                    top: -4,
-                    right: -4,
-                    bottom: -4,
-                    child: IgnorePointer(child: CustomPaint(painter: _FramePainter(widget.selected))),
-                  ),
-                  Positioned(
-                    top: -12,
-                    right: 12,
-                    left: 12,
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: AnimatedOpacity(
-                        opacity: widget.selected ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        curve: AppMotion.easeOut,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(99)),
-                          child: Text(
-                            tag,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.accent),
-                          ),
-                        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(p),
+              child: IgnorePointer(child: ExcludeSemantics(child: widget.child)),
+            ),
+            Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _FramePainter()))),
+            if (widget.onEdit != null) _editChip(),
+            if (_canSize) _handle(),
+            if (widget.onRemove != null) _minus(),
+            Positioned(
+              top: -6,
+              left: 40,
+              right: 40,
+              child: Center(
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _showSize ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: AppMotion.easeOut,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(99)),
+                      child: Text(
+                        _canSize ? '${widget.sizes[widget.size].name} · ${widget.sizes[widget.size].what}' : '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.accent),
                       ),
                     ),
                   ),
-                  if (sized) _handle(),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
+/// The soft ring around an item while editing.
 class _FramePainter extends CustomPainter {
-  final bool selected;
-  _FramePainter(this.selected);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = RRect.fromRectAndRadius((Offset.zero & size).deflate(2), const Radius.circular(28));
+    canvas.drawRRect(
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = KitColors.light(3).withValues(alpha: 0.7),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter o) => false;
+}
+
+/// The resize handle, shaped by where it sits: on a corner (tiles, which grow both ways) it
+/// bends with the corner; on the bottom side (cards) it is a straight bar.
+class _EdgeHandlePainter extends CustomPainter {
+  final bool corner;
+  final Color color;
+  _EdgeHandlePainter(this.corner, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius((Offset.zero & size).deflate(1.25), const Radius.circular(26));
     final p =
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = selected ? 2.5 : 2
-          ..color = selected ? AppColors.dark : KitColors.light(3);
-    if (selected) {
-      canvas.drawRRect(r, p);
-      return;
-    }
-    for (final m in (Path()..addRRect(r)).computeMetrics()) {
-      for (var t = 0.0; t < m.length; t += 10) {
-        canvas.drawPath(m.extractPath(t, t + 5), p);
-      }
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 4.5
+          ..color = color;
+    if (corner) {
+      // Same centre as the ring's corner (the box sits 6 past the frame, the ring 2 inside it,
+      // radius 28), a little further out so it hugs the ring.
+      final c = Offset(size.width - 36, size.height - 36);
+      canvas.drawArc(Rect.fromCircle(center: c, radius: 32), 0.1 * math.pi, 0.3 * math.pi, false, p);
+    } else {
+      final y = size.height / 2;
+      canvas.drawLine(Offset(size.width / 2 - 20, y), Offset(size.width / 2 + 20, y), p);
     }
   }
 
   @override
-  bool shouldRepaint(_FramePainter o) => o.selected != selected;
+  bool shouldRepaint(_EdgeHandlePainter o) => o.color != color || o.corner != corner;
 }

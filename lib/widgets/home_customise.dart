@@ -1509,3 +1509,73 @@ class HomeUndoBar extends StatelessWidget {
     ),
   );
 }
+
+// ─── Edit mode: small choice sheets ─────────────────────────────────────────
+
+/// One row in a [showHomeChoices] sheet.
+typedef HomeChoice = ({IconData icon, String label, String hint});
+
+/// A short list of choices (Home settings, the main number's Edit). Returns the picked
+/// index, or null when closed.
+Future<int?> showHomeChoices(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String about,
+  required List<HomeChoice> choices,
+}) => showModalBottomSheet<int>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder:
+      (c) => _sheetShell(
+        c,
+        children: [
+          _grab(),
+          _title(icon, title, about),
+          const SizedBox(height: 14),
+          for (var i = 0; i < choices.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                button: true,
+                label: choices[i].label,
+                excludeSemantics: true,
+                child: SpringPress(
+                  onTap: () => Navigator.pop(c, i),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
+                          child: Icon(choices[i].icon, size: 19, color: AppColors.dark),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(choices[i].label, style: AppText.rowTitle),
+                              const SizedBox(height: 2),
+                              Text(choices[i].hint, style: AppText.rowSub),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+        actions: _button('Close', () => Navigator.pop(c), primary: false),
+      ),
+);

@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import '../widgets/morph_text.dart';
 import 'api_service.dart';
+import 'home_layout_sync.dart';
 import 'cache_service.dart';
 import 'connectivity_service.dart';
 import '../models/transaction.dart';
@@ -67,6 +68,7 @@ class SyncService {
         _pullBudgets(),
         _pullSavings(),
         _pullReports(),
+        HomeLayoutSync.pull(),
       ]);
       debugPrint('[SyncService] Successfully pulled all data.');
     } catch (e) {
@@ -258,6 +260,12 @@ class SyncService {
           case 'budget_overall':
             final res = await ApiService.setOverallBudget(data?['amount']?.toString() ?? '0');
             success = res.isSuccess;
+            resultData = null;
+            break;
+          case HomeLayoutSync.entity:
+            final l = data?['layout'];
+            final res = l is Map ? await ApiService.saveHomeLayout(Map<String, dynamic>.from(l)) : null;
+            success = res?.isSuccess ?? true;
             resultData = null;
             break;
           case 'profile':

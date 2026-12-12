@@ -4,6 +4,8 @@ library;
 
 import '../widgets/ui_kit.dart';
 import 'package:flutter/material.dart';
+import '../services/home_layout.dart';
+import '../services/home_layout_sync.dart';
 import 'package:share_plus/share_plus.dart';
 import '../theme/motion.dart';
 import '../widgets/morph_text.dart';
@@ -50,6 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _theme = 'light';
   bool _emailReminders = true;
   bool _shredderAnimation = true;
+  bool _homeLocked = false;
   bool _budgetAlerts = true;
   bool _autoTrackOn = false;
   bool _autoTrackAvailable = false;
@@ -72,6 +75,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadReminders();
     _loadAutoTrack();
     _loadIconName();
+    HomeLayout.load().then((l) {
+      if (mounted) setState(() => _homeLocked = l.locked);
+    });
   }
 
   Future<void> _loadAutoTrack() async {
@@ -205,6 +211,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await AutoExpenseService.turnOffAndDeleteLocalData();
     await ApiService.logout();
     await CacheService.clearAll();
+    // The next person to log in gets their own Home from the server.
+    await HomeLayout.clear();
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
@@ -1055,6 +1063,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                           ]),
                           _group('Look', [
+                            _row(
+                              icon: _homeLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                              label: 'Lock Home layout',
+                              hint: _homeLocked ? 'Home stays as it is. Unlock to change it' : 'Stops Home from being changed',
+                              on: _homeLocked,
+                              onTap: () async {
+                                AppHaptics.tap();
+                                setState(() => _homeLocked = !_homeLocked);
+                                await HomeLayoutSync.setLocked(_homeLocked);
+                              },
+                            ),
                             _row(
                               icon: Icons.palette_rounded,
                               label: 'App colour',

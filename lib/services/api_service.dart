@@ -663,6 +663,31 @@ class ApiService {
     }
   }
 
+  /// The Home layout kept on the server (null data when none is saved yet).
+  static Future<ApiResult<Map<String, dynamic>?>> getHomeLayout() async {
+    try {
+      final url = await _url('/api/home-layout/');
+      final response = await _Http.get(Uri.parse(url), headers: await _headers());
+      if (response.statusCode != 200) return ApiResult(error: 'Could not load the Home layout.');
+      final data = jsonDecode(response.body);
+      final l = data is Map ? data['layout'] : null;
+      return ApiResult(data: l is Map ? Map<String, dynamic>.from(l) : null);
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
+  static Future<ApiResult<void>> saveHomeLayout(Map<String, dynamic> layout) async {
+    try {
+      final url = await _url('/api/home-layout/');
+      final response = await _Http.put(Uri.parse(url), headers: await _headers(), body: jsonEncode({'layout': layout}));
+      if (response.statusCode == 200) return ApiResult(data: null);
+      return ApiResult(error: 'Could not save the Home layout.');
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
   static Future<ApiResult<void>> deleteBudget(int id) async {
     try {
       final url = await _url('/api/budgets/$id/');

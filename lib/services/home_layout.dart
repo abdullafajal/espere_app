@@ -498,12 +498,16 @@ class HomeLayout {
   /// "Set up your Home" invite no longer shows.
   final bool setUp;
 
+  /// Locked in Settings: Home can't be edited (no press and hold, no Edit Home).
+  final bool locked;
+
   const HomeLayout({
     this.lens = 0,
     required this.items,
     this.top = const HomeTopConfig(),
     this.bars = const HomeBarsConfig(),
     this.setUp = false,
+    this.locked = false,
   });
 
   /// The view the top card opens on, among the tabs it has.
@@ -811,14 +815,21 @@ class HomeLayout {
     ]),
   ];
 
-  HomeLayout copyWith({int? lens, List<HomeItem>? items, HomeTopConfig? top, HomeBarsConfig? bars, bool? setUp}) =>
-      HomeLayout(
-        lens: lens ?? this.lens,
-        items: items ?? this.items,
-        top: top ?? this.top,
-        bars: bars ?? this.bars,
-        setUp: setUp ?? this.setUp,
-      );
+  HomeLayout copyWith({
+    int? lens,
+    List<HomeItem>? items,
+    HomeTopConfig? top,
+    HomeBarsConfig? bars,
+    bool? setUp,
+    bool? locked,
+  }) => HomeLayout(
+    lens: lens ?? this.lens,
+    items: items ?? this.items,
+    top: top ?? this.top,
+    bars: bars ?? this.bars,
+    setUp: setUp ?? this.setUp,
+    locked: locked ?? this.locked,
+  );
 
   bool has(String id) => items.any((i) => i.id == id);
 
@@ -829,6 +840,7 @@ class HomeLayout {
   bool sameAs(HomeLayout o) =>
       lens == o.lens &&
       setUp == o.setUp &&
+      locked == o.locked &&
       top.key == o.top.key &&
       bars.key == o.bars.key &&
       items.length == o.items.length &&
@@ -841,6 +853,7 @@ class HomeLayout {
     'top': top.toJson(),
     'bars': bars.toJson(),
     'setUp': setUp,
+    if (locked) 'locked': true,
   };
 
   static HomeLayout fromJson(Object? j) {
@@ -870,6 +883,7 @@ class HomeLayout {
       bars: HomeBarsConfig.fromJson(j['bars']),
       // A Home changed before the board came counts as set up.
       setUp: j['items'] is List ? j['setUp'] == true : true,
+      locked: j['locked'] == true,
     );
   }
 
@@ -884,8 +898,42 @@ class HomeLayout {
     }
   }
 
-  Future<void> save() async {
+  /// Called with what was just saved (with its time, `t`), to keep a copy on the server.
+  static Future<void> Function(Map<String, dynamic> saved)? onSaved;
+
+  /// Saves on the phone (with the time, so the newer of phone and server wins) and, when
+  /// [sync] is on, sends it to the server too.
+  Future<void> save({bool sync = true}) async {
+    final j = {...toJson(), 't': DateTime.now().millisecondsSinceEpoch};
+    await saveRaw(j);
+    if (sync) {
+      try {
+        await onSaved?.call(j);
+      } catch (_) {}
+    }
+  }
+
+  /// What is saved on the phone, as stored (null when nothing is).
+  static Future<Map<String, dynamic>?> loadRaw() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_key);
+      if (raw == null) return null;
+      final j = jsonDecode(raw);
+      return j is Map ? Map<String, dynamic>.from(j) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> saveRaw(Map<String, dynamic> j) async {
     final p = await SharedPreferences.getInstance();
-    await p.setString(_key, jsonEncode(toJson()));
+    await p.setString(_key, jsonEncode(j));
+  }
+
+  /// Takes the phone's copy off (on log out: the next person starts from their own Home).
+  static Future<void> clear() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_key);
   }
 }
