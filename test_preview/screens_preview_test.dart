@@ -434,7 +434,9 @@ void main() {
         await t.pump();
         await t.pump(const Duration(milliseconds: 500));
         area(t, 'toolbar', find.byType(HomeEditToolbar));
+        area(t, 'picked', find.bySemanticsLabel('Edit Saved this year'));
         area(t, 'handle', find.byKey(const ValueKey('home-size-handle')));
+        area(t, 'size', find.descendant(of: find.byType(HomeEditToolbar), matching: find.byType(HomeToolButton)).first);
         area(t, 'hide', find.bySemanticsLabel('Hide from Home'));
       }));
   for (final step in [0, 2]) {
