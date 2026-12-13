@@ -219,6 +219,38 @@ class PlacePin extends StatelessWidget {
   }
 }
 
+/// The round map button beside Activity's All / Spent / Received tabs: opens the full map
+/// of the entries the list shows. Same height and dark track as the tabs.
+class SpendMapButton extends StatelessWidget {
+  final List<TransactionModel> entries;
+  final String symbol;
+  final String period;
+  final double size;
+  const SpendMapButton({super.key, required this.entries, required this.symbol, required this.period, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Where you spent: open the map',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => SpendMapScreen(entries: entries, symbol: symbol, period: period)),
+          );
+        },
+        child: Container(
+          width: size,
+          height: size,
+          decoration: const BoxDecoration(color: AppColors.dark, shape: BoxShape.circle),
+          child: Icon(Icons.map_rounded, size: 24, color: AppColors.accent),
+        ),
+      ),
+    );
+  }
+}
+
 /// Activity's "Where you spent": a small map of the top places of what the list shows, fitted
 /// to cover them all. Tap it for the full map. Nothing shows without places.
 class WhereYouSpent extends StatelessWidget {
@@ -374,7 +406,16 @@ class SpendMapScreen extends StatelessWidget {
                 physics: const EspereScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
                 children: [
-                  Container(
+                  if (groups.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(
+                        'No places here yet. Turn on Save where I spend in Settings, and each expense you add keeps its place.',
+                        style: AppText.rowSub,
+                      ),
+                    )
+                  else
+                    Container(
                     decoration: BoxDecoration(
                       color: AppColors.card,
                       borderRadius: BorderRadius.circular(AppRadius.xxl),
