@@ -289,6 +289,9 @@ void main() {
     await r.tapSeen(sem('Add Saving rate'), at: const Offset(195, 700));
     await r.tap(find.text('Friends').last, after: 700);
     await r.tap(sem('Add You owe'));
+    r.say('Places: where you spent, on a map');
+    await r.tap(find.text('Places').last, after: 700);
+    await r.tapSeen(sem('Add Where you spent'), at: const Offset(195, 560));
     r.say('Lists: bigger cards like Keep more');
     await r.tap(find.text('Lists').last, after: 700);
     await r.tap(sem('Add Keep more'));

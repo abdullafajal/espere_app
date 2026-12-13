@@ -2247,7 +2247,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       ),
                     ] else ...[
                       _header(d),
-                      GestureDetector(onLongPress: _layout.locked ? null : _startEditing, child: lensCard),
+                      GestureDetector(
+                        onLongPress: _layout.locked ? null : _startEditing,
+                        child: RepaintBoundary(child: lensCard),
+                      ),
                       const SizedBox(height: 12),
                       _actions(),
                       if (!_layout.setUp && !_layout.locked) ...[
@@ -2296,7 +2299,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                                   },
                                   child: _item(d, lens, stats, it, preview: true),
                                 )
-                                : _item(d, lens, stats, it),
+                                // Each tile and card on its own layer: scrolling moves pictures
+                                // already drawn, and one that animates repaints only itself.
+                                : RepaintBoundary(child: _item(d, lens, stats, it)),
                   ),
                 ),
               ),

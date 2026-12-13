@@ -473,6 +473,14 @@ void main() {
         area(t, 'summary', find.textContaining('spent at places'));
         area(t, 'row', find.text('Connaught Place, Delhi').last);
       }));
+  // The website's Activity: places on, so rows show where and the map button is there.
+  testWidgets('site_activity', (t) => shot(t, 'site_activity', const TransactionListScreen(), prefs: placesCache(),
+      act: (t) async {
+        area(t, 'top', find.textContaining('Spent in'));
+        area(t, 'search', find.byIcon(Icons.tune_rounded));
+        area(t, 'map', find.bySemanticsLabel('Where you spent: open the map'));
+        area(t, 'firstPlace', find.text('Cyber Hub, Gurugram').first);
+      }));
   testWidgets('site_home_tiles', (t) => shot(t, 'site_home_tiles', const DashboardScreen(),
       prefs: sitePrefs(HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: [
         HomeLayout.tile('dailyavg', wide: true),
