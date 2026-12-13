@@ -26,7 +26,9 @@ class TransactionTile extends StatelessWidget {
   /// Leave the date out of the subtitle (the list already groups entries by day).
   final bool timeOnly;
 
-  /// Add a line with the place it was spent, when it has one (Activity).
+  /// A third line with the place it was spent, when it has one ("Save where I spend"). The
+  /// same row everywhere: Home's Recent, Activity, a budget's entries. Off only where every row
+  /// is at the same place (a place's own sheet).
   final bool showPlace;
 
   const TransactionTile({
@@ -39,7 +41,7 @@ class TransactionTile extends StatelessWidget {
     this.showActions = false,
     this.card = true,
     this.timeOnly = false,
-    this.showPlace = false,
+    this.showPlace = true,
   });
 
   /// "+₹42,000" / "−₹60" (true minus sign, Indian digit grouping).

@@ -874,6 +874,7 @@ Future<void> showPlaceSheet(BuildContext context, PlaceGroup g, String symbol) {
                         currencySymbol: symbol,
                         card: false,
                         timeOnly: true,
+                        showPlace: false, // every row here is at this place
                         onTap: () => TransactionFormScreen.show(ctx, transactionId: t.id),
                       ),
                     const SizedBox(height: 4),

@@ -237,6 +237,8 @@ void main() {
         HomeLayout.tile('placecount'),
         HomeLayout.block('places', full: true),
       ])));
+  testWidgets('home_recent_places', (t) => shot(t, 'home_recent_places', const DashboardScreen(), size: const Size(390, 1000),
+      prefs: placesHome([HomeLayout.block('recent', full: true)])));
   for (final st in ['list', 'one']) {
     testWidgets('home_places_$st', (t) => shot(t, 'home_places_$st', const DashboardScreen(), size: const Size(390, 1100),
         prefs: placesHome([HomeItem.block(HomeLayout.card('places', style: st), big: true)])));
