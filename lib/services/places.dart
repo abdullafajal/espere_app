@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Locale;
 
@@ -23,9 +24,12 @@ class PlaceFix {
 
   /// Read while the phone shares only its approximate location (can be a few km off).
   final bool approximate;
-  const PlaceFix(this.latitude, this.longitude, this.name, {this.approximate = false});
 
-  PlaceFix named(String n) => PlaceFix(latitude, longitude, n, approximate: approximate);
+  /// How close the fix is, in metres (null for a saved place).
+  final double? accuracy;
+  const PlaceFix(this.latitude, this.longitude, this.name, {this.approximate = false, this.accuracy});
+
+  PlaceFix named(String n) => PlaceFix(latitude, longitude, n, approximate: approximate, accuracy: accuracy);
 
   /// The place saved on an entry, if it has one.
   static PlaceFix? of(TransactionModel t) =>
@@ -102,7 +106,7 @@ class Places {
       }
       final lat = double.parse(best.latitude.toStringAsFixed(5));
       final lng = double.parse(best.longitude.toStringAsFixed(5));
-      return PlaceFix(lat, lng, await nameOf(lat, lng), approximate: await isApproximate());
+      return PlaceFix(lat, lng, await nameOf(lat, lng), approximate: await isApproximate(), accuracy: best.accuracy);
     } catch (_) {
       return null;
     }
@@ -132,11 +136,94 @@ class Places {
   /// own geocoder (free, no key). Of the geocoder's answers, the most local one is used.
   static Future<String> nameOf(double lat, double lng) async {
     try {
+      final mine = await _remembered(lat, lng);
+      if (mine != null) return mine;
+    } catch (_) {}
+    try {
       final marks = await Geocoding(locale: const Locale('en', 'IN')).placemarkFromCoordinates(lat, lng);
       final name = bestName(marks);
       if (name.isNotEmpty) return name;
     } catch (_) {}
     return 'Pinned place';
+  }
+
+  static const _kNames = 'place_names';
+
+  /// Names the person gave places (renamed on the add screen), so the next expense there gets
+  /// the same name. Kept on the phone, the newest 100.
+  static Future<void> remember(PlaceFix p) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = _names(prefs.getString(_kNames))
+        ..removeWhere((e) => distanceKm(e.$1, e.$2, p.latitude, p.longitude) < 0.05)
+        ..insert(0, (p.latitude, p.longitude, p.name));
+      await prefs.setString(
+        _kNames,
+        jsonEncode([for (final e in list.take(100)) [e.$1, e.$2, e.$3]]),
+      );
+    } catch (_) {}
+  }
+
+  /// The name the person gave the closest place within 250 m, if any.
+  static Future<String?> _remembered(double lat, double lng) async {
+    final prefs = await SharedPreferences.getInstance();
+    return rememberedName(_names(prefs.getString(_kNames)), lat, lng);
+  }
+
+  @visibleForTesting
+  static String? rememberedName(List<(double, double, String)> names, double lat, double lng) {
+    String? best;
+    var bestKm = 0.25;
+    for (final e in names) {
+      final d = distanceKm(e.$1, e.$2, lat, lng);
+      if (d < bestKm) {
+        bestKm = d;
+        best = e.$3;
+      }
+    }
+    return best;
+  }
+
+  static List<(double, double, String)> _names(String? raw) {
+    if (raw == null) return [];
+    try {
+      return [
+        for (final e in jsonDecode(raw) as List)
+          ((e[0] as num).toDouble(), (e[1] as num).toDouble(), e[2] as String),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static double distanceKm(double a, double b, double c, double d) => PlaceGroup.distanceKm(a, b, c, d);
+
+  /// The neighbourhood from the full address line ("Gali 5, North Ghonda, Shahdara, Delhi 110053,
+  /// India" → "North Ghonda"): the part just before the broad area the geocoder names, skipping
+  /// house numbers, plus codes and roads. Null when there is none.
+  @visibleForTesting
+  static String? neighbourhood(Placemark m) {
+    final line = m.street;
+    if (line == null || !line.contains(',')) return null;
+    final parts = [for (final p in line.split(',')) p.trim()]..removeWhere((p) => p.isEmpty);
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s*\d{6}$'), '').trim();
+    var stop = -1;
+    for (final broad in [m.subLocality, m.locality, m.subAdministrativeArea, m.administrativeArea]) {
+      if (broad == null || broad.trim().isEmpty) continue;
+      stop = parts.indexWhere((p) => norm(p) == broad.trim().toLowerCase());
+      if (stop >= 0) break;
+    }
+    if (stop <= 0) return null;
+    final road = RegExp(r'\b(road|rd|marg|street|st|gali|lane|path|highway|hwy|flyover|bypass|expressway)\b', caseSensitive: false);
+    final number = RegExp(r'^([a-z]{0,4}[\s.\-/]*(no\.?|number)?[\s.\-/]*)?\d', caseSensitive: false);
+    final plus = RegExp(r'^[0-9A-Z]{4}\+[0-9A-Z]{2,}');
+    for (var i = stop - 1; i >= 0; i--) {
+      final p = parts[i];
+      if (!RegExp('[A-Za-z]{3}').hasMatch(p) || plus.hasMatch(p) || number.hasMatch(p) || road.hasMatch(p)) continue;
+      if (p.length > 40) continue;
+      return p;
+    }
+    return null;
   }
 
   /// The name from the most local answer: one with a neighbourhood (sub-locality) first.
@@ -155,7 +242,7 @@ class Places {
   @visibleForTesting
   static String shortName(Placemark m) {
     bool useful(String? s) => s != null && s.trim().isNotEmpty && !RegExp(r'^[0-9A-Z]{4}\+[0-9A-Z]{2,}').hasMatch(s.trim());
-    final area = [m.subLocality, m.name, m.thoroughfare].firstWhere(useful, orElse: () => null);
+    final area = [neighbourhood(m), m.subLocality, m.name, m.thoroughfare].firstWhere(useful, orElse: () => null);
     final city = [m.locality, m.subAdministrativeArea, m.administrativeArea].firstWhere(useful, orElse: () => null);
     final parts = <String>[];
     for (final p in [area, city]) {

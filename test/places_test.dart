@@ -73,6 +73,28 @@ void main() {
     expect(Places.bestName([]), '');
   });
 
+  test('neighbourhood comes from the address line, before the broad area', () {
+    final m = Placemark(
+      street: 'Gali Number 5, North Ghonda, Shahdara, Delhi, 110053, India',
+      subLocality: 'Shahdara',
+      locality: 'Delhi',
+    );
+    expect(Places.neighbourhood(m), 'North Ghonda');
+    expect(Places.shortName(m), 'North Ghonda, Delhi');
+    expect(
+      Places.shortName(Placemark(street: 'A-12, J8Q4+2X, Sector 29, Gurugram, Haryana 122001, India', subLocality: 'Sector 29', locality: 'Gurugram')),
+      'Sector 29, Gurugram',
+    );
+    expect(Places.neighbourhood(Placemark(street: '12, Main Road, Shahdara, Delhi 110032, India', subLocality: 'Shahdara', locality: 'Delhi')), isNull);
+    expect(Places.neighbourhood(Placemark(street: 'North Ghonda, Delhi 110053, India', locality: 'Delhi')), 'North Ghonda');
+  });
+
+  test('a name the person gave wins within 250 m', () {
+    final names = [(28.6900, 77.2800, 'North Ghonda, Delhi')];
+    expect(Places.rememberedName(names, 28.6910, 77.2805), 'North Ghonda, Delhi');
+    expect(Places.rememberedName(names, 28.7000, 77.2800), isNull);
+  });
+
   test('areas names the cities', () {
     PlaceGroup p(String n) => PlaceGroup(n, 0, 0, const [], 0);
     expect(WhereYouSpent.areas([p('Cyber Hub, Gurugram'), p('CP, Delhi'), p('Sector 18, Noida')]), 'Gurugram, Delhi and Noida');

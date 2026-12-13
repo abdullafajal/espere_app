@@ -120,8 +120,10 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Quick Add gets **only a place banner** (accent pill under the chips, ✕ takes it off); nothing else
   on that screen changes. The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
-  geocoder (`bestName`: the answer with a neighbourhood first, "Area, City"). Tapping the name
-  lets people rename it or Find again. With only approximate location allowed the banner says
+  geocoder (`bestName`: the answer with a neighbourhood first, "Area, City"; `neighbourhood` takes the
+  part of the full address just before the broad area, e.g. North Ghonda before Shahdara). Tapping
+  the name lets people rename it (remembered on the phone, `Places.remember`: used for any fix within
+  250 m) or Find again; it says how close the fix was. With only approximate location allowed the banner says
   "Near …" and Settings asks for Precise. Expenses only; income never carries a place.
 - Places live on the transaction (`latitude`, `longitude`, `place`; backend `_place_from`).
   An edit that doesn't touch the place keeps it; `PlaceFix.none` clears it.
