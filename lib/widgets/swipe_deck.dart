@@ -205,7 +205,20 @@ class _SwipeDeckState extends State<SwipeDeck> with TickerProviderStateMixin {
       child: Transform.scale(
         scale: 1 - 0.06 * d,
         alignment: Alignment.topCenter,
-        child: Opacity(opacity: (1 - 0.28 * d).clamp(0.0, 1.0), child: card),
+        // Fainter by a wash of the page colour on top, not Opacity: Opacity draws the whole card
+        // into a layer of its own on every frame, which made Home stutter while scrolling.
+        child: d <= 0
+            ? card
+            : Stack(
+                children: [
+                  card,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ColoredBox(color: AppColors.background.withValues(alpha: (0.28 * d).clamp(0.0, 1.0))),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

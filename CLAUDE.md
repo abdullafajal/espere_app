@@ -198,8 +198,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
   hidden tabs — they sit in `TickerMode`).
 - Scroll with `EspereScrollPhysics` (no overshoot).
 - Smooth scrolling: each Home board item and the top card sit in a `RepaintBoundary`, so one card
-  animating never repaints the whole board. Android asks for the screen's fastest refresh rate
-  (`MainActivity.preferHighRefreshRate`); many phones keep apps at 60 Hz otherwise.
+  animating never repaints the whole board. On screens that scroll, nothing may draw into a layer of
+  its own every frame: no `Opacity` below 1, `ColorFiltered`, `ShaderMask` or `saveLayer` on cards
+  (fade with a wash of the page colour on top, like `SwipeDeck`'s back cards; one `ColorFiltered`
+  over all map tiles, never one per tile). The refresh rate is the phone's own choice (forcing the
+  fastest one made frames that miss it judder).
 
 ### Text
 - UI copy in plain English, short sentences, from the user's side ("You get back ₹1,250").
