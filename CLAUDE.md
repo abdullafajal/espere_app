@@ -195,6 +195,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Haptics through `AppHaptics`, in sync with the animation, once (no double buzz from
   hidden tabs — they sit in `TickerMode`).
 - Scroll with `EspereScrollPhysics` (no overshoot).
+- Smooth scrolling: each Home board item and the top card sit in a `RepaintBoundary`, so one card
+  animating never repaints the whole board. Android asks for the screen's fastest refresh rate
+  (`MainActivity.preferHighRefreshRate`); many phones keep apps at 60 Hz otherwise.
 
 ### Text
 - UI copy in plain English, short sentences, from the user's side ("You get back ₹1,250").

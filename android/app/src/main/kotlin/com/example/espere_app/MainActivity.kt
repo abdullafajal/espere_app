@@ -2,6 +2,8 @@ package com.example.espere_app
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import com.example.espere_app.autocapture.AutoCaptureBridge
 import com.example.espere_app.receipt.ReceiptBridge
@@ -42,6 +44,36 @@ class MainActivity : FlutterActivity() {
             } else {
                 result.notImplemented()
             }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        preferHighRefreshRate()
+    }
+
+    /** Asks for the screen's fastest refresh rate (90 / 120 Hz) at its current resolution.
+     *  Many phones keep an app at 60 Hz unless it asks, which makes scrolling feel heavy. */
+    private fun preferHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            @Suppress("DEPRECATION")
+            val display = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else windowManager.defaultDisplay) ?: return
+            val now = display.mode
+            val best = display.supportedModes
+                .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            val attrs = window.attributes
+            if (attrs.preferredDisplayModeId != best.modeId) {
+                attrs.preferredDisplayModeId = best.modeId
+                window.attributes = attrs
+            }
+        } catch (_: Exception) {
         }
     }
 
