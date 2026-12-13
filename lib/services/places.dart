@@ -226,23 +226,82 @@ class Places {
     return null;
   }
 
-  /// The name from the most local answer: one with a neighbourhood (sub-locality) first.
+  /// "Area, City" from all the geocoder's answers. Google lists them from the smallest area
+  /// up (house, road, neighbourhood, wider area, city…), so the smallest named area wins:
+  /// North Ghonda before Shahdara.
   @visibleForTesting
   static String bestName(List<Placemark> marks) {
-    bool has(String? s) => s != null && s.trim().isNotEmpty;
-    final local = marks.where((m) => has(m.subLocality));
-    for (final m in [...local, ...marks]) {
-      final n = shortName(m);
-      if (n.isNotEmpty) return n;
+    if (marks.isEmpty) return '';
+    final area = areaName(marks);
+    String? city;
+    for (final m in marks) {
+      city = [m.locality, m.subAdministrativeArea, m.administrativeArea].firstWhere(_useful, orElse: () => null);
+      if (city != null) break;
     }
-    return '';
+    if (area == null) {
+      for (final m in marks) {
+        final n = shortName(m);
+        if (n.isNotEmpty) return n;
+      }
+      return '';
+    }
+    final parts = [area.trim()];
+    if (city != null && city.trim().toLowerCase() != area.trim().toLowerCase()) parts.add(city.trim());
+    final s = parts.join(', ');
+    return s.length > 120 ? s.substring(0, 120) : s;
+  }
+
+  static bool _useful(String? s) =>
+      s != null && s.trim().isNotEmpty && !RegExp(r'^[0-9A-Z]{4}\+[0-9A-Z]{2,}').hasMatch(s.trim());
+
+  static final _road =
+      RegExp(r'\b(road|rd|marg|street|st|gali|lane|path|highway|hwy|flyover|bypass|expressway)\b', caseSensitive: false);
+  static final _number = RegExp(r'^([a-z]{0,4}[\s.\-/]*(no\.?|number)?[\s.\-/]*)?\d', caseSensitive: false);
+
+  /// Whether [s] reads like the name of an area (not a house number, plus code or road).
+  static bool _areaLike(String? s) {
+    if (!_useful(s)) return false;
+    final t = s!.trim();
+    return RegExp('[A-Za-z]{3}').hasMatch(t) && !_number.hasMatch(t) && !_road.hasMatch(t) && t.length <= 40;
+  }
+
+  /// The smallest named area among the answers:
+  /// 1. an answer that is an area itself (no road on it), named by its feature name, smallest first;
+  /// 2. the part of an address line just before the broad area ([neighbourhood]);
+  /// 3. the smallest sub-locality.
+  @visibleForTesting
+  static String? areaName(List<Placemark> marks) {
+    bool same(String a, String? b) => b != null && a.trim().toLowerCase() == b.trim().toLowerCase();
+    bool broad(String n) => marks.any((m) =>
+        same(n, m.locality) || same(n, m.subAdministrativeArea) || same(n, m.administrativeArea) || same(n, m.country));
+    for (final m in marks) {
+      final n = m.name;
+      if ((m.thoroughfare ?? '').trim().isNotEmpty || (m.subThoroughfare ?? '').trim().isNotEmpty) continue;
+      if (_areaLike(n) && !broad(n!)) return n.trim();
+    }
+    for (final m in marks) {
+      final n = neighbourhood(m);
+      if (n != null && !broad(n)) return n;
+    }
+    for (final m in marks) {
+      if (_areaLike(m.subLocality) && !broad(m.subLocality!)) return m.subLocality!.trim();
+    }
+    return null;
   }
 
   /// "Area, City" from a geocoder result, skipping blanks, plus codes and repeats.
   @visibleForTesting
   static String shortName(Placemark m) {
     bool useful(String? s) => s != null && s.trim().isNotEmpty && !RegExp(r'^[0-9A-Z]{4}\+[0-9A-Z]{2,}').hasMatch(s.trim());
-    final area = [neighbourhood(m), m.subLocality, m.name, m.thoroughfare].firstWhere(useful, orElse: () => null);
+    final n = neighbourhood(m);
+    final area = n ??
+        (useful(m.subLocality)
+            ? m.subLocality
+            : _areaLike(m.name)
+                ? m.name
+                : useful(m.thoroughfare)
+                    ? m.thoroughfare
+                    : null);
     final city = [m.locality, m.subAdministrativeArea, m.administrativeArea].firstWhere(useful, orElse: () => null);
     final parts = <String>[];
     for (final p in [area, city]) {
