@@ -85,6 +85,7 @@ final placedTransactions = [
 Map<String, Object> placesCache() => {
       ...baseCache(),
       'cache_transactions': jsonEncode({'transactions': placedTransactions, 'currency_symbol': '₹'}),
+      'cache_dashboard': jsonEncode({...dashboard, 'recent_transactions': placedTransactions.take(6).toList()}),
       'places_on': true,
     };
 

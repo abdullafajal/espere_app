@@ -621,7 +621,6 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                       showActions: true,
                       card: false,
                       timeOnly: true,
-                      showPlace: true,
                       onTap:
                           () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
                       onEdit:

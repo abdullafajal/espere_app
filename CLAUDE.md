@@ -134,7 +134,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Activity doesn't show the map itself: a round dark map button (`SpendMapButton`,
   `lib/widgets/spend_map.dart`, same height as the tabs) sits beside All / Spent / Received and opens
   `SpendMapScreen` for what the list shows (fitted to all places, pins that overlap merge into one
-  with a count; a pin or row opens `showPlaceSheet`). Rows in Activity show the place as a third line.
+  with a count; a pin or row opens `showPlaceSheet`). Every entry row (`TransactionTile`, `showPlace`
+  on by default) shows the place as a third line: Home's Recent, Activity, a budget's entries; off
+  only in a place's own sheet.
 - Map: OpenStreetMap tiles (`tile.openstreetmap.org`, no key; CARTO now needs one) through flutter_map,
   calmed with `SpendMap.calm` (mostly grey, lifted). Keep "© OpenStreetMap contributors" and the
   app user agent; flutter_map caches tiles on the phone. Places are
