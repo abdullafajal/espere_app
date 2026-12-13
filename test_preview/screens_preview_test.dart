@@ -131,11 +131,11 @@ void main() {
   testWidgets('activity', (t) => shot(t, 'activity', const TransactionListScreen()));
   testWidgets('activity_places', (t) => shot(t, 'activity_places', const TransactionListScreen(), prefs: placesCache(), size: const Size(390, 1500)));
   testWidgets('spend_map', (t) => shot(t, 'spend_map', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
-        await t.tap(find.text('See map'));
+        await t.tap(find.bySemanticsLabel('Where you spent: open the map'));
         await t.pumpAndSettle();
       }));
   testWidgets('place_sheet', (t) => shot(t, 'place_sheet', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
-        await t.tap(find.text('See map'));
+        await t.tap(find.bySemanticsLabel('Where you spent: open the map'));
         await t.pumpAndSettle();
         await t.tap(find.text('Cyber Hub, Gurugram').last);
         await t.pumpAndSettle();
@@ -430,6 +430,17 @@ void main() {
           await t.pumpAndSettle();
         }));
   }
+  // The website's spend map shot. The map has no tiles in tests (no network): the website's
+  // tool draws streets where the map's plain background shows ("AREA map" says where).
+  testWidgets('site_spend_map', (t) => shot(t, 'site_spend_map', const TransactionListScreen(), prefs: placesCache(),
+      act: (t) async {
+        await t.tap(find.bySemanticsLabel('Where you spent: open the map'));
+        await t.pumpAndSettle();
+        area(t, 'map', find.byType(SpendMap));
+        area(t, 'pin', sem('Cyber Hub, Gurugram, 4 entries'));
+        area(t, 'summary', find.textContaining('spent at places'));
+        area(t, 'row', find.text('Connaught Place, Delhi').last);
+      }));
   testWidgets('site_home_tiles', (t) => shot(t, 'site_home_tiles', const DashboardScreen(),
       prefs: sitePrefs(HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: [
         HomeLayout.tile('dailyavg', wide: true),
