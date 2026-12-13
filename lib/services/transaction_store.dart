@@ -163,6 +163,22 @@ class TransactionStore {
     if (type == 'expense') BudgetService.checkAfterSave(categoryId: category?.id);
   }
 
+  /// Gives [t]'s place a name (it was saved without one, e.g. offline). Only the place
+  /// changes: nothing else is touched or recounted.
+  static Future<void> setPlaceName(TransactionModel t, String name) async {
+    final id = SyncService.transactionIdRemap[t.id] ?? t.id;
+    final json = t.toJson()..['place'] = name;
+    json['id'] = id;
+    await CacheService.updateTransactionInCache(id, json, oldId: t.id);
+    await SyncService.queueOperation(
+      action: 'update',
+      entity: 'transaction',
+      entityId: id,
+      data: {'latitude': t.latitude, 'longitude': t.longitude, 'place': name},
+    );
+    if (ConnectivityService.isOnline) SyncService.syncAll();
+  }
+
   /// Finds a transaction in the cached lists (Activity first, then Home's recent list).
   static Future<TransactionModel?> find(int id) async {
     final current = SyncService.transactionIdRemap[id] ?? id;

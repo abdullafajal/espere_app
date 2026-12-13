@@ -125,7 +125,10 @@ the app must look and behave the same everywhere. Read this before touching UI.
   then the sub-locality), e.g. North Ghonda before Shahdara; "Area, City"). Tapping
   the name lets people rename it (remembered on the phone, `Places.remember`: used for any fix within
   250 m) or Find again; it says how close the fix was. With only approximate location allowed the banner says
-  "Near …" and Settings asks for Precise. Expenses only; income never carries a place.
+  "Near …" and Settings asks for Precise. Works offline: `Places.locate()` gets the spot from
+  GPS without the internet and the banner shows at once ("Finding the name…"); the name follows
+  (`nameOf`, 8 s limit, empty on failure). Entries saved without a name get one later
+  (`Places.fillNames` on start and on reconnect → `TransactionStore.setPlaceName`, place only). Expenses only; income never carries a place.
 - Places live on the transaction (`latitude`, `longitude`, `place`; backend `_place_from`).
   An edit that doesn't touch the place keeps it; `PlaceFix.none` clears it.
 - Activity doesn't show the map itself: a round dark map button (`SpendMapButton`,
