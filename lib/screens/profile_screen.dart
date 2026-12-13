@@ -108,7 +108,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     await Places.setOn(true);
-    if (mounted) setState(() => _placesOn = true);
+    if (!mounted) return;
+    setState(() => _placesOn = true);
+    if (await Places.isApproximate() && mounted) {
+      AppToast.info(context, 'Choose Precise location for Espere to save the exact place');
+      Places.openSettings();
+    }
   }
 
   Future<void> _loadAutoTrack() async {

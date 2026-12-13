@@ -61,6 +61,18 @@ void main() {
     expect(Places.shortName(Placemark(name: 'J8Q4+2X', locality: 'Noida')), 'Noida');
   });
 
+  test('bestName prefers the answer with a neighbourhood', () {
+    expect(
+      Places.bestName([
+        Placemark(name: 'J8Q4+2X', locality: 'Delhi'),
+        Placemark(subLocality: 'North Ghonda', locality: 'Delhi'),
+      ]),
+      'North Ghonda, Delhi',
+    );
+    expect(Places.bestName([Placemark(name: 'J8Q4+2X', locality: 'Delhi')]), 'Delhi');
+    expect(Places.bestName([]), '');
+  });
+
   test('areas names the cities', () {
     PlaceGroup p(String n) => PlaceGroup(n, 0, 0, const [], 0);
     expect(WhereYouSpent.areas([p('Cyber Hub, Gurugram'), p('CP, Delhi'), p('Sector 18, Noida')]), 'Gurugram, Delhi and Noida');

@@ -118,8 +118,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
   prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
   in the background, never auto-tracked.
 - Quick Add gets **only a place banner** (accent pill under the chips, ✕ takes it off); nothing else
-  on that screen changes. The place is read once when adding (`Places.here()`, 5 decimals) and named
-  with the phone's geocoder ("Area, City"). Expenses only; income never carries a place.
+  on that screen changes. The place is read once when adding (`Places.here()`: GPS for up to 8 s,
+  stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
+  geocoder (`bestName`: the answer with a neighbourhood first, "Area, City"). Tapping the name
+  lets people rename it or Find again. With only approximate location allowed the banner says
+  "Near …" and Settings asks for Precise. Expenses only; income never carries a place.
 - Places live on the transaction (`latitude`, `longitude`, `place`; backend `_place_from`).
   An edit that doesn't touch the place keeps it; `PlaceFix.none` clears it.
 - Activity shows "Where you spent" as a section above the list (`WhereYouSpent`,

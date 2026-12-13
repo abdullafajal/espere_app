@@ -178,6 +178,69 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
     setState(() => _place = p);
   }
 
+  /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
+  /// the location again.
+  Future<void> _editPlace() async {
+    final p = _place;
+    if (p == null) return;
+    AppHaptics.tap();
+    final controller = TextEditingController(text: p.name);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Place'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 120,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(hintText: 'e.g. North Ghonda, Delhi', counterText: ''),
+              onSubmitted: (v) => Navigator.pop(ctx, v),
+            ),
+            if (p.approximate) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Your phone shares only an approximate location with Espere, so this can be a few km off. '
+                'Choose Precise location for Espere in Settings to get the exact place.',
+                style: AppText.rowSub,
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (p.approximate)
+            TextButton(onPressed: () => Navigator.pop(ctx, '\u0000settings'), child: const Text('Settings')),
+          TextButton(onPressed: () => Navigator.pop(ctx, '\u0000again'), child: const Text('Find again')),
+          TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Done')),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result == '\u0000settings') {
+      Places.openSettings();
+    } else if (result == '\u0000again') {
+      final again = await Places.here();
+      if (!mounted) return;
+      if (again == null) {
+        AppToast.info(context, 'Could not find where you are. Check that Location is on.');
+      } else {
+        setState(() {
+          _place = again;
+          _placeTouched = true;
+        });
+      }
+    } else if (result.trim().isNotEmpty && result.trim() != p.name) {
+      setState(() {
+        _place = p.named(result.trim());
+        _placeTouched = true;
+      });
+    }
+  }
+
   void _removePlace() {
     AppHaptics.tap();
     setState(() {
@@ -650,13 +713,21 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
                       children: [
                         const Icon(Icons.place_rounded, size: 17, color: AppColors.dark),
                         const SizedBox(width: 5),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 230),
-                          child: Text(
-                            p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark),
+                        Semantics(
+                          button: true,
+                          hint: 'Change the place',
+                          child: SpringPress(
+                            haptic: HapticKind.none,
+                            onTap: _editPlace,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 230),
+                              child: Text(
+                                p.approximate ? 'Near ${p.name}' : p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
