@@ -37,8 +37,9 @@ final categories = [
 ];
 
 Map<String, dynamic> txn(int id, String amount, String type, Map<String, dynamic> category,
-        String notes, String date, {String method = 'upi'}) =>
+        String notes, String date, {String method = 'upi', (double, double, String)? at}) =>
     {
+      if (at != null) ...{'latitude': at.$1, 'longitude': at.$2, 'place': at.$3},
       'id': id,
       'amount': amount,
       'type': type,
@@ -61,6 +62,31 @@ final transactions = [
   txn(109, '60.00', 'expense', categories[0], 'LITE CAFE', _ago(days: 6)),
   txn(110, '20.00', 'expense', categories[0], 'Chai', _ago(days: 6)),
 ];
+
+/// Entries with places (Delhi, Gurugram and Noida), for the map in Activity.
+final placedTransactions = [
+  txn(201, '1250.00', 'expense', categories[0], 'Farzi Cafe', _ago(hours: 2), at: (28.4955, 77.0886, 'Cyber Hub, Gurugram')),
+  txn(202, '300.00', 'expense', categories[2], 'Metro card', _ago(hours: 6), at: (28.6328, 77.2197, 'Connaught Place, Delhi')),
+  txn(203, '50.00', 'expense', categories[0], 'Chai', _ago(hours: 7), method: 'cash'),
+  txn(204, '1120.00', 'expense', categories[3], 'Shoppers Stop', _ago(days: 1), method: 'card', at: (28.5708, 77.3261, 'Sector 18, Noida')),
+  txn(205, '890.00', 'expense', categories[0], 'Social', _ago(days: 2), at: (28.5535, 77.1944, 'Hauz Khas Village, Delhi')),
+  txn(206, '960.00', 'expense', categories[6], 'PVR', _ago(days: 3), at: (28.4951, 77.0890, 'Cyber Hub, Gurugram')),
+  txn(207, '420.00', 'expense', categories[0], 'Starbucks', _ago(days: 3), at: (28.4957, 77.0883, 'Cyber Hub, Gurugram')),
+  txn(208, '1100.00', 'expense', categories[0], 'Big Chill', _ago(days: 4), at: (28.6315, 77.2167, 'Connaught Place, Delhi')),
+  txn(209, '640.00', 'expense', categories[1], 'Grocery', _ago(days: 4), at: (28.4692, 77.0657, 'Sector 29, Gurugram')),
+  txn(210, '499.00', 'expense', categories[3], 'Select Citywalk', _ago(days: 5), at: (28.5286, 77.2190, 'Saket, Delhi')),
+  txn(211, '350.00', 'expense', categories[0], 'Burger King', _ago(days: 5), at: (28.4953, 77.0889, 'Cyber Hub, Gurugram')),
+  txn(212, '700.00', 'expense', categories[0], 'Haldiram', _ago(days: 6), at: (28.6320, 77.2190, 'Connaught Place, Delhi')),
+  txn(213, '320.00', 'expense', categories[3], 'Karol Bagh market', _ago(days: 6), at: (28.6519, 77.1909, 'Karol Bagh, Delhi')),
+  txn(214, '42000.00', 'income', categories[11], 'Salary', _ago(days: 6), method: 'bank'),
+];
+
+/// The usual cache with [placedTransactions] in Activity and "Save where I spend" on.
+Map<String, Object> placesCache() => {
+      ...baseCache(),
+      'cache_transactions': jsonEncode({'transactions': placedTransactions, 'currency_symbol': '₹'}),
+      'places_on': true,
+    };
 
 final user = {
   'id': 1,

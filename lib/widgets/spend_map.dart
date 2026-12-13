@@ -1,0 +1,635 @@
+/// "Save where I spend" on screen: the map of places (a small one in Activity, a full one
+/// behind it), a place's entries, and the sheet that turns it on.
+library;
+
+import 'dart:io' show Platform;
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:latlong2/latlong.dart';
+
+import '../models/transaction.dart';
+import '../screens/transaction_form_screen.dart';
+import '../services/places.dart';
+import '../theme/app_theme.dart';
+import '../theme/motion.dart';
+import 'espere_header.dart';
+import 'transaction_tile.dart';
+import 'ui_kit.dart';
+
+String _money(double v, String symbol) =>
+    '$symbol${NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0).format(v.round())}';
+
+/// The map of [groups], fitted so every place shows. Pins: one entry in the accent colour,
+/// several at one place in ink with their count.
+class SpendMap extends StatelessWidget {
+  final List<PlaceGroup> groups;
+  final String symbol;
+  final bool interactive;
+  final ValueChanged<PlaceGroup>? onPlace;
+  final EdgeInsets fitPadding;
+
+  const SpendMap({
+    super.key,
+    required this.groups,
+    required this.symbol,
+    this.interactive = false,
+    this.onPlace,
+    this.fitPadding = const EdgeInsets.fromLTRB(48, 36, 48, 30),
+  });
+
+  /// Map pictures come from CARTO's free light map (OpenStreetMap data). One place to
+  /// change the provider. Left out in tests (no network there).
+  static const tiles = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+  static bool showTiles = kIsWeb || !Platform.environment.containsKey('FLUTTER_TEST');
+
+  @override
+  Widget build(BuildContext context) {
+    final points = [for (final g in groups) LatLng(g.latitude, g.longitude)];
+    final one = points.length == 1 ||
+        (points.isNotEmpty && points.every((p) => (p.latitude - points.first.latitude).abs() < 1e-4 && (p.longitude - points.first.longitude).abs() < 1e-4));
+    return FlutterMap(
+      options: MapOptions(
+        backgroundColor: AppColors.border,
+        initialCenter: points.isEmpty ? const LatLng(22.5, 79) : points.first,
+        initialZoom: points.isEmpty ? 4 : 14,
+        initialCameraFit: points.isEmpty || one
+            ? null
+            : CameraFit.coordinates(coordinates: points, padding: fitPadding, maxZoom: 15),
+        interactionOptions: InteractionOptions(
+          flags: interactive ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none,
+        ),
+      ),
+      children: [
+        if (showTiles)
+          TileLayer(
+            urlTemplate: tiles,
+            subdomains: const ['a', 'b', 'c', 'd'],
+            userAgentPackageName: 'com.example.espere_app',
+            retinaMode: RetinaMode.isHighDensity(context),
+          ),
+        _PinLayer(groups: groups, symbol: symbol, onPlace: onPlace),
+        Align(
+          alignment: Alignment.bottomRight,
+          child: Container(
+            margin: const EdgeInsets.all(6),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: AppColors.card.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(6)),
+            child: const Text('© OpenStreetMap · © CARTO', style: TextStyle(fontSize: 9, color: AppColors.muted)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The pins, placed where they are on screen. Pins that would cover each other join the
+/// biggest one ("5 · ₹4,420"): tapping that zooms in to them on the full map; zoomed in far
+/// enough they come apart again.
+class _PinLayer extends StatelessWidget {
+  final List<PlaceGroup> groups;
+  final String symbol;
+  final ValueChanged<PlaceGroup>? onPlace;
+  const _PinLayer({required this.groups, required this.symbol, this.onPlace});
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = MapCamera.of(context);
+    final placed = <(Offset, List<PlaceGroup>)>[];
+    Rect rectOf(Offset at, List<PlaceGroup> gs) =>
+        Rect.fromCenter(center: at, width: PlacePin.widthOf(PlaceGroup.merge(gs), symbol), height: 30);
+    for (final g in groups) {
+      final at = camera.latLngToScreenOffset(LatLng(g.latitude, g.longitude));
+      final i = placed.indexWhere((p) => rectOf(p.$1, p.$2).inflate(3).overlaps(rectOf(at, [g])));
+      if (i < 0) {
+        placed.add((at, [g]));
+      } else {
+        placed[i].$2.add(g);
+      }
+    }
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // Smallest first, so the biggest sit on top.
+        for (final (at, gs) in placed.reversed)
+          Builder(builder: (context) {
+            final pin = PlaceGroup.merge(gs);
+            final w = PlacePin.widthOf(pin, symbol);
+            return Positioned(
+              left: at.dx - w / 2,
+              top: at.dy - 17,
+              width: w,
+              height: 34,
+              child: PlacePin(
+                group: pin,
+                symbol: symbol,
+                onTap: onPlace == null
+                    ? null
+                    : gs.length == 1
+                    ? () => onPlace!(gs.first)
+                    : () {
+                        AppHaptics.tap();
+                        MapController.of(context).fitCamera(
+                          CameraFit.coordinates(
+                            coordinates: [for (final g in gs) LatLng(g.latitude, g.longitude)],
+                            padding: const EdgeInsets.all(72),
+                            maxZoom: 17,
+                          ),
+                        );
+                      },
+              ),
+            );
+          }),
+      ],
+    );
+  }
+}
+
+/// A pin on the map: "₹640" in the accent colour, or "4 · ₹2,980" in ink for a place with
+/// several entries.
+class PlacePin extends StatelessWidget {
+  final PlaceGroup group;
+  final String symbol;
+  final VoidCallback? onTap;
+  const PlacePin({super.key, required this.group, required this.symbol, this.onTap});
+
+  static const _style = TextStyle(
+    fontFamily: AppTheme.fontFamily,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w700,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  static double widthOf(PlaceGroup g, String symbol) {
+    final tp = TextPainter(text: TextSpan(text: _money(g.total, symbol), style: _style), textDirection: TextDirection.ltr)
+      ..layout();
+    return tp.width + (g.count > 1 ? 4 + 24 + 6 + 11 : 22) + 6;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final many = group.count > 1;
+    final pin = Container(
+      height: 28,
+      padding: EdgeInsets.only(left: many ? 3 : 10, right: 10),
+      decoration: BoxDecoration(
+        color: many ? AppColors.dark : AppColors.accent,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: AppColors.dark.withValues(alpha: 0.18), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (many) ...[
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+              child: Text('${group.count}', style: _style.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.dark)),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Text(_money(group.total, symbol), style: _style.copyWith(color: many ? AppColors.accent : AppColors.dark)),
+        ],
+      ),
+    );
+    return Center(
+      child: Semantics(
+        button: onTap != null,
+        label: '${group.name}, ${group.count} ${group.count == 1 ? 'entry' : 'entries'}, ${_money(group.total, symbol)} spent',
+        excludeSemantics: true,
+        child: onTap == null ? pin : SpringPress(onTap: onTap, child: pin),
+      ),
+    );
+  }
+}
+
+/// Activity's "Where you spent": a small map of the top places of what the list shows, fitted
+/// to cover them all. Tap it for the full map. Nothing shows without places.
+class WhereYouSpent extends StatelessWidget {
+  final List<TransactionModel> entries;
+  final String symbol;
+  final String period;
+
+  /// How many places the small map shows (the biggest).
+  static const shown = 7;
+
+  const WhereYouSpent({super.key, required this.entries, required this.symbol, required this.period});
+
+  /// "Delhi, Gurugram and Noida": the cities of the places, biggest first.
+  static String areas(List<PlaceGroup> groups) {
+    final cities = <String>[];
+    for (final g in groups) {
+      final c = g.name.contains(',') ? g.name.split(',').last.trim() : g.name;
+      if (c.isNotEmpty && !cities.contains(c)) cities.add(c);
+    }
+    if (cities.length > 3) return '${cities.take(3).join(', ')} and more';
+    if (cities.length < 2) return cities.join();
+    return '${cities.take(cities.length - 1).join(', ')} and ${cities.last}';
+  }
+
+  void _open(BuildContext context) {
+    AppHaptics.tap();
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => SpendMapScreen(entries: entries, symbol: symbol, period: period)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = PlaceGroup.of(entries);
+    if (groups.isEmpty) return const SizedBox.shrink();
+    final top = groups.take(shown).toList();
+    final without = entries.where((t) => t.isExpense && !t.hasPlace).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          'Where you spent',
+          count: groups.length,
+          action: 'See map',
+          onAction: () => _open(context),
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+        ),
+        Semantics(
+          button: true,
+          label: 'Map of where you spent: ${groups.length} ${groups.length == 1 ? 'place' : 'places'}. Open the map',
+          child: SpringPress(
+            onTap: () => _open(context),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                boxShadow: AppShadows.soft,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: SizedBox(
+                      height: 176,
+                      // The whole card opens the full map; this one only shows.
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(child: SpendMap(groups: top, symbol: symbol)),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            areas(groups),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.rowTitle.copyWith(fontSize: 13),
+                          ),
+                        ),
+                        if (without > 0) ...[
+                          const SizedBox(width: 8),
+                          Text('$without without a place', style: AppText.rowSub),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+      ],
+    );
+  }
+}
+
+/// The full map: every place, fitted, and the places listed most spent first.
+class SpendMapScreen extends StatelessWidget {
+  final List<TransactionModel> entries;
+  final String symbol;
+  final String period;
+  const SpendMapScreen({super.key, required this.entries, required this.symbol, required this.period});
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = PlaceGroup.of(entries);
+    final total = groups.fold<double>(0, (s, g) => s + g.total);
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const EspereHeader(title: 'Where you spent'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.xxl),
+                child: SizedBox(
+                  height: math.min(360, MediaQuery.sizeOf(context).height * 0.45),
+                  child: SpendMap(
+                    groups: groups,
+                    symbol: symbol,
+                    interactive: true,
+                    onPlace: (g) => showPlaceSheet(context, g, symbol),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$period · ${groups.length} ${groups.length == 1 ? 'place' : 'places'}',
+                      style: AppText.rowTitle,
+                    ),
+                  ),
+                  Text('−${_money(total, symbol)} spent at places', style: AppText.rowSub),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                physics: const EspereScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(AppRadius.xxl),
+                      boxShadow: AppShadows.soft,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < groups.length; i++) ...[
+                          if (i > 0) const Divider(height: 1, indent: 52, endIndent: 16, color: AppColors.border),
+                          _PlaceRow(rank: i + 1, group: groups[i], symbol: symbol),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaceRow extends StatelessWidget {
+  final int rank;
+  final PlaceGroup group;
+  final String symbol;
+  const _PlaceRow({required this.rank, required this.group, required this.symbol});
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringPress(
+      onTap: () => showPlaceSheet(context, group, symbol),
+      child: Container(
+        color: AppColors.card,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              child: Text('$rank', style: AppText.rowSub.copyWith(fontWeight: FontWeight.w700, color: AppColors.mutedLight)),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.rowTitle),
+                  const SizedBox(height: 2),
+                  Text('${group.count} ${group.count == 1 ? 'entry' : 'entries'}', style: AppText.rowSub),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text('−${_money(group.total, symbol)}', style: AppText.amount),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A place's entries: the place, how much was spent there and on what, then its entries
+/// day by day.
+Future<void> showPlaceSheet(BuildContext context, PlaceGroup g, String symbol) {
+  AppHaptics.tap();
+  final byCat = <String, double>{};
+  for (final t in g.entries) {
+    byCat[t.category.name] = (byCat[t.category.name] ?? 0) + (double.tryParse(t.amount) ?? 0);
+  }
+  final cats = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  final days = <(DateTime, List<TransactionModel>)>[];
+  final sorted = [...g.entries]..sort((a, b) => b.date.compareTo(a.date));
+  for (final t in sorted) {
+    final d = DateUtils.dateOnly(t.date.toLocal());
+    if (days.isEmpty || days.last.$1 != d) {
+      days.add((d, [t]));
+    } else {
+      days.last.$2.add(t);
+    }
+  }
+  String dayLabel(DateTime d) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (d == today) return 'Today';
+    if (d == today.subtract(const Duration(days: 1))) return 'Yesterday';
+    return DateFormat('EEE, d MMM').format(d);
+  }
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.background,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl))),
+    builder: (ctx) => ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+      child: ListView(
+        shrinkWrap: true,
+        physics: const EspereScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(20, 10, 20, 24 + MediaQuery.paddingOf(ctx).bottom),
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(color: AppColors.mutedLight.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(g.name, style: AppText.rowTitle.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text('${g.count} ${g.count == 1 ? 'entry' : 'entries'}', style: AppText.rowSub),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('−${_money(g.total, symbol)}', style: AppText.amount.copyWith(fontSize: 20)),
+                  const SizedBox(height: 2),
+                  Text('spent here', style: AppText.rowSub),
+                ],
+              ),
+            ],
+          ),
+          if (cats.length > 1) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in cats.take(4))
+                  Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16)),
+                    child: Align(widthFactor: 1, child: Text('${c.key} ${_money(c.value, symbol)}', style: AppText.rowSub.copyWith(color: AppColors.text, fontWeight: FontWeight.w600))),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          for (final (day, items) in days)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.card,
+                  borderRadius: BorderRadius.circular(AppRadius.xxl),
+                  boxShadow: AppShadows.soft,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DayHeader(
+                      dayLabel(day).toUpperCase(),
+                      total: '−${_money(items.fold<double>(0, (s, t) => s + (double.tryParse(t.amount) ?? 0)), symbol)}',
+                    ),
+                    for (final t in items)
+                      TransactionTile(
+                        transaction: t,
+                        currencySymbol: symbol,
+                        card: false,
+                        timeOnly: true,
+                        onTap: () => TransactionFormScreen.show(ctx, transactionId: t.id),
+                      ),
+                    const SizedBox(height: 4),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Before "Save where I spend" turns on: what it does and what it never does. True on
+/// "Turn on".
+Future<bool> showPlacesIntro(BuildContext context) async {
+  Widget point(IconData icon, String title, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
+              child: Icon(icon, size: 18, color: AppColors.dark),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: AppText.rowTitle),
+                  const SizedBox(height: 2),
+                  Text(text, style: AppText.rowSub),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.card,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl))),
+    builder: (ctx) => SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 10, 24, 16 + MediaQuery.paddingOf(ctx).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(color: AppColors.mutedLight.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(3)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+            child: const Icon(Icons.map_rounded, size: 28, color: AppColors.dark),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'See where your money goes',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: AppColors.text),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'When you add an expense, Espere saves the place. Activity then shows your spending on a map.',
+            style: AppText.rowSub.copyWith(fontSize: 14.5, height: 1.45),
+          ),
+          const SizedBox(height: 18),
+          point(Icons.schedule_rounded, 'Only when you add one', 'Never in the background, never while you walk around.'),
+          point(Icons.close_rounded, 'Take it off any entry', 'Tap the cross on the place when you add or change an entry.'),
+          point(Icons.shield_rounded, 'Just for you', 'Friends in a split never see where you were.'),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn on')),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+          ),
+        ],
+      ),
+    ),
+  );
+  return ok ?? false;
+}

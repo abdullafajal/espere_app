@@ -113,6 +113,23 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `HomeCardSpec`, its short / full looks in `blockConfig`, draw it from `HomeCardConfig` and add it to
   `_cardFor` in the dashboard and the gallery's card list.
 
+### Spend map (places)
+- Optional, off by default: Settings → "Save where I spend" (`Places`, `lib/services/places.dart`,
+  prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
+  in the background, never auto-tracked.
+- Quick Add gets **only a place banner** (accent pill under the chips, ✕ takes it off); nothing else
+  on that screen changes. The place is read once when adding (`Places.here()`, 5 decimals) and named
+  with the phone's geocoder ("Area, City"). Expenses only; income never carries a place.
+- Places live on the transaction (`latitude`, `longitude`, `place`; backend `_place_from`).
+  An edit that doesn't touch the place keeps it; `PlaceFix.none` clears it.
+- Activity shows "Where you spent" as a section above the list (`WhereYouSpent`,
+  `lib/widgets/spend_map.dart`), not a new tab: a small map fitted to the top 7 places, pins that
+  overlap merge into one with a count. "See map" opens `SpendMapScreen`; a pin or row opens
+  `showPlaceSheet`. Rows in Activity show the place as a third line.
+- Map: OpenStreetMap data via flutter_map with CARTO light tiles; keep the attribution. Places are
+  grouped by name within 1.5 km (150 m with no name), most spent first (`PlaceGroup.of`).
+- Split friends never see places.
+
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
   the month; a week's share = daily share × 7. Don't mix the budget, the spending average

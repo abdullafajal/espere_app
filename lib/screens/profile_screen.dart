@@ -27,6 +27,8 @@ import '../services/auto_expense_service.dart';
 import 'auto_track_settings_screen.dart';
 import 'reports_screen.dart';
 import '../services/daily_reminders.dart';
+import '../services/places.dart';
+import '../widgets/spend_map.dart';
 import '../services/app_icon_service.dart';
 import '../widgets/espere_input.dart';
 import '../utils/app_toast.dart';
@@ -53,6 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _emailReminders = true;
   bool _shredderAnimation = true;
   bool _homeLocked = false;
+  bool _placesOn = false;
   bool _budgetAlerts = true;
   bool _autoTrackOn = false;
   bool _autoTrackAvailable = false;
@@ -78,6 +81,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     HomeLayout.load().then((l) {
       if (mounted) setState(() => _homeLocked = l.locked);
     });
+    Places.isOn().then((on) {
+      if (mounted) setState(() => _placesOn = on);
+    });
+  }
+
+  /// "Save where I spend": first what it does, then the phone's location permission.
+  Future<void> _togglePlaces() async {
+    AppHaptics.tap();
+    if (_placesOn) {
+      setState(() => _placesOn = false);
+      await Places.setOn(false);
+      return;
+    }
+    if (!await showPlacesIntro(context)) return;
+    final denied = await Places.ask();
+    if (!mounted) return;
+    if (denied != null) {
+      AppToast.info(
+        context,
+        denied == PlaceDenied.off
+            ? 'Turn on Location on your phone, then try again'
+            : 'Allow location for Espere to save where you spend',
+      );
+      if (denied == PlaceDenied.forever) Places.openSettings();
+      return;
+    }
+    await Places.setOn(true);
+    if (mounted) setState(() => _placesOn = true);
   }
 
   Future<void> _loadAutoTrack() async {
@@ -1067,6 +1098,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               onTap:
                                   () =>
                                       Navigator.push(context, MaterialPageRoute(builder: (_) => const ReportsScreen())),
+                            ),
+                            _row(
+                              icon: Icons.place_rounded,
+                              label: 'Save where I spend',
+                              hint: _placesOn ? 'Activity shows your spending on a map' : 'See your spending on a map',
+                              on: _placesOn,
+                              onTap: _togglePlaces,
                             ),
                             if (_autoTrackAvailable)
                               _row(

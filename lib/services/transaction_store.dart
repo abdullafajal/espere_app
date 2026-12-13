@@ -8,6 +8,7 @@ import 'auto_expense_service.dart';
 import 'budget_service.dart';
 import 'cache_service.dart';
 import 'connectivity_service.dart';
+import 'places.dart';
 import 'sync_service.dart';
 import 'widget_service.dart';
 
@@ -30,6 +31,7 @@ class TransactionStore {
     DateTime? date,
     String paymentMethod = 'upi',
     String notes = '',
+    PlaceFix? place,
   }) async {
     final when = date ?? DateTime.now();
     final tempId = DateTime.now().millisecondsSinceEpoch;
@@ -44,6 +46,7 @@ class TransactionStore {
       'payment_method': paymentMethod,
       'payment_method_display': _methodDisplay[paymentMethod] ?? 'Other',
       'notes': notes,
+      ...?place?.toJson(),
     };
 
     await CacheService.addTransactionToCache(full);
@@ -62,6 +65,7 @@ class TransactionStore {
         'date': when.toUtc().toIso8601String(),
         'payment_method': paymentMethod,
         'notes': notes,
+        ...?place?.toJson(),
       },
     );
     if (ConnectivityService.isOnline) SyncService.syncAll();
@@ -102,7 +106,8 @@ class TransactionStore {
   }
 
   /// Saves changes to an existing transaction [old]: cache, dashboard and budgets update
-  /// at once and the change is queued for sync.
+  /// at once and the change is queued for sync. [place] changes its place
+  /// ([PlaceFix.toJson], or [PlaceFix.none] to take it off); null keeps the one it has.
   static Future<void> update({
     required TransactionModel old,
     required double amount,
@@ -111,6 +116,7 @@ class TransactionStore {
     required DateTime date,
     String paymentMethod = 'upi',
     String notes = '',
+    Map<String, Object?>? place,
   }) async {
     final id = SyncService.transactionIdRemap[old.id] ?? old.id;
     final amountText = amount.toStringAsFixed(2);
@@ -123,6 +129,7 @@ class TransactionStore {
       'payment_method': paymentMethod,
       'payment_method_display': _methodDisplay[paymentMethod] ?? 'Other',
       'notes': notes,
+      ...place ?? {'latitude': old.latitude, 'longitude': old.longitude, 'place': old.place},
     };
     final oldAmount = double.tryParse(old.amount) ?? 0.0;
     await CacheService.updateTransactionInCache(id, full);
@@ -147,6 +154,7 @@ class TransactionStore {
         'date': date.toUtc().toIso8601String(),
         'payment_method': paymentMethod,
         'notes': notes,
+        ...?place,
       },
     );
     if (ConnectivityService.isOnline) SyncService.syncAll();

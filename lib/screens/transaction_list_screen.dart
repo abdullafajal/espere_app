@@ -18,6 +18,7 @@ import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
 import '../services/widget_service.dart';
+import '../widgets/spend_map.dart';
 import '../widgets/transaction_tile.dart';
 import '../widgets/espere_filter_chip.dart';
 import '../widgets/thanos_snap_widget.dart';
@@ -366,6 +367,12 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                 ),
                 if (_filterSummary != null) ...[const SizedBox(height: 10), _filterBar(_filterSummary!)],
                 const SizedBox(height: 14),
+                // Where the shown entries were spent (only when some have a place).
+                WhereYouSpent(
+                  entries: _transactions,
+                  symbol: _currencySymbol,
+                  period: _showAll ? 'All time' : DateFormat('MMMM').format(_currentMonth),
+                ),
                 if (_isLoading && _transactions.isEmpty)
                   SizedBox(height: 360, child: _buildSkeleton())
                 else if (_transactions.isEmpty)
@@ -608,6 +615,7 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                       showActions: true,
                       card: false,
                       timeOnly: true,
+                      showPlace: true,
                       onTap:
                           () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
                       onEdit:
