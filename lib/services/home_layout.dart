@@ -584,6 +584,8 @@ class HomeLayout {
     HomeTileSpec('income', 'Money', Icons.payments_rounded, 'Income', 'What came in this month?'),
     HomeTileSpec('getback', 'Friends', Icons.call_received_rounded, 'You get back', 'What do friends owe me?'),
     HomeTileSpec('owe', 'Friends', Icons.call_made_rounded, 'You owe', 'What do I owe?'),
+    HomeTileSpec('topplace', 'Places', Icons.place_rounded, 'Most spent at', 'Where do I spend most?'),
+    HomeTileSpec('placecount', 'Places', Icons.map_rounded, 'Places this month', 'How many places did I spend at?'),
   ];
 
   /// The gallery's groups, each with the question it answers.
@@ -592,7 +594,13 @@ class HomeLayout {
     ('Saving', 'Am I saving?', Icons.savings_rounded),
     ('Money', 'What do I have left?', Icons.account_balance_wallet_rounded),
     ('Friends', 'Who owes whom?', Icons.group_rounded),
+    ('Places', 'Where do I spend?', Icons.place_rounded),
   ];
+
+  /// Cards that sit in a question's tab of the gallery (not in Lists).
+  static const groupCards = <String, List<String>>{
+    'Places': ['places'],
+  };
 
   static HomeTileSpec? tileSpec(String id) {
     for (final t in tiles) {
@@ -731,7 +739,29 @@ class HomeLayout {
       counts: [2, 4, 6],
       count: 6,
     ),
+    placesSpec,
   ];
+
+  /// Where you spent: the map of the places expenses were saved at (Settings → Save where I
+  /// spend). Map is how it comes.
+  static const placesSpec = HomeCardSpec(
+    id: 'places',
+    name: 'Where you spent',
+    about: 'A map of the places you spent this month',
+    icon: Icons.map_rounded,
+    styles: [
+      HomeCardStyle('map', 'Map', Icons.map_rounded),
+      HomeCardStyle('list', 'List', Icons.format_list_bulleted_rounded),
+      HomeCardStyle('one', 'One place', Icons.place_rounded),
+    ],
+    fields: [
+      HomeCardField('list', 'Places under the map', 'The top places listed below it'),
+      HomeCardField('times', 'How many times', 'Cyber Hub · 4 times'),
+      HomeCardField('share', 'Share of spending at places', '35% of what you spent at places', on: false),
+    ],
+    counts: [3, 5, 7],
+    count: 3,
+  );
 
   static HomeCardSpec? spec(String id) {
     for (final s in specs) {
@@ -761,6 +791,7 @@ class HomeLayout {
     'pace' => card('pace', style: full ? 'line' : 'summary'),
     'week' => card('week', style: full ? 'bars' : 'dots'),
     'calendar' => card('calendar', style: full ? 'amount' : 'dots', show: full ? const {} : const {'legend': false}),
+    'places' => card('places', style: 'map', show: full ? const {} : const {'list': false}),
     _ => card(id),
   };
 

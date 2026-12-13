@@ -224,6 +224,38 @@ void main() {
     await t.pump();
       await t.pump(const Duration(milliseconds: 600));
   }));
+  // Home: Where you spent (Places) — the card as it comes (Map), its other looks, the tiles,
+  // turned off, and the gallery's Places tab.
+  Map<String, Object> placesHome(List<HomeItem> items, {bool on = true}) => {
+        ...(on ? placesCache() : baseCache()),
+        'home_layout': jsonEncode(
+            HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: items).toJson()),
+      };
+  testWidgets('home_places', (t) => shot(t, 'home_places', const DashboardScreen(), size: const Size(390, 1500),
+      prefs: placesHome([
+        HomeLayout.tile('topplace'),
+        HomeLayout.tile('placecount'),
+        HomeLayout.block('places', full: true),
+      ])));
+  for (final st in ['list', 'one']) {
+    testWidgets('home_places_$st', (t) => shot(t, 'home_places_$st', const DashboardScreen(), size: const Size(390, 1100),
+        prefs: placesHome([HomeItem.block(HomeLayout.card('places', style: st), big: true)])));
+  }
+  testWidgets('home_places_short', (t) => shot(t, 'home_places_short', const DashboardScreen(), size: const Size(390, 1000),
+      prefs: placesHome([HomeLayout.block('places'), HomeLayout.tile('placecount', wide: true)])));
+  testWidgets('home_places_off', (t) => shot(t, 'home_places_off', const DashboardScreen(), size: const Size(390, 1000),
+      prefs: placesHome([HomeLayout.tile('topplace'), HomeLayout.tile('placecount'), HomeLayout.block('places', full: true)], on: false)));
+  testWidgets('home_gallery_places', (t) => shot(t, 'home_gallery_places', const DashboardScreen(), prefs: placesCache(),
+      size: const Size(390, 1000), act: (t) async {
+    await startEdit(t);
+    await _homeToEnd(t);
+    await t.tap(find.text('Add a tile or card'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Places').last);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+  }));
   // The setup: the invite, then its three steps.
   for (final step in [0, 1, 2]) {
     testWidgets('home_setup_$step', (t) => shot(t, 'home_setup_$step', const DashboardScreen(), prefs: _nearLimitPrefs(),

@@ -94,26 +94,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await Places.setOn(false);
       return;
     }
-    if (!await showPlacesIntro(context)) return;
-    final denied = await Places.ask();
-    if (!mounted) return;
-    if (denied != null) {
-      AppToast.info(
-        context,
-        denied == PlaceDenied.off
-            ? 'Turn on Location on your phone, then try again'
-            : 'Allow location for Espere to save where you spend',
-      );
-      if (denied == PlaceDenied.forever) Places.openSettings();
-      return;
-    }
-    await Places.setOn(true);
-    if (!mounted) return;
-    setState(() => _placesOn = true);
-    if (await Places.isApproximate() && mounted) {
-      AppToast.info(context, 'Choose Precise location for Espere to save the exact place');
-      Places.openSettings();
-    }
+    if (await turnOnPlaces(context) && mounted) setState(() => _placesOn = true);
   }
 
   Future<void> _loadAutoTrack() async {

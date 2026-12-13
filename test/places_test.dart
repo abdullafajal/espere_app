@@ -1,5 +1,7 @@
 import 'package:espere_app/models/category.dart';
 import 'package:espere_app/models/transaction.dart';
+import 'package:espere_app/services/home_layout.dart';
+import 'package:espere_app/services/home_stats.dart';
 import 'package:espere_app/services/places.dart';
 import 'package:espere_app/widgets/spend_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,9 +113,9 @@ void main() {
 
   test('areas names the cities', () {
     PlaceGroup p(String n) => PlaceGroup(n, 0, 0, const [], 0);
-    expect(WhereYouSpent.areas([p('Cyber Hub, Gurugram'), p('CP, Delhi'), p('Sector 18, Noida')]), 'Gurugram, Delhi and Noida');
-    expect(WhereYouSpent.areas([p('Saket, Delhi'), p('CP, Delhi')]), 'Delhi');
-    expect(WhereYouSpent.areas([p('a, A'), p('b, B'), p('c, C'), p('d, D')]), 'A, B, C and more');
+    expect(PlacesHomeCard.areas([p('Cyber Hub, Gurugram'), p('CP, Delhi'), p('Sector 18, Noida')]), 'Gurugram, Delhi and Noida');
+    expect(PlacesHomeCard.areas([p('Saket, Delhi'), p('CP, Delhi')]), 'Delhi');
+    expect(PlacesHomeCard.areas([p('a, A'), p('b, B'), p('c, C'), p('d, D')]), 'A, B, C and more');
   });
 
   test('place goes through JSON', () {
@@ -124,5 +126,48 @@ void main() {
     expect(back.place, 'Cyber Hub, Gurugram');
     expect(back.hasPlace, isTrue);
     expect(TransactionModel.fromJson(_t(2, 5).toJson()).hasPlace, isFalse);
+  });
+
+  group('Home: Where you spent', () {
+    HomeStats stats({List<(String, double, int)> places = const [], bool on = true}) => HomeStats(
+          now: DateTime(2026, 12, 13),
+          month: DateTime(2026, 12),
+          isThisMonth: true,
+          day: 13,
+          days: 31,
+          income: 42000,
+          spent: 8000,
+          places: places,
+          placesOn: on,
+          placeAreas: 'Gurugram and Delhi',
+        );
+
+    test('the tiles say what is spent where', () {
+      final s = stats(places: [('Cyber Hub, Gurugram', 3000, 4), ('Connaught Place, Delhi', 1000, 1)]);
+      final top = s.value('topplace');
+      expect(top.value, 'Cyber Hub');
+      expect(top.words, '₹3,000, 4 times. 75% of spending at places.');
+      final count = s.value('placecount');
+      expect(count.value, '2');
+      expect(count.unit, ' places');
+      expect(count.words, 'In Gurugram and Delhi.');
+    });
+
+    test('no places: the tiles say why', () {
+      expect(stats(on: false).value('topplace').words, 'Turn on Save where I spend to see this.');
+      expect(stats().value('placecount').words, 'Shows after your first expense with a place.');
+    });
+
+    test('the card comes as a map; short leaves out the list; it sits in the Places tab', () {
+      expect(HomeLayout.card('places').style, 'map');
+      expect(HomeLayout.blockConfig('places', true).on('list'), isTrue);
+      expect(HomeLayout.blockConfig('places', false).on('list'), isFalse);
+      expect(HomeLayout.groups.map((g) => g.$1), contains('Places'));
+      expect(HomeLayout.groupCards['Places'], ['places']);
+      expect(HomeLayout.tiles.where((t) => t.group == 'Places').map((t) => t.id), ['topplace', 'placecount']);
+      // A saved card keeps its look.
+      final back = HomeCardConfig.fromJson(HomeLayout.card('places', style: 'one').toJson())!;
+      expect(back.style, 'one');
+    });
   });
 }

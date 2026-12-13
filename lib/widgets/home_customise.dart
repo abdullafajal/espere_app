@@ -1049,6 +1049,9 @@ class _GalleryState extends State<_Gallery> {
         const SizedBox(height: 2),
         Text('Tap to add or take off. ${l.items.length} on Home.', style: AppText.rowSub),
         const SizedBox(height: 12),
+        // A question's own cards (Places: Where you spent) come before its tiles.
+        if (!lists)
+          for (final id in HomeLayout.groupCards[groups[_tab].$1] ?? const <String>[]) _cardPick(id),
         if (!lists)
           LayoutBuilder(
             builder: (context, box) {
@@ -1091,8 +1094,15 @@ class _GalleryState extends State<_Gallery> {
             },
           )
         else
-          for (final id in _blocks)
-            Padding(
+          for (final id in _blocks) _cardPick(id),
+      ],
+    );
+  }
+
+  /// A card in the gallery: its name, what it is, and a real preview.
+  Widget _cardPick(String id) {
+    final l = widget.layout;
+    return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: _pickable(
                 on: l.has(id),
@@ -1132,9 +1142,7 @@ class _GalleryState extends State<_Gallery> {
                   ],
                 ),
               ),
-            ),
-      ],
-    );
+            );
   }
 }
 

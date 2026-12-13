@@ -139,6 +139,13 @@ the app must look and behave the same everywhere. Read this before touching UI.
   calmed with `SpendMap.calm` (mostly grey, lifted). Keep "© OpenStreetMap contributors" and the
   app user agent; flutter_map caches tiles on the phone. Places are
   grouped by name within 1.5 km (150 m with no name), most spent first (`PlaceGroup.of`).
+- On Home (Customise Home → the gallery's own **Places** tab, `HomeLayout.groups` + `groupCards`):
+  the **Where you spent** card (`PlacesHomeCard`, spec `places`): **Map** is how it comes (Full: map
+  plus the top places with a `MiniBar` each and "Open the map"; Short: map plus "Gurugram, Delhi and
+  Noida · 7 places"), or List, or One place (dark card, "You spend most at"). Options: how many (3/5/7),
+  Places under the map, How many times, Share. Setting off: it offers "Turn on Save where I spend"
+  (`turnOnPlaces`, the same flow as Settings). Tiles `topplace` (Most spent at) and `placecount`
+  (Places this month) from `HomeStats.places`; tile ids must not equal a card id.
 - Split friends never see places.
 
 ### Money and numbers
