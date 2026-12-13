@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/category.dart';
 import '../models/transaction.dart';
 import '../services/cache_service.dart';
+import '../services/places.dart';
 import '../services/receipt_service.dart';
 import '../services/transaction_store.dart';
 import '../theme/app_theme.dart';
@@ -109,6 +110,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   TransactionModel? _old;
   int? _categoryId;
 
+  /// Where this expense is being added ("Save where I spend"), shown as a banner under the
+  /// chips. [_placeTouched]: the person took it off (or an edit changed it).
+  PlaceFix? _place;
+  bool _placeTouched = false;
+
   @override
   void initState() {
     super.initState();
@@ -146,6 +152,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
         _method = old.paymentMethod;
         _note = old.notes;
         _categoryId = old.category.id == 0 ? null : old.category.id;
+        _place = PlaceFix.of(old);
       } else if (p != null) {
         if (p.amount != null) _amount = _trim(p.amount!);
         _date = p.date;
@@ -159,8 +166,24 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
       if (_categoryId == null && cats.isNotEmpty) _categoryId = cats.first.id;
       _loading = false;
     });
+    if (old == null) _findPlace();
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
+  }
+
+  /// Reads where the phone is, when "Save where I spend" is on (nothing otherwise).
+  Future<void> _findPlace() async {
+    final p = await Places.here();
+    if (!mounted || _placeTouched || p == null) return;
+    setState(() => _place = p);
+  }
+
+  void _removePlace() {
+    AppHaptics.tap();
+    setState(() {
+      _place = null;
+      _placeTouched = true;
+    });
   }
 
   /// How full [categoryId]'s budget would be with this entry (counting an edited entry once).
@@ -253,6 +276,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
           date: _date ?? DateTime.now(),
           paymentMethod: _method,
           notes: _note.trim(),
+          place: _type != 'expense'
+              ? (_old!.hasPlace ? PlaceFix.none : null)
+              : _placeTouched
+              ? (_place?.toJson() ?? PlaceFix.none)
+              : null,
         );
       } else {
         await TransactionStore.create(
@@ -262,6 +290,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
           date: _date,
           paymentMethod: _method,
           notes: _note.trim(),
+          place: _type == 'expense' ? _place : null,
         );
         (await SharedPreferences.getInstance()).setString(_kMethod, _method);
       }
@@ -583,7 +612,77 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
               _chip(Icons.edit_note_rounded, _note.trim().isEmpty ? 'Note' : _note.trim(), _editNote),
             ],
           ),
+          _placeBanner(),
         ],
+      ),
+    );
+  }
+
+  /// "📍 Cyber Hub, Gurugram  ✕" under the chips: the place this expense will be saved
+  /// with. ✕ leaves it out. Nothing shows when "Save where I spend" is off.
+  Widget _placeBanner() {
+    final p = _type == 'expense' ? _place : null;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: AppMotion.easeOut,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: AppMotion.easeOut,
+        switchOutCurve: AppMotion.easeOut,
+        transitionBuilder: (child, a) => FadeTransition(
+          opacity: a,
+          child: ScaleTransition(scale: Tween(begin: 0.95, end: 1.0).animate(a), child: child),
+        ),
+        child: p == null
+            ? const SizedBox(key: ValueKey('no-place'), width: double.infinity)
+            : Padding(
+                key: const ValueKey('place'),
+                padding: const EdgeInsets.only(top: 10),
+                child: Semantics(
+                  label: 'Saved at ${p.name}',
+                  child: Container(
+                    height: 38,
+                    padding: const EdgeInsets.only(left: 12, right: 5),
+                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(19)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.place_rounded, size: 17, color: AppColors.dark),
+                        const SizedBox(width: 5),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 230),
+                          child: Text(
+                            p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Semantics(
+                          button: true,
+                          label: "Don't save the place",
+                          excludeSemantics: true,
+                          child: SpringPress(
+                            haptic: HapticKind.none,
+                            onTap: _removePlace,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: AppColors.dark.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.close_rounded, size: 16, color: AppColors.dark),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }

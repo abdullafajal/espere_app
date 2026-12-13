@@ -26,6 +26,9 @@ class TransactionTile extends StatelessWidget {
   /// Leave the date out of the subtitle (the list already groups entries by day).
   final bool timeOnly;
 
+  /// Add a line with the place it was spent, when it has one (Activity).
+  final bool showPlace;
+
   const TransactionTile({
     super.key,
     required this.transaction,
@@ -36,6 +39,7 @@ class TransactionTile extends StatelessWidget {
     this.showActions = false,
     this.card = true,
     this.timeOnly = false,
+    this.showPlace = false,
   });
 
   /// "+₹42,000" / "−₹60" (true minus sign, Indian digit grouping).
@@ -87,6 +91,23 @@ class TransactionTile extends StatelessWidget {
                     MorphText(title, id: t.id, style: AppText.rowTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 2),
                     MorphText(sub, id: t.id, style: AppText.rowSub, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (showPlace && t.hasPlace && t.place.trim().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          const Icon(Icons.place_rounded, size: 13, color: AppColors.muted),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              t.place.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.rowSub,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -22,6 +22,7 @@ import 'package:espere_app/screens/friends_screen.dart';
 import 'package:espere_app/services/home_layout.dart';
 import 'package:espere_app/widgets/home_customise.dart';
 import 'package:espere_app/widgets/home_tiles.dart';
+import 'package:espere_app/widgets/spend_map.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -128,6 +129,29 @@ void main() {
         }
       }));
   testWidgets('activity', (t) => shot(t, 'activity', const TransactionListScreen()));
+  testWidgets('activity_places', (t) => shot(t, 'activity_places', const TransactionListScreen(), prefs: placesCache(), size: const Size(390, 1500)));
+  testWidgets('spend_map', (t) => shot(t, 'spend_map', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
+        await t.tap(find.text('See map'));
+        await t.pumpAndSettle();
+      }));
+  testWidgets('place_sheet', (t) => shot(t, 'place_sheet', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
+        await t.tap(find.text('See map'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Cyber Hub, Gurugram').last);
+        await t.pumpAndSettle();
+      }));
+  testWidgets('form_edit_place', (t) => shot(t, 'form_edit_place',
+      MediaQuery(
+        data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 40, bottom: 24)),
+        child: const QuickAddScreen(editId: 201),
+      ),
+      prefs: placesCache(), scaffold: false));
+  testWidgets('places_intro', (t) => shot(t, 'places_intro', Builder(
+        builder: (context) => Center(child: TextButton(onPressed: () => showPlacesIntro(context), child: const Text('Open'))),
+      ), act: (t) async {
+        await t.tap(find.text('Open'));
+        await t.pumpAndSettle();
+      }));
   testWidgets('form_new', (t) => shot(t, 'form_new', const QuickAddScreen(prefill: TransactionPrefill(amount: 249, notes: 'Swiggy')), scaffold: false));
   testWidgets('form_edit', (t) => shot(t, 'form_edit',
       MediaQuery(

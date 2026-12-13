@@ -1,0 +1,80 @@
+import 'package:espere_app/models/category.dart';
+import 'package:espere_app/models/transaction.dart';
+import 'package:espere_app/services/places.dart';
+import 'package:espere_app/widgets/spend_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geocoding/geocoding.dart';
+
+TransactionModel _t(int id, double amount, {double? lat, double? lng, String place = '', String type = 'expense'}) =>
+    TransactionModel(
+      id: id,
+      amount: amount.toStringAsFixed(2),
+      type: type,
+      category: CategoryModel(id: 1, name: 'Food', icon: 'restaurant', color: '#000000', isSystem: true, type: type),
+      date: DateTime(2026, 12, 3, 12),
+      notes: '',
+      latitude: lat,
+      longitude: lng,
+      place: place,
+    );
+
+void main() {
+  group('PlaceGroup.of', () {
+    test('groups same name nearby, keeps far places apart, most spent first, leaves out income', () {
+      final g = PlaceGroup.of([
+        _t(1, 200, lat: 28.4950, lng: 77.0890, place: 'Cyber Hub, Gurugram'),
+        _t(2, 300, lat: 28.4960, lng: 77.0880, place: 'Cyber Hub, Gurugram'),
+        _t(3, 900, lat: 28.6315, lng: 77.2167, place: 'Connaught Place, Delhi'),
+        _t(4, 5000, lat: 28.6315, lng: 77.2167, place: 'Connaught Place, Delhi', type: 'income'),
+        _t(5, 50),
+      ]);
+      expect(g.map((x) => x.name), ['Connaught Place, Delhi', 'Cyber Hub, Gurugram']);
+      expect(g.first.total, 900);
+      expect(g.last.count, 2);
+      expect(g.last.total, 500);
+    });
+
+    test('no name: only very close entries are one place', () {
+      final g = PlaceGroup.of([
+        _t(1, 100, lat: 28.5, lng: 77.0),
+        _t(2, 100, lat: 28.5005, lng: 77.0),
+        _t(3, 100, lat: 28.51, lng: 77.0),
+      ]);
+      expect(g.length, 2);
+      expect(g.first.name, 'Pinned place');
+    });
+
+    test('merge adds up and keeps the first name', () {
+      final a = PlaceGroup('A, X', 1, 1, [_t(1, 10)], 10);
+      final b = PlaceGroup('B, Y', 2, 2, [_t(2, 5)], 5);
+      final m = PlaceGroup.merge([a, b]);
+      expect(m.name, 'A, X');
+      expect(m.count, 2);
+      expect(m.total, 15);
+      expect(PlaceGroup.merge([a]), same(a));
+    });
+  });
+
+  test('shortName skips plus codes and repeats', () {
+    expect(Places.shortName(Placemark(name: 'J8Q4+2X', subLocality: 'Sector 29', locality: 'Gurugram')), 'Sector 29, Gurugram');
+    expect(Places.shortName(Placemark(name: 'Delhi', locality: 'Delhi')), 'Delhi');
+    expect(Places.shortName(Placemark(name: 'J8Q4+2X', locality: 'Noida')), 'Noida');
+  });
+
+  test('areas names the cities', () {
+    PlaceGroup p(String n) => PlaceGroup(n, 0, 0, const [], 0);
+    expect(WhereYouSpent.areas([p('Cyber Hub, Gurugram'), p('CP, Delhi'), p('Sector 18, Noida')]), 'Gurugram, Delhi and Noida');
+    expect(WhereYouSpent.areas([p('Saket, Delhi'), p('CP, Delhi')]), 'Delhi');
+    expect(WhereYouSpent.areas([p('a, A'), p('b, B'), p('c, C'), p('d, D')]), 'A, B, C and more');
+  });
+
+  test('place goes through JSON', () {
+    final t = _t(1, 10, lat: 28.49501, lng: 77.08902, place: 'Cyber Hub, Gurugram');
+    final back = TransactionModel.fromJson(t.toJson());
+    expect(back.latitude, 28.49501);
+    expect(back.longitude, 77.08902);
+    expect(back.place, 'Cyber Hub, Gurugram');
+    expect(back.hasPlace, isTrue);
+    expect(TransactionModel.fromJson(_t(2, 5).toJson()).hasPlace, isFalse);
+  });
+}
