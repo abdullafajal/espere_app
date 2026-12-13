@@ -14,6 +14,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/transaction.dart';
+import 'cache_service.dart';
+import 'connectivity_service.dart';
+import 'transaction_store.dart';
 
 /// A place read from the phone: where, and a short name ("Cyber Hub, Gurugram").
 @immutable
@@ -33,7 +36,7 @@ class PlaceFix {
 
   /// The place saved on an entry, if it has one.
   static PlaceFix? of(TransactionModel t) =>
-      t.hasPlace ? PlaceFix(t.latitude!, t.longitude!, t.place.trim().isEmpty ? 'Pinned place' : t.place.trim()) : null;
+      t.hasPlace ? PlaceFix(t.latitude!, t.longitude!, t.place.trim()) : null;
 
   /// For the entry's data (cache and server).
   Map<String, Object?> toJson() => {'latitude': latitude, 'longitude': longitude, 'place': name};
@@ -86,27 +89,48 @@ class Places {
 
   /// Where the phone is now, with a short name, or null (off, not allowed, no fix in time).
   /// Never asks for permission: that happens once, when the person turns it on.
+  static Future<PlaceFix?> here() async {
+    final fix = await locate();
+    if (fix == null || fix.name.isNotEmpty) return fix;
+    return fix.named(await nameOf(fix.latitude, fix.longitude));
+  }
+
+  /// Where the phone is now, without waiting for the internet: GPS works offline. The name is
+  /// one the person gave a spot within 250 m, else empty ([nameOf] fills it, now or later).
   ///
   /// A saved fix is used only when it is fresh and close; otherwise GPS is listened to for up to
-  /// 8 seconds, stopping at the first fix within [_goodEnough], and the closest one is kept.
-  static Future<PlaceFix?> here() async {
+  /// 8 seconds, stopping at the first fix within [_goodEnough], and the closest one is kept. With
+  /// no fix at all (indoors, slow start), a saved fix from the last 10 minutes is used.
+  static Future<PlaceFix?> locate() async {
     try {
       if (!await isOn()) return null;
       final p = await Geolocator.checkPermission();
       if (p != LocationPermission.always && p != LocationPermission.whileInUse) return null;
       Position? best;
       final last = await Geolocator.getLastKnownPosition();
-      if (last != null && DateTime.now().difference(last.timestamp).inSeconds < 30 && last.accuracy <= _goodEnough) {
+      final age = last == null ? null : DateTime.now().difference(last.timestamp);
+      if (last != null && age!.inSeconds < 30 && last.accuracy <= _goodEnough) {
         best = last;
       } else {
         best = await _listen(const Duration(seconds: 8));
-        best ??= await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10)),
-        );
+        if (best == null) {
+          try {
+            best = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10)),
+            );
+          } catch (_) {
+            if (last != null && age!.inMinutes < 10 && last.accuracy <= 150) best = last;
+          }
+        }
       }
+      if (best == null) return null;
       final lat = double.parse(best.latitude.toStringAsFixed(5));
       final lng = double.parse(best.longitude.toStringAsFixed(5));
-      return PlaceFix(lat, lng, await nameOf(lat, lng), approximate: await isApproximate(), accuracy: best.accuracy);
+      String? mine;
+      try {
+        mine = await _remembered(lat, lng);
+      } catch (_) {}
+      return PlaceFix(lat, lng, mine ?? '', approximate: await isApproximate(), accuracy: best.accuracy);
     } catch (_) {
       return null;
     }
@@ -140,11 +164,43 @@ class Places {
       if (mine != null) return mine;
     } catch (_) {}
     try {
-      final marks = await Geocoding(locale: const Locale('en', 'IN')).placemarkFromCoordinates(lat, lng);
-      final name = bestName(marks);
-      if (name.isNotEmpty) return name;
+      // On a slow or lost connection the phone's geocoder can take long or never answer.
+      final marks = await Geocoding(locale: const Locale('en', 'IN'))
+          .placemarkFromCoordinates(lat, lng)
+          .timeout(const Duration(seconds: 8));
+      return bestName(marks);
     } catch (_) {}
-    return 'Pinned place';
+    return '';
+  }
+
+  static bool _filling = false;
+
+  /// Names places saved without one (added offline or on a slow connection), once the phone is
+  /// online. A few at a time; safe to call often.
+  static Future<void> fillNames() async {
+    if (_filling || !ConnectivityService.isOnline) return;
+    _filling = true;
+    try {
+      final cached = await CacheService.getCachedTransactions();
+      final list = [
+        for (final j in (cached?['transactions'] as List? ?? const []))
+          if (j is Map<String, dynamic>) TransactionModel.fromJson(j),
+      ];
+      var done = 0;
+      for (final t in list) {
+        if (done >= 10) break;
+        if (!t.hasPlace) continue;
+        final n = t.place.trim();
+        if (n.isNotEmpty && n != 'Pinned place') continue;
+        final name = await nameOf(t.latitude!, t.longitude!);
+        if (name.isEmpty) break; // still no answer: try again next time
+        await TransactionStore.setPlaceName(t, name);
+        done++;
+      }
+    } catch (_) {
+    } finally {
+      _filling = false;
+    }
   }
 
   static const _kNames = 'place_names';

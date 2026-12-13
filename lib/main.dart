@@ -20,6 +20,7 @@ import 'screens/invite_screen.dart';
 import 'services/app_icon_service.dart';
 import 'services/notification_service.dart';
 import 'services/connectivity_service.dart';
+import 'services/places.dart';
 import 'services/sync_service.dart';
 import 'services/deep_link_service.dart';
 import 'services/auto_expense_service.dart';
@@ -50,12 +51,14 @@ void main() async {
   // drawing it (the screens show the saved copy straight away).
   if (ConnectivityService.isOnline) {
     Future.delayed(const Duration(milliseconds: 600), SyncService.syncAll);
+    Future.delayed(const Duration(seconds: 5), Places.fillNames);
   }
 
   // Auto-sync when device comes back online
   ConnectivityService.onReconnect.listen((_) {
     debugPrint('[Sync] Device reconnected — syncing pending operations and pulling data...');
     SyncService.syncAll();
+    Places.fillNames();
   });
 
   // Set status bar style to match the app design

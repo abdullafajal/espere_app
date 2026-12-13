@@ -113,6 +113,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   /// Where this expense is being added ("Save where I spend"), shown as a banner under the
   /// chips. [_placeTouched]: the person took it off (or an edit changed it).
   PlaceFix? _place;
+  /// The place's name is still being looked up.
+  bool _naming = false;
   bool _placeTouched = false;
 
   @override
@@ -173,9 +175,22 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
 
   /// Reads where the phone is, when "Save where I spend" is on (nothing otherwise).
   Future<void> _findPlace() async {
-    final p = await Places.here();
+    // The spot first (GPS works without internet), so the banner shows at once; its name
+    // follows when the phone's geocoder answers. Saved before that, the entry is named later
+    // (Places.fillNames).
+    final p = await Places.locate();
     if (!mounted || _placeTouched || p == null) return;
-    setState(() => _place = p);
+    setState(() {
+      _place = p;
+      _naming = p.name.isEmpty;
+    });
+    if (p.name.isNotEmpty) return;
+    final name = await Places.nameOf(p.latitude, p.longitude);
+    if (!mounted) return;
+    setState(() {
+      _naming = false;
+      if (!_placeTouched && identical(_place, p) && name.isNotEmpty) _place = p.named(name);
+    });
   }
 
   /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
@@ -730,7 +745,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 230),
                               child: Text(
-                                p.approximate ? 'Near ${p.name}' : p.name,
+                                p.name.isEmpty
+                                    ? (_naming ? 'Finding the name…' : 'Pinned place')
+                                    : p.approximate
+                                        ? 'Near ${p.name}'
+                                        : p.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark),
