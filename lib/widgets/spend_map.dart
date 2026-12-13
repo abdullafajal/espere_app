@@ -13,10 +13,13 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/transaction.dart';
 import '../screens/transaction_form_screen.dart';
+import '../services/home_layout.dart';
 import '../services/places.dart';
+import '../utils/app_toast.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import 'espere_header.dart';
+import 'home_cards.dart';
 import 'transaction_tile.dart';
 import 'ui_kit.dart';
 
@@ -251,17 +254,38 @@ class SpendMapButton extends StatelessWidget {
   }
 }
 
-/// Activity's "Where you spent": a small map of the top places of what the list shows, fitted
-/// to cover them all. Tap it for the full map. Nothing shows without places.
-class WhereYouSpent extends StatelessWidget {
+/// Home's "Where you spent" card (Customise Home → Places): the places of this month's
+/// expenses as a small map (how it comes), a list, or the one place most was spent at. Tap
+/// it for the full map. With "Save where I spend" off it offers to turn it on.
+class PlacesHomeCard extends StatelessWidget {
+  /// The month's entries (expenses with a place are used; income never has one).
   final List<TransactionModel> entries;
   final String symbol;
+
+  /// "December", for the full map's title line.
   final String period;
+  final HomeCardConfig config;
 
-  /// How many places the small map shows (the biggest).
+  /// "Save where I spend" is on.
+  final bool on;
+  final VoidCallback? onTurnOn;
+
+  /// The editor's and gallery's copy: nothing opens.
+  final bool preview;
+
+  const PlacesHomeCard({
+    super.key,
+    required this.entries,
+    required this.symbol,
+    required this.period,
+    required this.config,
+    required this.on,
+    this.onTurnOn,
+    this.preview = false,
+  });
+
+  /// How many places the map shows at most (the biggest).
   static const shown = 7;
-
-  const WhereYouSpent({super.key, required this.entries, required this.symbol, required this.period});
 
   /// "Delhi, Gurugram and Noida": the cities of the places, biggest first.
   static String areas(List<PlaceGroup> groups) {
@@ -276,81 +300,343 @@ class WhereYouSpent extends StatelessWidget {
   }
 
   void _open(BuildContext context) {
-    AppHaptics.tap();
+    if (preview) return;
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => SpendMapScreen(entries: entries, symbol: symbol, period: period)),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final groups = PlaceGroup.of(entries);
-    if (groups.isEmpty) return const SizedBox.shrink();
-    final top = groups.take(shown).toList();
-    final without = entries.where((t) => t.isExpense && !t.hasPlace).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// "4 times · Food, Fun" (what the person turned on).
+  String _sub(PlaceGroup g, double all) {
+    final cats = <String>[];
+    for (final t in g.entries) {
+      if (!cats.contains(t.category.name)) cats.add(t.category.name);
+    }
+    return [
+      if (config.on('times')) g.count == 1 ? 'Once' : '${g.count} times',
+      if (config.on('share') && all > 0) '${(g.total / all * 100).round()}%',
+      cats.take(2).join(', '),
+    ].where((s) => s.isNotEmpty).join(' · ');
+  }
+
+  Widget _row(PlaceGroup g, double all, double top) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
       children: [
-        SectionHeader(
-          'Where you spent',
-          count: groups.length,
-          action: 'See map',
-          onAction: () => _open(context),
-          padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
+          child: const Icon(Icons.place_rounded, size: 18, color: AppColors.dark),
         ),
-        Semantics(
-          button: true,
-          label: 'Map of where you spent: ${groups.length} ${groups.length == 1 ? 'place' : 'places'}. Open the map',
-          child: SpringPress(
-            onTap: () => _open(context),
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.card,
-                borderRadius: BorderRadius.circular(AppRadius.xxl),
-                boxShadow: AppShadows.soft,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: SizedBox(
-                      height: 176,
-                      // The whole card opens the full map; this one only shows.
-                      child: IgnorePointer(
-                        child: ExcludeSemantics(child: SpendMap(groups: top, symbol: symbol)),
-                      ),
-                    ),
+                  Expanded(
+                    child: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.rowTitle),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            areas(groups),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.rowTitle.copyWith(fontSize: 13),
-                          ),
-                        ),
-                        if (without > 0) ...[
-                          const SizedBox(width: 8),
-                          Text('$without without a place', style: AppText.rowSub),
-                        ],
-                      ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '−${_money(g.total, symbol)}',
+                    style: AppText.rowTitle.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
               ),
-            ),
+              // Its share of the biggest place (the top one fills the bar).
+              MiniBar(fraction: top > 0 ? g.total / top : 0),
+              Text(_sub(g, all), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.rowSub),
+            ],
           ),
         ),
-        const SizedBox(height: 14),
+      ],
+    ),
+  );
+
+  Widget _off(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionHeader('Where you spent'),
+      HomeCardBody(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: const BoxDecoration(color: AppColors.surface, shape: BoxShape.circle),
+                  child: const Icon(Icons.place_rounded, size: 20, color: AppColors.dark),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('See where your money goes', style: AppText.rowTitle.copyWith(fontSize: 16)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Save the place with each expense and this card shows them on a map. '
+                        'Only when you add one, never in the background.',
+                        style: AppText.rowSub.copyWith(height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            CardAction(label: 'Turn on Save where I spend', onTap: preview ? null : onTurnOn),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _map(List<PlaceGroup> groups, double height, {Widget? empty}) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: SizedBox(
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(child: ExcludeSemantics(child: SpendMap(groups: groups, symbol: symbol))),
+          if (empty != null) Center(child: empty),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = PlaceGroup.of(entries);
+    if (groups.isEmpty && !on) return _off(context);
+    final all = groups.fold<double>(0, (a, g) => a + g.total);
+    final count = config.count ?? 3;
+    final open = groups.isEmpty ? null : () => _open(context);
+    final header = SectionHeader(
+      'Where you spent',
+      count: groups.isEmpty ? null : groups.length,
+      action: groups.isEmpty ? null : 'See map',
+      onAction: open,
+    );
+
+    if (groups.isEmpty) {
+      final noPlace = entries.where((t) => t.isExpense).length;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          HomeCardBody(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _map(
+                  const [],
+                  120,
+                  empty: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: AppShadows.soft,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text('Your first place shows here', style: AppText.rowSub.copyWith(color: AppColors.text)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                  child: Text(
+                    noPlace == 0
+                        ? 'Add an expense and the place is saved with it.'
+                        : 'Add an expense and the place is saved with it. '
+                            '$noPlace ${noPlace == 1 ? 'expense' : 'expenses'} this month had no place.',
+                    style: AppText.rowSub.copyWith(height: 1.45),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (config.style == 'one') {
+      final g = groups.first;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          Semantics(
+            button: !preview,
+            label: 'You spend most at ${g.name}, ${_money(g.total, symbol)}. Open the map',
+            excludeSemantics: true,
+            child: SpringPress(
+              onTap: preview ? null : open,
+              child: HomeCardBody(
+                dark: true,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                      child: const Icon(Icons.place_rounded, size: 22, color: AppColors.dark),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('You spend most at', style: TextStyle(fontSize: 12, color: AppColors.darkMuted)),
+                          const SizedBox(height: 2),
+                          Text(
+                            g.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white),
+                          ),
+                          const SizedBox(height: 2),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '−${_money(g.total, symbol)}',
+                                  style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w800),
+                                ),
+                                TextSpan(text: ' · ${_sub(g, all)}'),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.darkMuted,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final rows = groups.take(count).toList();
+    final top = rows.first.total;
+    if (config.style == 'list') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          HomeCardBody(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final g in rows) _row(g, all, top),
+                const SizedBox(height: 6),
+                CardAction(
+                  label: groups.length > rows.length ? 'See all ${groups.length} on the map' : 'Open the map',
+                  onTap: preview ? null : open,
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Map (how it comes): the map, then the top places when "Places under the map" is on.
+    final list = config.on('list');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        header,
+        HomeCardBody(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                button: !preview,
+                label: 'Map of where you spent: ${groups.length} ${groups.length == 1 ? 'place' : 'places'}. Open the map',
+                excludeSemantics: true,
+                child: SpringPress(onTap: preview ? null : open, child: _map(groups.take(shown).toList(), list ? 176 : 132)),
+              ),
+              if (list)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  child: Column(children: [for (final g in rows) _row(g, all, top)]),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          areas(groups),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.rowTitle.copyWith(fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('${groups.length} ${groups.length == 1 ? 'place' : 'places'}', style: AppText.rowSub),
+                    ],
+                  ),
+                ),
+              if (list)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                  child: CardAction(label: 'Open the map', onTap: preview ? null : open),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }
+}
+
+/// Turns on "Save where I spend": the intro, then the phone's question. True when it's on.
+Future<bool> turnOnPlaces(BuildContext context) async {
+  if (!await showPlacesIntro(context)) return false;
+  final denied = await Places.ask();
+  if (!context.mounted) return false;
+  if (denied != null) {
+    AppToast.info(
+      context,
+      denied == PlaceDenied.off
+          ? 'Turn on Location on your phone, then try again'
+          : 'Allow location for Espere to save where you spend',
+    );
+    if (denied == PlaceDenied.forever) Places.openSettings();
+    return false;
+  }
+  await Places.setOn(true);
+  if (context.mounted && await Places.isApproximate() && context.mounted) {
+    AppToast.info(context, 'Choose Precise location for Espere to save the exact place');
+    Places.openSettings();
+  }
+  return true;
 }
 
 /// The full map: every place, fitted, and the places listed most spent first.

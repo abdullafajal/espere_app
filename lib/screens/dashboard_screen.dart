@@ -44,6 +44,8 @@ import '../widgets/home_customise.dart';
 import '../services/home_layout.dart';
 import '../services/home_stats.dart';
 import '../widgets/home_tiles.dart';
+import '../widgets/spend_map.dart';
+import '../services/places.dart';
 import '../services/home_layout_sync.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -74,6 +76,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   /// Everything saved on the phone (for the category and month charts).
   List<TransactionModel> _txns = const [];
+
+  /// "Save where I spend" is on (the Where you spent card and the place tiles).
+  bool _placesOn = false;
 
   /// Frequent expenses offered as one-tap repeats.
   List<_Again> _again = const [];
@@ -111,6 +116,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     _loadUnread();
     KeepMore.forgetGoal();
     _reloadLayout();
+    _loadPlacesOn();
     HomeLayoutSync.changed.addListener(_reloadLayout);
     NotificationInbox.refresh();
     _inboxSub = NotificationInbox.changes.listen((_) => _loadUnread());
@@ -138,13 +144,26 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   /// Public method for parent to trigger a data reload.
   void reload() {
     _loadDashboard();
+    _loadPlacesOn();
     if (!_isThisMonth) _loadMonth(_month);
   }
 
   /// A reminder may have arrived while the app was in the background.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadUnread();
+    if (state == AppLifecycleState.resumed) {
+      _loadUnread();
+      _loadPlacesOn();
+    }
+  }
+
+  Future<void> _loadPlacesOn() async {
+    final on = await Places.isOn();
+    if (mounted && on != _placesOn) setState(() => _placesOn = on);
+  }
+
+  Future<void> _turnOnPlaces() async {
+    if (await turnOnPlaces(context) && mounted) setState(() => _placesOn = true);
   }
 
   Future<void> _loadUnread() async {
@@ -1729,6 +1748,15 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     'split' => _isThisMonth ? _split(d, c) : const SizedBox.shrink(),
     'recent' => _recent(d, c, preview),
     'insights' => _isThisMonth ? _worthKnowing(d, l, c) : const SizedBox.shrink(),
+    'places' => PlacesHomeCard(
+      entries: _inMonth(l.month),
+      symbol: d.currencySymbol,
+      period: DateFormat('MMMM').format(l.month),
+      config: c,
+      on: _placesOn,
+      preview: preview,
+      onTurnOn: _turnOnPlaces,
+    ),
     _ => const SizedBox.shrink(),
   };
 
@@ -1767,6 +1795,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       serverSpent: d.barExpense,
     );
     final keep = l.isThisMonth && l.share > 0 ? _keepStats(l) : null;
+    final places = PlaceGroup.of(_inMonth(l.month));
     return HomeStats(
       now: now,
       month: l.month,
@@ -1799,6 +1828,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       getBackFrom: _getBackFrom,
       oweTo: _oweTo,
       symbol: d.currencySymbol,
+      places: [for (final g in places) (g.name, g.total, g.count)],
+      placesOn: _placesOn,
+      placeAreas: PlacesHomeCard.areas(places),
     );
   }
 

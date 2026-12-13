@@ -94,6 +94,12 @@ class HomeStats {
 
   final String symbol;
 
+  /// Where you spent this month (most first): name, total, how many times. [placesOn]: the
+  /// setting is on; [placeAreas]: "Gurugram, Delhi and Noida".
+  final List<(String, double, int)> places;
+  final bool placesOn;
+  final String placeAreas;
+
   const HomeStats({
     required this.now,
     required this.month,
@@ -114,6 +120,9 @@ class HomeStats {
     this.getBackFrom = const [],
     this.oweTo = const [],
     this.symbol = '₹',
+    this.places = const [],
+    this.placesOn = false,
+    this.placeAreas = '',
   });
 
   double get share => income > 0 ? income / days : 0;
@@ -412,6 +421,34 @@ class HomeStats {
       case 'owe':
         if (owe <= 0.005) return const TileValue.empty('You don\'t owe anyone.');
         return TileValue(money(owe), 'In ${_names(oweTo)}.', series: [getBack, owe], hi: 1, ink: true);
+      case 'topplace':
+      case 'placecount':
+        if (places.isEmpty) {
+          return TileValue.empty(
+            placesOn ? 'Shows after your first expense with a place.' : 'Turn on Save where I spend to see this.',
+          );
+        }
+        final five = places.take(5).map((p) => p.$2).toList().reversed.toList();
+        if (id == 'placecount') {
+          return TileValue(
+            '${places.length}',
+            placeAreas.isEmpty ? 'Where you spent in $monthName.' : 'In $placeAreas.',
+            unit: places.length == 1 ? ' place' : ' places',
+            series: five,
+            hi: five.length - 1,
+          );
+        }
+        final top = places.first;
+        final all = places.fold<double>(0, (a, p) => a + p.$2);
+        final pct = all > 0 ? (top.$2 / all * 100).round() : 0;
+        final n = top.$3;
+        return TileValue(
+          top.$1.split(',').first.trim(),
+          '${money(top.$2)}, ${n == 1 ? 'once' : '$n times'}. $pct% of spending at places.',
+          series: five,
+          hi: five.length - 1,
+          ink: true,
+        );
     }
     return const TileValue.empty('');
   }
