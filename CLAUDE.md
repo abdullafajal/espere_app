@@ -126,7 +126,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `lib/widgets/spend_map.dart`), not a new tab: a small map fitted to the top 7 places, pins that
   overlap merge into one with a count. "See map" opens `SpendMapScreen`; a pin or row opens
   `showPlaceSheet`. Rows in Activity show the place as a third line.
-- Map: OpenStreetMap data via flutter_map with CARTO light tiles; keep the attribution. Places are
+- Map: OpenStreetMap tiles (`tile.openstreetmap.org`, no key; CARTO now needs one) through flutter_map,
+  calmed with `SpendMap.calm` (mostly grey, lifted). Keep "© OpenStreetMap contributors" and the
+  app user agent; flutter_map caches tiles on the phone. Places are
   grouped by name within 1.5 km (150 m with no name), most spent first (`PlaceGroup.of`).
 - Split friends never see places.
 
