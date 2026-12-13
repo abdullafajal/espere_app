@@ -3,6 +3,7 @@
 /// map shows.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show Locale;
 
@@ -19,7 +20,12 @@ class PlaceFix {
   final double latitude;
   final double longitude;
   final String name;
-  const PlaceFix(this.latitude, this.longitude, this.name);
+
+  /// Read while the phone shares only its approximate location (can be a few km off).
+  final bool approximate;
+  const PlaceFix(this.latitude, this.longitude, this.name, {this.approximate = false});
+
+  PlaceFix named(String n) => PlaceFix(latitude, longitude, n, approximate: approximate);
 
   /// The place saved on an entry, if it has one.
   static PlaceFix? of(TransactionModel t) =>
@@ -61,38 +67,88 @@ class Places {
 
   static Future<void> openSettings() => Geolocator.openAppSettings();
 
+  /// Whether the phone gives Espere only its approximate location (Android 12+ / iOS 14+
+  /// "Approximate"): then a fix can be a few km off, so the place name is a nearby area.
+  static Future<bool> isApproximate() async {
+    try {
+      return await Geolocator.getLocationAccuracy() == LocationAccuracyStatus.reduced;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Good enough to stop waiting: a fix this close (in metres) names the right area.
+  static const _goodEnough = 25.0;
+
   /// Where the phone is now, with a short name, or null (off, not allowed, no fix in time).
   /// Never asks for permission: that happens once, when the person turns it on.
+  ///
+  /// A saved fix is used only when it is fresh and close; otherwise GPS is listened to for up to
+  /// 8 seconds, stopping at the first fix within [_goodEnough], and the closest one is kept.
   static Future<PlaceFix?> here() async {
     try {
       if (!await isOn()) return null;
       final p = await Geolocator.checkPermission();
       if (p != LocationPermission.always && p != LocationPermission.whileInUse) return null;
+      Position? best;
       final last = await Geolocator.getLastKnownPosition();
-      final pos = last != null && DateTime.now().difference(last.timestamp).inMinutes < 2
-          ? last
-          : await Geolocator.getCurrentPosition(
-              locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
-            );
-      final lat = double.parse(pos.latitude.toStringAsFixed(5));
-      final lng = double.parse(pos.longitude.toStringAsFixed(5));
-      return PlaceFix(lat, lng, await nameOf(lat, lng));
+      if (last != null && DateTime.now().difference(last.timestamp).inSeconds < 30 && last.accuracy <= _goodEnough) {
+        best = last;
+      } else {
+        best = await _listen(const Duration(seconds: 8));
+        best ??= await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, timeLimit: Duration(seconds: 10)),
+        );
+      }
+      final lat = double.parse(best.latitude.toStringAsFixed(5));
+      final lng = double.parse(best.longitude.toStringAsFixed(5));
+      return PlaceFix(lat, lng, await nameOf(lat, lng), approximate: await isApproximate());
     } catch (_) {
       return null;
     }
   }
 
+  /// The closest fix GPS gives within [limit] (null if none came).
+  static Future<Position?> _listen(Duration limit) async {
+    Position? best;
+    final done = Completer<void>();
+    final sub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0),
+    ).listen(
+      (pos) {
+        if (best == null || pos.accuracy < best!.accuracy) best = pos;
+        if (pos.accuracy <= _goodEnough && !done.isCompleted) done.complete();
+      },
+      onError: (_) {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    await done.future.timeout(limit, onTimeout: () {});
+    await sub.cancel();
+    return best;
+  }
+
   /// A short name for a spot: the area and the city ("Cyber Hub, Gurugram"), from the phone's
-  /// own geocoder (free, no key).
+  /// own geocoder (free, no key). Of the geocoder's answers, the most local one is used.
   static Future<String> nameOf(double lat, double lng) async {
     try {
       final marks = await Geocoding(locale: const Locale('en', 'IN')).placemarkFromCoordinates(lat, lng);
-      if (marks.isNotEmpty) {
-        final name = shortName(marks.first);
-        if (name.isNotEmpty) return name;
-      }
+      final name = bestName(marks);
+      if (name.isNotEmpty) return name;
     } catch (_) {}
     return 'Pinned place';
+  }
+
+  /// The name from the most local answer: one with a neighbourhood (sub-locality) first.
+  @visibleForTesting
+  static String bestName(List<Placemark> marks) {
+    bool has(String? s) => s != null && s.trim().isNotEmpty;
+    final local = marks.where((m) => has(m.subLocality));
+    for (final m in [...local, ...marks]) {
+      final n = shortName(m);
+      if (n.isNotEmpty) return n;
+    }
+    return '';
   }
 
   /// "Area, City" from a geocoder result, skipping blanks, plus codes and repeats.

@@ -41,9 +41,20 @@ class SpendMap extends StatelessWidget {
     this.fitPadding = const EdgeInsets.fromLTRB(48, 36, 48, 30),
   });
 
-  /// Map pictures come from CARTO's free light map (OpenStreetMap data). One place to
-  /// change the provider. Left out in tests (no network there).
-  static const tiles = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
+  /// Map pictures come from OpenStreetMap's own tile server (free, no key; CARTO's light map
+  /// now asks for one). One place to change the provider. Left out in tests (no network there).
+  static const tiles = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  /// OpenStreetMap's colours, calmed to sit under the pins: mostly grey, lifted toward white.
+  static final ColorFilter calm = ColorFilter.matrix(_calm(saturation: 0.25, lift: 0.22));
+
+  static List<double> _calm({required double saturation, required double lift}) {
+    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    final s = saturation, k = 1 - lift, w = 255 * lift;
+    List<double> row(double r, double g, double b, int i) =>
+        [k * ((1 - s) * r + (i == 0 ? s : 0)), k * ((1 - s) * g + (i == 1 ? s : 0)), k * ((1 - s) * b + (i == 2 ? s : 0)), 0, w];
+    return [...row(lr, lg, lb, 0), ...row(lr, lg, lb, 1), ...row(lr, lg, lb, 2), 0, 0, 0, 1, 0];
+  }
   static bool showTiles = kIsWeb || !Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
@@ -67,9 +78,9 @@ class SpendMap extends StatelessWidget {
         if (showTiles)
           TileLayer(
             urlTemplate: tiles,
-            subdomains: const ['a', 'b', 'c', 'd'],
-            userAgentPackageName: 'com.example.espere_app',
-            retinaMode: RetinaMode.isHighDensity(context),
+            userAgentPackageName: 'in.espere.app',
+            maxNativeZoom: 19,
+            tileBuilder: (context, tile, _) => ColorFiltered(colorFilter: calm, child: tile),
           ),
         _PinLayer(groups: groups, symbol: symbol, onPlace: onPlace),
         Align(
@@ -78,7 +89,7 @@ class SpendMap extends StatelessWidget {
             margin: const EdgeInsets.all(6),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(color: AppColors.card.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(6)),
-            child: const Text('© OpenStreetMap · © CARTO', style: TextStyle(fontSize: 9, color: AppColors.muted)),
+            child: const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 9, color: AppColors.muted)),
           ),
         ),
       ],
@@ -203,6 +214,38 @@ class PlacePin extends StatelessWidget {
         label: '${group.name}, ${group.count} ${group.count == 1 ? 'entry' : 'entries'}, ${_money(group.total, symbol)} spent',
         excludeSemantics: true,
         child: onTap == null ? pin : SpringPress(onTap: onTap, child: pin),
+      ),
+    );
+  }
+}
+
+/// The round map button beside Activity's All / Spent / Received tabs: opens the full map
+/// of the entries the list shows. Same height and dark track as the tabs.
+class SpendMapButton extends StatelessWidget {
+  final List<TransactionModel> entries;
+  final String symbol;
+  final String period;
+  final double size;
+  const SpendMapButton({super.key, required this.entries, required this.symbol, required this.period, this.size = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Where you spent: open the map',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => SpendMapScreen(entries: entries, symbol: symbol, period: period)),
+          );
+        },
+        child: Container(
+          width: size,
+          height: size,
+          decoration: const BoxDecoration(color: AppColors.dark, shape: BoxShape.circle),
+          child: Icon(Icons.map_rounded, size: 24, color: AppColors.accent),
+        ),
       ),
     );
   }
@@ -363,7 +406,16 @@ class SpendMapScreen extends StatelessWidget {
                 physics: const EspereScrollPhysics(),
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
                 children: [
-                  Container(
+                  if (groups.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      child: Text(
+                        'No places here yet. Turn on Save where I spend in Settings, and each expense you add keeps its place.',
+                        style: AppText.rowSub,
+                      ),
+                    )
+                  else
+                    Container(
                     decoration: BoxDecoration(
                       color: AppColors.card,
                       borderRadius: BorderRadius.circular(AppRadius.xxl),

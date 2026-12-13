@@ -118,15 +118,20 @@ the app must look and behave the same everywhere. Read this before touching UI.
   prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
   in the background, never auto-tracked.
 - Quick Add gets **only a place banner** (accent pill under the chips, ✕ takes it off); nothing else
-  on that screen changes. The place is read once when adding (`Places.here()`, 5 decimals) and named
-  with the phone's geocoder ("Area, City"). Expenses only; income never carries a place.
+  on that screen changes. The place is read once when adding (`Places.here()`: GPS for up to 8 s,
+  stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
+  geocoder (`bestName`: the answer with a neighbourhood first, "Area, City"). Tapping the name
+  lets people rename it or Find again. With only approximate location allowed the banner says
+  "Near …" and Settings asks for Precise. Expenses only; income never carries a place.
 - Places live on the transaction (`latitude`, `longitude`, `place`; backend `_place_from`).
   An edit that doesn't touch the place keeps it; `PlaceFix.none` clears it.
-- Activity shows "Where you spent" as a section above the list (`WhereYouSpent`,
-  `lib/widgets/spend_map.dart`), not a new tab: a small map fitted to the top 7 places, pins that
-  overlap merge into one with a count. "See map" opens `SpendMapScreen`; a pin or row opens
-  `showPlaceSheet`. Rows in Activity show the place as a third line.
-- Map: OpenStreetMap data via flutter_map with CARTO light tiles; keep the attribution. Places are
+- Activity doesn't show the map itself: a round dark map button (`SpendMapButton`,
+  `lib/widgets/spend_map.dart`, same height as the tabs) sits beside All / Spent / Received and opens
+  `SpendMapScreen` for what the list shows (fitted to all places, pins that overlap merge into one
+  with a count; a pin or row opens `showPlaceSheet`). Rows in Activity show the place as a third line.
+- Map: OpenStreetMap tiles (`tile.openstreetmap.org`, no key; CARTO now needs one) through flutter_map,
+  calmed with `SpendMap.calm` (mostly grey, lifted). Keep "© OpenStreetMap contributors" and the
+  app user agent; flutter_map caches tiles on the phone. Places are
   grouped by name within 1.5 km (150 m with no name), most spent first (`PlaceGroup.of`).
 - Split friends never see places.
 

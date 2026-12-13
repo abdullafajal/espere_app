@@ -358,21 +358,27 @@ class TransactionListScreenState extends State<TransactionListScreen> {
                 const SizedBox(height: 14),
                 _searchRow(),
                 const SizedBox(height: 14),
-                // The three filters share the full width.
-                SegmentTabs(
-                  labels: const ['All', 'Spent', 'Received'],
-                  icons: const [Icons.receipt_long_rounded, Icons.north_east_rounded, Icons.south_west_rounded],
-                  index: const ['', 'expense', 'income'].indexOf(_typeFilter).clamp(0, 2),
-                  onChanged: (i) => _setType(const ['', 'expense', 'income'][i]),
+                // The three filters, and the round map button beside them.
+                Row(
+                  children: [
+                    Expanded(
+                      child: SegmentTabs(
+                        labels: const ['All', 'Spent', 'Received'],
+                        icons: const [Icons.receipt_long_rounded, Icons.north_east_rounded, Icons.south_west_rounded],
+                        index: const ['', 'expense', 'income'].indexOf(_typeFilter).clamp(0, 2),
+                        onChanged: (i) => _setType(const ['', 'expense', 'income'][i]),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SpendMapButton(
+                      entries: _transactions,
+                      symbol: _currencySymbol,
+                      period: _showAll ? 'All time' : DateFormat('MMMM').format(_currentMonth),
+                    ),
+                  ],
                 ),
                 if (_filterSummary != null) ...[const SizedBox(height: 10), _filterBar(_filterSummary!)],
                 const SizedBox(height: 14),
-                // Where the shown entries were spent (only when some have a place).
-                WhereYouSpent(
-                  entries: _transactions,
-                  symbol: _currencySymbol,
-                  period: _showAll ? 'All time' : DateFormat('MMMM').format(_currentMonth),
-                ),
                 if (_isLoading && _transactions.isEmpty)
                   SizedBox(height: 360, child: _buildSkeleton())
                 else if (_transactions.isEmpty)
