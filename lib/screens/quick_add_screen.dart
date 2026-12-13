@@ -201,6 +201,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
               decoration: const InputDecoration(hintText: 'e.g. North Ghonda, Delhi', counterText: ''),
               onSubmitted: (v) => Navigator.pop(ctx, v),
             ),
+            if (p.accuracy != null && !p.approximate) ...[
+              const SizedBox(height: 12),
+              Text('Found within about ${p.accuracy!.round()} m. If the name is off, change it here; '
+                  'Espere uses your name the next time you spend near this spot.', style: AppText.rowSub),
+            ],
             if (p.approximate) ...[
               const SizedBox(height: 12),
               Text(
@@ -234,10 +239,13 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
         });
       }
     } else if (result.trim().isNotEmpty && result.trim() != p.name) {
+      final named = p.named(result.trim());
       setState(() {
-        _place = p.named(result.trim());
+        _place = named;
         _placeTouched = true;
       });
+      // The next expense here gets this name too.
+      Places.remember(named);
     }
   }
 
