@@ -4,6 +4,8 @@ import 'package:espere_app/services/home_layout.dart';
 import 'package:espere_app/services/home_stats.dart';
 import 'package:espere_app/services/places.dart';
 import 'package:espere_app/widgets/spend_map.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geocoding/geocoding.dart';
 
@@ -120,6 +122,40 @@ void main() {
     for (final n in ['Sector 49', 'Phase 2', 'North Ghonda', 'Cyber Hub', 'Blockade Road Market']) {
       expect(Places.building.hasMatch(n), isFalse, reason: n);
     }
+  });
+
+  testWidgets('the Home map shows as many places as the card is set to, and refits when they change',
+      (t) async {
+    SpendMap.showTiles = false;
+    List<TransactionModel> entries(int n) => [
+          for (var i = 0; i < n; i++)
+            _t(i + 1, 100.0 + i, lat: 28.4 + i * 0.1, lng: 77.0 + i * 0.1, place: 'Place $i, City $i'),
+        ];
+    Future<void> show(int places, int count) => t.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PlacesHomeCard(
+                entries: entries(places),
+                symbol: '₹',
+                period: 'December',
+                config: HomeLayout.card('places', count: count),
+                on: true,
+                preview: true,
+              ),
+            ),
+          ),
+        ));
+    await show(5, 5);
+    await t.pump();
+    expect(t.widget<SpendMap>(find.byType(SpendMap)).groups.length, 5);
+    await show(5, 3);
+    await t.pump();
+    expect(t.widget<SpendMap>(find.byType(SpendMap)).groups.length, 3);
+    // A different set of places is a new map (fitted again), not the old camera.
+    final before = t.widget<FlutterMap>(find.byType(FlutterMap)).key;
+    await show(2, 3);
+    await t.pump();
+    expect(t.widget<FlutterMap>(find.byType(FlutterMap)).key, isNot(before));
   });
 
   test('a name the person gave wins within 250 m', () {

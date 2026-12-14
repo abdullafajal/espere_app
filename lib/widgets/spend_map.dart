@@ -66,6 +66,9 @@ class SpendMap extends StatelessWidget {
     final one = points.length == 1 ||
         (points.isNotEmpty && points.every((p) => (p.latitude - points.first.latitude).abs() < 1e-4 && (p.longitude - points.first.longitude).abs() < 1e-4));
     return FlutterMap(
+      // The camera is fitted when the map is made, so a new set of places (more came in, or the
+      // card shows a different number) makes a new map that fits them all.
+      key: ValueKey(Object.hashAll([for (final p in points) Object.hash(p.latitude, p.longitude)])),
       options: MapOptions(
         backgroundColor: AppColors.border,
         initialCenter: points.isEmpty ? const LatLng(22.5, 79) : points.first,
@@ -286,9 +289,6 @@ class PlacesHomeCard extends StatelessWidget {
     this.onTurnOn,
     this.preview = false,
   });
-
-  /// How many places the map shows at most (the biggest).
-  static const shown = 7;
 
   /// "Delhi, Gurugram and Noida": the cities of the places, biggest first.
   static String areas(List<PlaceGroup> groups) {
@@ -581,7 +581,7 @@ class PlacesHomeCard extends StatelessWidget {
                 button: !preview,
                 label: 'Map of where you spent: ${groups.length} ${groups.length == 1 ? 'place' : 'places'}. Open the map',
                 excludeSemantics: true,
-                child: SpringPress(onTap: preview ? null : open, child: _map(groups.take(shown).toList(), list ? 176 : 132)),
+                child: SpringPress(onTap: preview ? null : open, child: _map(groups.take(count).toList(), list ? 176 : 132)),
               ),
               if (list)
                 Padding(
