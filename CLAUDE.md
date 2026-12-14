@@ -138,6 +138,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   with a count; a pin or row opens `showPlaceSheet`). Every entry row (`TransactionTile`, `showPlace`
   on by default) shows the place as a third line: Home's Recent, Activity, a budget's entries; off
   only in a place's own sheet.
+- `SpendMap` is keyed by its places: its camera fits only when it is made, so new places make a new
+  map that fits them all.
 - Map: OpenStreetMap tiles (`tile.openstreetmap.org`, no key; CARTO now needs one) through flutter_map,
   calmed with `SpendMap.calm` (mostly grey, lifted). Keep "© OpenStreetMap contributors" and the
   app user agent; flutter_map caches tiles on the phone. Places are
@@ -145,7 +147,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - On Home (Customise Home → the gallery's own **Places** tab, `HomeLayout.groups` + `groupCards`):
   the **Where you spent** card (`PlacesHomeCard`, spec `places`): **Map** is how it comes (Full: map
   plus the top places with a `MiniBar` each and "Open the map"; Short: map plus "Gurugram, Delhi and
-  Noida · 7 places"), or List, or One place (dark card, "You spend most at"). Options: how many (3/5/7),
+  Noida · 7 places"), or List, or One place (dark card, "You spend most at"). Options: how many (3/5/7:
+  the map and the list both show that many top places),
   Places under the map, How many times, Share. Setting off: it offers "Turn on Save where I spend"
   (`turnOnPlaces`, the same flow as Settings). Tiles `topplace` (Most spent at) and `placecount`
   (Places this month) from `HomeStats.places`; tile ids must not equal a card id.
