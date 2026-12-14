@@ -276,6 +276,7 @@ class Places {
     for (var i = stop - 1; i >= 0; i--) {
       final p = parts[i];
       if (!RegExp('[A-Za-z]{3}').hasMatch(p) || plus.hasMatch(p) || number.hasMatch(p) || road.hasMatch(p)) continue;
+      if (building.hasMatch(p)) continue;
       if (p.length > 40) continue;
       return p;
     }
@@ -318,8 +319,20 @@ class Places {
   static bool _areaLike(String? s) {
     if (!_useful(s)) return false;
     final t = s!.trim();
-    return RegExp('[A-Za-z]{3}').hasMatch(t) && !_number.hasMatch(t) && !_road.hasMatch(t) && t.length <= 40;
+    return RegExp('[A-Za-z]{3}').hasMatch(t) &&
+        !_number.hasMatch(t) &&
+        !_road.hasMatch(t) &&
+        !building.hasMatch(t) &&
+        t.length <= 40;
   }
+
+  /// A part of a building or a plot, not an area: "Block 16", "Tower B", "Plot 4", "Gate 2",
+  /// "3rd Floor". (Sector 49 and Phase 2 are areas, so they stay.)
+  @visibleForTesting
+  static final building = RegExp(
+    r'^(block|blk|tower|twr|wing|plot|flat|house|h\.?\s?no|gate|floor|building|bldg|shop|unit|apartment|apt|door|room|suite|hall|basement)\b|\b(floor|tower|wing)$',
+    caseSensitive: false,
+  );
 
   /// The smallest named area among the answers:
   /// 1. an answer that is an area itself (no road on it), named by its feature name, smallest first;
