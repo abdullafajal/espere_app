@@ -105,6 +105,23 @@ void main() {
     expect(Places.bestName([Placemark(name: '110053', postalCode: '110053', locality: 'Delhi')]), 'Delhi');
   });
 
+  test('a block or tower is not an area: Sector 49, not Block 16', () {
+    final marks = [
+      Placemark(name: 'Block 16', street: 'Block 16, IT Spaze, Sector 49, Gurugram, Haryana 122018, India', subLocality: 'Sector 49', locality: 'Gurugram'),
+      Placemark(name: 'Sector 49', street: 'Sector 49, Gurugram, Haryana 122018, India', subLocality: 'Sector 49', locality: 'Gurugram'),
+      Placemark(name: 'Gurugram', locality: 'Gurugram', administrativeArea: 'Haryana', country: 'India'),
+    ];
+    expect(Places.bestName(marks), 'Sector 49, Gurugram');
+    // Only the building's answer: the place it is in, from the address line.
+    expect(Places.bestName([marks.first]), 'IT Spaze, Gurugram');
+    for (final n in ['Block 16', 'Tower B', 'Plot 4', 'Gate 2', '3rd Floor', 'H.No 12']) {
+      expect(Places.building.hasMatch(n), isTrue, reason: n);
+    }
+    for (final n in ['Sector 49', 'Phase 2', 'North Ghonda', 'Cyber Hub', 'Blockade Road Market']) {
+      expect(Places.building.hasMatch(n), isFalse, reason: n);
+    }
+  });
+
   test('a name the person gave wins within 250 m', () {
     final names = [(28.6900, 77.2800, 'North Ghonda, Delhi')];
     expect(Places.rememberedName(names, 28.6910, 77.2805), 'North Ghonda, Delhi');

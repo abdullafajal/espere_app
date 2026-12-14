@@ -122,7 +122,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the
   smallest named area wins (an area answer's feature name, then `neighbourhood` from an address line,
-  then the sub-locality), e.g. North Ghonda before Shahdara; "Area, City"). Tapping
+  then the sub-locality), e.g. North Ghonda before Shahdara; never a part of a building (`Places.building`:
+  Block 16, Tower B, Plot 4, Gate 2, 3rd Floor), so Sector 49 rather than Block 16; "Area, City"). Tapping
   the name lets people rename it (remembered on the phone, `Places.remember`: used for any fix within
   250 m) or Find again; it says how close the fix was. With only approximate location allowed the banner says
   "Near …" and Settings asks for Precise. Works offline: `Places.locate()` gets the spot from
