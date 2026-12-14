@@ -78,12 +78,15 @@ class SpendMap extends StatelessWidget {
         ),
       ),
       children: [
+        // One colour filter over all the tiles (not one per tile: each is a layer of its own).
         if (showTiles)
-          TileLayer(
-            urlTemplate: tiles,
-            userAgentPackageName: 'in.espere.app',
-            maxNativeZoom: 19,
-            tileBuilder: (context, tile, _) => ColorFiltered(colorFilter: calm, child: tile),
+          ColorFiltered(
+            colorFilter: calm,
+            child: TileLayer(
+              urlTemplate: tiles,
+              userAgentPackageName: 'in.espere.app',
+              maxNativeZoom: 19,
+            ),
           ),
         _PinLayer(groups: groups, symbol: symbol, onPlace: onPlace),
         Align(
