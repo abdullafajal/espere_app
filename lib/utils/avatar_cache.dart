@@ -7,22 +7,27 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// Disk + memory cache for avatar images (no extra packages needed).
+import '../services/auth_service.dart';
+
+/// Disk + memory cache for profile photos (no extra packages needed).
 ///
-/// * First load downloads the file once and stores it on disk.
-/// * Next loads (even after an app restart / offline) read from disk.
-/// * Decoded images are kept in Flutter's in-memory [ImageCache].
+/// * Kept in the app's own storage (not the temporary folder the phone may empty), so
+///   photos show offline and after a restart.
+/// * First load downloads the file once; next loads read it from disk.
+/// * Photos on our server (`/api/avatar/<id>/`) are fetched with the sign-in token.
+/// * Each photo is also kept under its address without `?v=`, so while a new version
+///   can't be fetched (offline) the person's last photo still shows.
 /// * Concurrent requests for the same URL share a single download.
 class AvatarCache {
   AvatarCache._();
 
   static Directory? _dir;
   static final Map<String, Future<Uint8List?>> _inFlight = {};
-  static const _maxAge = Duration(days: 30);
+  static const _maxAge = Duration(days: 120);
 
   static Future<Directory> _cacheDir() async {
     if (_dir != null) return _dir!;
-    final base = await getTemporaryDirectory();
+    final base = await getApplicationSupportDirectory();
     final d = Directory('${base.path}/avatar_cache');
     if (!await d.exists()) await d.create(recursive: true);
     _dir = d;
@@ -53,24 +58,73 @@ class AvatarCache {
     } catch (_) {}
   }
 
+  /// The address without its `?v=…`: the person's photo, whatever version.
+  static String _latestKey(String url) {
+    final q = url.indexOf('?');
+    return q < 0 ? url : url.substring(0, q);
+  }
+
+  static Future<void> _write(File file, Uint8List bytes) async {
+    // Atomically, so a half-written file is never read.
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(file.path);
+  }
+
+  /// Keeps [bytes] as the photo at [url] (and as that person's latest), e.g. right after
+  /// the user picked a new photo, so it shows at once and offline.
+  static Future<void> put(String url, Uint8List bytes) async {
+    if (url.isEmpty || bytes.isEmpty) return;
+    try {
+      final dir = await _cacheDir();
+      await _write(File('${dir.path}/${_name(url)}'), bytes);
+      await _write(File('${dir.path}/${_name(_latestKey(url))}'), bytes);
+    } catch (_) {}
+  }
+
+  static Future<Map<String, String>> _headersFor(String url) async {
+    if (!url.contains('/api/')) return const {};
+    try {
+      final token = await AuthService.getToken();
+      if (token != null && token.isNotEmpty) return {'Authorization': 'Bearer $token'};
+    } catch (_) {}
+    return const {};
+  }
+
   /// Returns the image bytes from disk, downloading them if needed.
   static Future<Uint8List?> load(String url) {
     return _inFlight.putIfAbsent(url, () async {
+      File? latest;
       try {
         final dir = await _cacheDir();
         final file = File('${dir.path}/${_name(url)}');
+        latest = File('${dir.path}/${_name(_latestKey(url))}');
         if (await file.exists()) {
           final bytes = await file.readAsBytes();
-          if (bytes.isNotEmpty) return bytes;
+          if (bytes.isNotEmpty) {
+            unawaited(file.setLastModified(DateTime.now()).catchError((_) {}));
+            return bytes;
+          }
         }
-        final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
-        if (res.statusCode != 200 || res.bodyBytes.isEmpty) return null;
-        // Write atomically so a half-written file is never read.
-        final tmp = File('${file.path}.tmp');
-        await tmp.writeAsBytes(res.bodyBytes, flush: true);
-        await tmp.rename(file.path);
-        return res.bodyBytes;
+        final res = await http
+            .get(Uri.parse(url), headers: await _headersFor(url))
+            .timeout(const Duration(seconds: 15));
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+          await _write(file, res.bodyBytes);
+          if (latest.path != file.path) await _write(latest, res.bodyBytes);
+          return res.bodyBytes;
+        }
+        // The photo is gone from the server: forget the old copy too.
+        if (res.statusCode == 404 && await latest.exists()) await latest.delete();
+        return null;
       } catch (_) {
+        // Offline or the server didn't answer: the last photo we had for this person.
+        try {
+          if (latest != null && await latest.exists()) {
+            final bytes = await latest.readAsBytes();
+            if (bytes.isNotEmpty) return bytes;
+          }
+        } catch (_) {}
         return null;
       } finally {
         // allow retry after failure / completion

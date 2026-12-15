@@ -1488,13 +1488,7 @@ class _S extends State<SplitGroupDetailScreen> with SingleTickerProviderStateMix
         child:
             url.isEmpty
                 ? text
-                : Image.network(
-                  url,
-                  width: inner,
-                  height: inner,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => text,
-                ),
+                : CachedAvatarImage(url: url, size: inner, fallback: Center(child: text)),
       ),
     );
     if (border == null) return face;

@@ -154,6 +154,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
   (Places this month) from `HomeStats.places`; tile ids must not equal a card id.
 - Split friends never see places.
 
+### Profile photos
+- Photos come from `GET /api/avatar/<user_id>/` (montra `AvatarFileAPIView`, signed in): `/media/` is
+  only served with DEBUG on, so its links gave 404s. `?v=` changes with each new photo.
+- Every photo goes through `AvatarCache` / `CachedAvatarImage` (`lib/utils/avatar_cache.dart`), never
+  `Image.network`: kept in the app's own storage (works offline and after a restart), fetched with the
+  token, and the person's last photo shows while a new one can't be fetched. A photo the user picks
+  is put in the cache at once (`AvatarCache.put`).
+
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
   the month; a week's share = daily share × 7. Don't mix the budget, the spending average
