@@ -2,6 +2,8 @@
 /// SECURITY rows, and Log out.
 library;
 
+import 'dart:io';
+
 import '../widgets/ui_kit.dart';
 import 'package:flutter/material.dart';
 import '../services/home_layout.dart';
@@ -276,6 +278,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _user = result.data;
               _isLoading = false;
             });
+            // Keep the picked photo as the new one on this phone: it shows at once, and
+            // offline, without waiting to download it back.
+            try {
+              await AvatarCache.put(_getAvatarUrl(), await File(croppedFile.path).readAsBytes());
+            } catch (_) {}
+            if (!mounted) return;
             AppToast.success(context, 'Avatar updated successfully.');
             CacheService.cacheUser(_user!.toJson());
           } else {
