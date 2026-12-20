@@ -136,6 +136,13 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   final _strip = ScrollController();
 
+  /// The place is being looked for ("Finding location…" with a light sweeping the chip), or
+  /// could not be found ("Couldn't find the place · Try again").
+  bool _locating = false;
+  bool _placeFailed = false;
+  late final AnimationController _locC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
   /// The note is typed right on the slip (no dialog). While it is open the keyboard takes the
   /// bottom of the screen and only the slip shows above it.
   bool _noteOpen = false;
@@ -156,6 +163,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     _printC.dispose();
     _scanC.dispose();
     _strip.dispose();
+    _locC.dispose();
     _noteC.dispose();
     _noteFocus.dispose();
     super.dispose();
@@ -214,12 +222,37 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     // The spot first (GPS works without internet), so the banner shows at once; its name
     // follows when the phone's geocoder answers. Saved before that, the entry is named later
     // (Places.fillNames).
-    final p = await Places.locate();
-    if (!mounted || _placeTouched || p == null) return;
+    if (!await Places.canLocate() || !mounted || _placeTouched) return;
     setState(() {
+      _locating = true;
+      _placeFailed = false;
+    });
+    _locC.repeat();
+    final p = await Places.locate();
+    if (!mounted) return;
+    if (_placeTouched) {
+      setState(() => _locating = false);
+      _stopLoader();
+      return;
+    }
+    if (p == null) {
+      setState(() {
+        _locating = false;
+        _placeFailed = true;
+      });
+      _stopLoader();
+      return;
+    }
+    setState(() {
+      _locating = false;
       _place = p;
       _naming = p.name.isEmpty;
     });
+    if (p.name.isEmpty) {
+      _locC.repeat();
+    } else {
+      _stopLoader();
+    }
     if (p.name.isNotEmpty) return;
     final name = await Places.nameOf(p.latitude, p.longitude);
     if (!mounted) return;
@@ -227,6 +260,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       _naming = false;
       if (!_placeTouched && identical(_place, p) && name.isNotEmpty) _place = p.named(name);
     });
+    _stopLoader();
+  }
+
+  void _stopLoader() {
+    if (!_locating && !_naming) _locC.stop();
+  }
+
+  /// "Couldn't find the place · Try again".
+  void _retryPlace() {
+    AppHaptics.tap();
+    _placeTouched = false;
+    _findPlace();
   }
 
   /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
@@ -304,6 +349,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     AppHaptics.tap();
     setState(() {
       _place = null;
+      _placeFailed = false;
+      _locating = false;
       _placeTouched = true;
     });
   }
@@ -777,11 +824,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: SystemUiOverlayStyle.dark,
         child: Scaffold(
-          backgroundColor: AppColors.dark,
-          // The layout below handles the keyboard itself: while the note is typed only the
-          // slip shows above it; otherwise (a dialog's keyboard) nothing behind moves.
+          backgroundColor: AppColors.background,
+          // The keyboard covers the bottom (the keypad); nothing moves. The note it types is at
+          // the top of the slip, so it is always above the keyboard.
           resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
@@ -792,22 +839,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 // the slip scroll (the categories, amounts and keys never squeeze).
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    if (_noteOpen) {
-                      // Typing the note: the slip sits right above the keyboard.
-                      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-                      return Column(
-                        children: [
-                          _top(),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              physics: const EspereScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + (keyboard > 0 ? keyboard : bottom)),
-                              child: _slip(),
-                            ),
-                          ),
-                        ],
-                      );
-                    }
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
                     final fullNeed = top + 255 * scale + 12 + _stripHeight(context, compact: false) + 54 +
@@ -860,8 +891,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(color: AppColors.darkCard, shape: BoxShape.circle),
-            child: Icon(icon, size: 22, color: Colors.white),
+            decoration: const BoxDecoration(color: AppColors.card, shape: BoxShape.circle),
+            child: Icon(icon, size: 22, color: AppColors.dark),
           ),
         ),
       );
@@ -886,7 +917,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           ),
           child: Text(
             label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? AppColors.dark : AppColors.darkMuted),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? AppColors.dark : AppColors.muted),
           ),
         ),
       ),
@@ -902,7 +933,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           const Spacer(),
           Container(
             padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(21)),
+            decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(21)),
             child: Row(children: [_typeButton('expense', 'Expense'), _typeButton('income', 'Income')]),
           ),
           const Spacer(),
@@ -918,13 +949,13 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 child: Container(
                   height: 44,
                   padding: const EdgeInsets.only(left: 12, right: 14),
-                  decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(22)),
+                  decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(22)),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.document_scanner_rounded, size: 19, color: AppColors.accent),
+                      Icon(Icons.document_scanner_rounded, size: 19, color: AppColors.dark),
                       const SizedBox(width: 6),
-                      const Text('Scan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                      const Text('Scan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
                     ],
                   ),
                 ),
@@ -953,28 +984,66 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       children: [
         Container(
           decoration: const BoxDecoration(
-            color: AppColors.card,
+            color: AppColors.dark,
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
           padding: EdgeInsets.fromLTRB(18, _compact ? 10 : 14, 18, _compact ? 4 : 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('ESPERE · $tag',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
+              // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
+              // so the payment and note chips below always fit.
+              if (_type == 'expense' && (_place != null || _locating || _placeFailed))
+                SizedBox(
+                  height: 30,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: AppMotion.easeOut,
+                            switchOutCurve: AppMotion.easeOut,
+                            layoutBuilder: (current, previous) =>
+                                Stack(alignment: Alignment.centerLeft, children: [...previous, if (current != null) current]),
+                            transitionBuilder: (child, a) => FadeTransition(
+                              opacity: a,
+                              child: SlideTransition(
+                                position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a),
+                                child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: child),
+                              ),
+                            ),
+                            child: _locating
+                                ? KeyedSubtree(key: const ValueKey('finding'), child: _findingChip('Finding location…'))
+                                : _place == null
+                                    ? KeyedSubtree(key: const ValueKey('failed'), child: _failedChip())
+                                    : _naming && _place!.name.isEmpty
+                                        ? KeyedSubtree(key: const ValueKey('naming'), child: _findingChip('Finding the name…'))
+                                        : KeyedSubtree(key: const ValueKey('place'), child: _placeChip(_place!)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
+                    ],
                   ),
-                  Text(day, style: _slipLabel),
-                ],
-              ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('ESPERE · $tag', maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
+                    ),
+                    Text(day, style: _slipLabel),
+                  ],
+                ),
               SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
               const SizedBox(height: 8),
               const SizedBox(height: 2, child: CustomPaint(painter: _DotsPainter())),
               _categoryLine(),
-              Container(height: 1, color: KitColors.divider),
+              Container(height: 1, color: AppColors.darkCard),
               _whenLine(),
               const SizedBox(height: 4),
               _chips(),
@@ -1046,7 +1115,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     fontSize: 10,
     fontWeight: FontWeight.w700,
     letterSpacing: 1.2,
-    color: AppColors.mutedLight,
+    color: AppColors.darkFaint,
   );
 
   Widget _scanLine() => IgnorePointer(
@@ -1086,7 +1155,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text('$sign$_symbol',
-                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.mutedLight)),
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.darkFaint)),
               const SizedBox(width: 4),
               Text(
                 _amountLabel,
@@ -1095,7 +1164,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   fontWeight: FontWeight.w800,
                   letterSpacing: -2.4,
                   height: 1.05,
-                  color: _amount.isEmpty ? KitColors.track : AppColors.dark,
+                  color: _amount.isEmpty ? AppColors.darkCardRaised : Colors.white,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1111,8 +1180,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   Widget _slipIcon(IconData icon) => Container(
         width: 28,
         height: 28,
-        decoration: const BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
-        child: Icon(icon, size: 15, color: AppColors.categoryInk),
+        decoration: const BoxDecoration(color: AppColors.darkCard, shape: BoxShape.circle),
+        child: Icon(icon, size: 15, color: Colors.white),
       );
 
   Widget _categoryLine() {
@@ -1128,7 +1197,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           const SizedBox(width: 10),
           Expanded(
             child: Text(cat?.name ?? 'Other',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white)),
           ),
           if (line != null)
             AnimatedContainer(
@@ -1136,7 +1205,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               curve: AppMotion.easeOut,
               padding: EdgeInsets.symmetric(horizontal: over ? 8 : 0, vertical: over ? 4 : 0),
               decoration: BoxDecoration(
-                color: over ? AppColors.dark : Colors.transparent,
+                color: over ? AppColors.accent : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -1144,7 +1213,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: over ? FontWeight.w800 : FontWeight.w600,
-                  color: over ? Colors.white : AppColors.muted,
+                  color: over ? AppColors.dark : AppColors.darkMuted,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1174,11 +1243,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     whenLabel(_date),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
                 ),
-                const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted)),
-                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
+                const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.darkMuted)),
+                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.darkFaint),
               ],
             ),
           ),
@@ -1193,6 +1262,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     VoidCallback? onRemove,
     String? semantics,
     bool faint = false,
+    double maxWidth = 130,
   }) {
     return Semantics(
       button: true,
@@ -1203,21 +1273,23 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         child: Container(
           height: 32,
           padding: EdgeInsets.only(left: 10, right: onRemove != null ? 4 : 11),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(16)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 14, color: faint ? AppColors.muted : AppColors.dark),
+                Icon(icon, size: 14, color: faint ? AppColors.darkMuted : Colors.white),
                 const SizedBox(width: 5),
               ],
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 130),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: faint ? AppColors.muted : AppColors.dark),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: faint ? AppColors.darkMuted : Colors.white),
+                  ),
                 ),
               ),
               if (onRemove != null) ...[
@@ -1232,8 +1304,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     child: Container(
                       width: 24,
                       height: 24,
-                      decoration: BoxDecoration(color: AppColors.dark.withValues(alpha: 0.08), shape: BoxShape.circle),
-                      child: const Icon(Icons.close_rounded, size: 14, color: AppColors.dark),
+                      decoration: BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
+                      child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
                     ),
                   ),
                 ),
@@ -1248,7 +1320,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   /// The note being typed, in place of the chips: a line on the slip and Done.
   Widget _noteEditor() {
     return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      padding: EdgeInsets.zero,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -1261,18 +1333,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _closeNote(),
-              cursorColor: AppColors.dark,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.dark),
-              decoration: const InputDecoration(
+              cursorColor: AppColors.accent,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
+              decoration: InputDecoration(
                 hintText: 'What was it? e.g. Lunch with team',
-                hintStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
+                hintStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.darkFaint),
                 counterText: '',
                 isDense: true,
                 filled: false,
-                contentPadding: EdgeInsets.symmetric(vertical: 8),
-                border: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
-                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
-                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 2)),
+                contentPadding: EdgeInsets.symmetric(vertical: 6),
+                border: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.darkMuted, width: 1.5)),
+                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.darkMuted, width: 1.5)),
+                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.accent, width: 2)),
               ),
             ),
           ),
@@ -1284,11 +1356,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             child: SpringPress(
               onTap: _closeNote,
               child: Container(
-                height: 34,
+                height: 30,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(17)),
-                child: Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.accent)),
+                decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(15)),
+                child: Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
               ),
             ),
           ),
@@ -1297,19 +1369,95 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     );
   }
 
+  /// While the place is looked for: a light sweeps across the chip and a compass turns.
+  Widget _findingChip(String label) {
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 32,
+          color: AppColors.darkCard,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _locC,
+                  builder: (context, _) => FractionalTranslation(
+                    translation: Offset(-1 + 3.5 * AppMotion.easeInOut.transform(_locC.value), 0),
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 0.4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [
+                            AppColors.accent.withValues(alpha: 0),
+                            AppColors.accent.withValues(alpha: 0.45),
+                            AppColors.accent.withValues(alpha: 0),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 10, right: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RotationTransition(
+                      turns: _locC,
+                      child: const Icon(Icons.explore_rounded, size: 15, color: Colors.white),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(label,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.darkMuted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// No place came back (indoors, GPS off): try again, or ✕ to leave it out.
+  Widget _failedChip() => _slipChip(
+        icon: Icons.location_searching_rounded,
+        label: "Couldn't find the place · Try again",
+        semantics: "Couldn't find the place. Try again",
+        faint: true,
+        onTap: _retryPlace,
+        onRemove: _removePlace,
+        maxWidth: 220,
+      );
+
+  /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.
+  Widget _placeChip(PlaceFix p) => _slipChip(
+        icon: Icons.place_rounded,
+        label: p.name.isEmpty
+            ? (_naming ? 'Finding the name…' : 'Pinned place')
+            : p.approximate
+                ? 'Near ${p.name}'
+                : p.name,
+        semantics: 'Saved at ${p.name}. Change the place',
+        onTap: _editPlace,
+        onRemove: _removePlace,
+        maxWidth: 190,
+      );
+
   Widget _chips() {
-    if (_noteOpen) return _noteEditor();
+    if (_noteOpen) return SizedBox(height: 36, child: _noteEditor());
     final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
-    final p = _type == 'expense' ? _place : null;
     final note = _note.trim();
-    // One line that scrolls sideways, so a long place name never adds a second row.
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const EspereScrollPhysics(),
-      clipBehavior: Clip.none,
+    return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
-        spacing: 6,
         children: [
           _slipChip(
             icon: method.$3,
@@ -1318,23 +1466,16 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             onTap: _nextMethod,
             onLongPress: _pickMethod,
           ),
-          if (p != null)
-            _slipChip(
-              icon: Icons.place_rounded,
-              label: p.name.isEmpty
-                  ? (_naming ? 'Finding the name…' : 'Pinned place')
-                  : p.approximate
-                      ? 'Near ${p.name}'
-                      : p.name,
-              semantics: 'Saved at ${p.name}. Change the place',
-              onTap: _editPlace,
-              onRemove: _removePlace,
+          const SizedBox(width: 6),
+          Flexible(
+            child: _slipChip(
+              icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
+              label: note.isEmpty ? 'Note' : note,
+              semantics: note.isEmpty ? 'Add a note' : 'Note: $note. Change it',
+              faint: note.isEmpty,
+              onTap: _openNote,
+              maxWidth: 220,
             ),
-          _slipChip(
-            icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
-            label: note.isEmpty ? 'Note' : note,
-            faint: note.isEmpty,
-            onTap: _openNote,
           ),
         ],
       ),
@@ -1384,15 +1525,15 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(
             children: [
-              const Text('Category', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+              const Text('Category', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.dark)),
               const SizedBox(width: 8),
               if (count > 0)
                 Text('${_carouselIndex + 1} of $count',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted)),
               const Spacer(),
-              const Icon(Icons.swipe_rounded, size: 15, color: AppColors.darkFaint),
+              const Icon(Icons.swipe_rounded, size: 15, color: AppColors.muted),
               const SizedBox(width: 4),
-              const Text('Swipe', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+              const Text('Swipe', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted)),
             ],
           ),
         ),
@@ -1444,8 +1585,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     curve: AppMotion.easeOut,
                     width: _compact ? (on ? 50 : 42) : (on ? 58 : 48),
                     height: _compact ? (on ? 50 : 42) : (on ? 58 : 48),
-                    decoration: BoxDecoration(color: on ? AppColors.accent : AppColors.darkCard, shape: BoxShape.circle),
-                    child: Icon(icon, size: _compact ? (on ? 22 : 19) : (on ? 25 : 21), color: on ? AppColors.dark : Colors.white),
+                    decoration: BoxDecoration(color: on ? AppColors.accent : AppColors.card, shape: BoxShape.circle),
+                    child: Icon(icon, size: _compact ? (on ? 22 : 19) : (on ? 25 : 21), color: AppColors.dark),
                   ),
                 ),
               ),
@@ -1457,7 +1598,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-                  color: on ? Colors.white : AppColors.darkFaint,
+                  color: on ? AppColors.dark : AppColors.muted,
                 ),
               ),
             ],
@@ -1485,8 +1626,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: outline ? Colors.transparent : AppColors.darkCard,
-                  border: outline ? Border.all(color: AppColors.accent, width: 1.5) : null,
+                  color: outline ? AppColors.accent : AppColors.card,
+                  border: null,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: FittedBox(
@@ -1498,7 +1639,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: outline ? AppColors.accent : Colors.white,
+                        color: AppColors.dark,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1572,11 +1713,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           onTap: _busy ? null : () => _press(k),
           onLongPress: k == 'back' ? () => setState(() => _amount = '') : null,
           child: Container(
-            decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16)),
             alignment: Alignment.center,
             child: k == 'back'
-                ? const Icon(Icons.backspace_outlined, size: 22, color: Colors.white)
-                : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+                ? const Icon(Icons.backspace_outlined, size: 22, color: AppColors.dark)
+                : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: AppColors.dark)),
           ),
         ),
       );
@@ -1603,7 +1744,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            color: ready ? AppColors.accent : AppColors.darkCard,
+            color: ready ? AppColors.accent : KitColors.track,
             borderRadius: BorderRadius.circular(28),
           ),
           child: Text(
@@ -1613,7 +1754,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: ready ? AppColors.dark : AppColors.darkFaint,
+              color: ready ? AppColors.dark : AppColors.muted,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -1640,7 +1781,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
             decoration: BoxDecoration(
-              color: AppColors.card,
+              color: AppColors.dark,
               borderRadius: BorderRadius.circular(AppRadius.xl),
               boxShadow: AppShadows.elevated,
             ),
@@ -1657,7 +1798,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     s.text,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.dark),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1668,8 +1809,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     height: 36,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(18)),
-                    child: const Text('Undo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(18)),
+                    child: const Text('Undo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark)),
                   ),
                 ),
               ],
@@ -1694,7 +1835,7 @@ class _DotsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = KitColors.track;
+    final paint = Paint()..color = AppColors.darkCardRaised;
     const step = 6.0;
     for (var x = 1.0; x < size.width; x += step) {
       canvas.drawCircle(Offset(x, size.height / 2), 1, paint);
@@ -1725,7 +1866,7 @@ class _EdgePainter extends CustomPainter {
       path.arcToPoint(Offset(cx - w / 2, size.height - r), radius: Radius.circular(w / 2), clockwise: true);
     }
     path.close();
-    canvas.drawPath(path, Paint()..color = AppColors.card);
+    canvas.drawPath(path, Paint()..color = AppColors.dark);
   }
 
   @override

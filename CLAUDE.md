@@ -162,16 +162,21 @@ the app must look and behave the same everywhere. Read this before touching UI.
   is put in the cache at once (`AvatarCache.put`).
 
 ### Quick Add (live receipt)
-- `lib/screens/quick_add_screen.dart`, picked by the owner from the "Live receipt" prototype. Dark
-  screen; the amount prints on a white paper slip (scalloped bottom edge, `_EdgePainter`; dotted
+- `lib/screens/quick_add_screen.dart`, picked by the owner from the "Live receipt" prototype. Light
+  screen (the app's background, white keys and category circles); the amount prints on a dark (ink) paper slip (scalloped bottom edge, `_EdgePainter`; dotted
   line, `_DotsPainter`) with "ESPERE · NEW ENTRY / FROM A BILL / EDITING / CHECK AND SAVE" and the
   day on top, then the category line (budget "₹… left after this"; over: an ink pill), the **When**
   line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and chips: payment (tap for the next, hold
-  for the list), place, note. The note is typed on the slip itself (tap "+ Note": a line with Done
-  takes the chips' place; Done, the keyboard's Done, back or closing the keyboard keeps it). While it
-  is open only the top row and the slip show, right above the keyboard. The screen has
-  `resizeToAvoidBottomInset: false` and handles the keyboard itself, so a dialog's keyboard never
-  squeezes the keypad.
+  for the list) and note. The **place** sits on the slip's top line (pin, name, ✕; "ESPERE · NEW
+  ENTRY" shows there when there is no place), so UPI and the note always fit on their line inside
+  the slip. The note is typed on the slip itself (tap "+ Note": a line with Done takes the chips'
+  place; Done, the keyboard's Done, back or closing the keyboard keeps it). The phone's own keyboard
+  just covers the keypad; nothing moves or hides (`resizeToAvoidBottomInset: false`).
+- While the place is looked for (`Places.canLocate()`: setting on and location allowed), the top line
+  shows "Finding location…" (then "Finding the name…") on a chip that a light in the accent sweeps
+  across while a compass turns (`_findingChip`, `_locC`; the owner picked "C · Scan sweep"). The name
+  lands with a fade and a small rise. No place came back: "Couldn't find the place · Try again" (tap
+  to look again, ✕ to leave it out).
 - When sheet (`lib/widgets/when_sheet.dart`): a strip of the last 60 days you swipe (Today,
   Yesterday, Fri 18…, then "Earlier" for the calendar), one-tap Morning / Lunch / Evening / Night,
   and three scroll wheels (hour, minutes, am/pm; hour and minutes loop). A time later today is used
