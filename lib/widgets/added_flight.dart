@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import '../models/transaction.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
+import 'morph_text.dart';
 
 class AddedFlight {
   /// How long the slip takes to reach its row: slow and soft, so the eye can follow it.
@@ -24,7 +25,10 @@ class AddedFlight {
   /// The move: starts gently, glides, and settles slowly into the row.
   static const glide = Cubic(0.35, 0.05, 0.1, 1);
 
-  AddedFlight._(this.amount, this.notes, this.when, this._picture, this._from);
+  AddedFlight._(this.amount, this.notes, this.when, this._picture, this._from, this.editedId);
+
+  /// Set when an entry was changed (not added): the row it flies back into.
+  final int? editedId;
 
   /// What was saved, to find its row (its id can change once it syncs).
   final double amount;
@@ -55,9 +59,10 @@ class AddedFlight {
     required double amount,
     required String notes,
     required DateTime when,
+    int? editedId,
   }) {
     _pending?.away();
-    final f = AddedFlight._(amount, notes, when, picture, from);
+    final f = AddedFlight._(amount, notes, when, picture, from, editedId);
     final overlay = Overlay.of(context, rootOverlay: true);
     f._entry = OverlayEntry(builder: (_) => _Flight(key: f._state, flight: f));
     overlay.insert(f._entry!);
@@ -288,7 +293,17 @@ class _LandedSweepState extends State<LandedSweep> with SingleTickerProviderStat
 ///
 /// Use [enterRow] around each row, then call [landFlight] after the list has the new entry.
 mixin LandsNewEntry<T extends StatefulWidget> on State<T> {
+  int? _hiddenId;
   int? _enteringId;
+
+  /// A slip is on its way: a background refresh now would change the row under it (and play
+  /// the dust out of sight). The flight's own reload comes right after it lands.
+  bool get flightBusy => _hiddenId != null || _enteringId != null;
+
+  /// Not saved after all: show the row as it is now.
+  void unfreezeRow(int id) {
+    if (_frozen.remove(id) != null && mounted) setState(() {});
+  }
   int? _landedId;
   AnimationController? _enterC;
   final Map<int, GlobalKey> _rowKeys = {};
@@ -303,18 +318,37 @@ mixin LandsNewEntry<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 
-  /// Wraps the row for [txn]; [look] builds the row the slip turns into.
-  Widget enterRow(TransactionModel txn, Widget Function() look, Widget row) {
-    _rowLooks[txn.id] = look;
+  /// Entries being edited: shown as they were until their slip lands back on them.
+  final Map<int, TransactionModel> _frozen = {};
+
+  /// Call before opening an entry in Quick Add: its row keeps its old words until the edit
+  /// lands, even if a sync refreshes the list meanwhile.
+  void freezeRow(TransactionModel txn) => _frozen[txn.id] = txn;
+
+  /// The row for [txn]: [tile] draws an entry (also used for the flying slip's end), [wrap] adds
+  /// what only the list has around it (swipe-to-delete, its keys).
+  Widget enterRow(TransactionModel txn, Widget Function(TransactionModel t) tile, {Widget Function(Widget)? wrap}) {
+    final shown = _frozen[txn.id] ?? txn;
+    _rowLooks[txn.id] = () => tile(shown);
+    Widget row = wrap == null ? tile(shown) : wrap(tile(shown));
     if (_landedId == txn.id) row = LandedSweep(key: ValueKey('landed-${txn.id}'), child: row);
-    if (_enteringId != txn.id) return row;
+    // Always the same shape (keyed, then Visibility), so the row keeps its state when it is
+    // hidden or shown again: its words can then dust from old to new.
+    final keyed = KeyedSubtree(
+      key: _rowKeys.putIfAbsent(txn.id, GlobalKey.new),
+      child: Visibility(
+        visible: _hiddenId != txn.id && _enteringId != txn.id,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: row,
+      ),
+    );
+    if (_enteringId != txn.id) return keyed;
     return SizeTransition(
       sizeFactor: CurvedAnimation(parent: _enter, curve: AddedFlight.glide),
       alignment: Alignment.topCenter,
-      child: KeyedSubtree(
-        key: _rowKeys.putIfAbsent(txn.id, GlobalKey.new),
-        child: Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: row),
-      ),
+      child: keyed,
     );
   }
 
@@ -376,6 +410,61 @@ mixin LandsNewEntry<T extends StatefulWidget> on State<T> {
           _landedId = id;
         });
       }
+    });
+  }
+
+  /// After an entry was changed in Quick Add: its slip flies back onto its row (which keeps its
+  /// old words meanwhile); once it lands, [reload] brings the new values and the edit ("dust")
+  /// animation turns the old words into the new ones.
+  Future<void> landEdit(AddedFlight? f, int id, Future<void> Function() reload) async {
+    if (f == null || !mounted) {
+      f?.away();
+      _frozen.remove(id);
+      await reload();
+      return;
+    }
+    await reload(); // the list knows the new values; the row still shows the old ones (frozen)
+    if (!mounted) return f.away();
+    setState(() {
+      _hiddenId = id;
+      _landedId = null;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return f.away();
+    final rowContext = _rowKeys[id]?.currentContext;
+    if (rowContext != null && rowContext.mounted) {
+      final box = rowContext.findRenderObject() as RenderBox?;
+      final screen = MediaQuery.sizeOf(context);
+      final top = box != null && box.attached ? box.localToGlobal(Offset.zero).dy : 0.0;
+      if (top < 80 || top > screen.height * 0.62) {
+        await Scrollable.ensureVisible(
+          rowContext,
+          alignment: 0.42,
+          duration: const Duration(milliseconds: 650),
+          curve: AppMotion.easeInOut,
+        );
+        if (!mounted) return f.away();
+      }
+    }
+    final box = _rowKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
+    final look = _rowLooks[id];
+    final screen = MediaQuery.sizeOf(context);
+    Rect? rect;
+    if (box != null && box.attached && box.hasSize) rect = box.localToGlobal(Offset.zero) & box.size;
+    if (rect == null || look == null || rect.top > screen.height - 60 || rect.bottom < 0) {
+      f.away();
+      _frozen.remove(id);
+      setState(() => _hiddenId = null);
+      await reload();
+      return;
+    }
+    f.flyTo(rect, row: look(), onLanded: () async {
+      if (!mounted) return;
+      // The words change only now, so the dust plays where the eye already is.
+      EditAnimation.arm();
+      _frozen.remove(id);
+      setState(() => _hiddenId = null);
+      await reload();
     });
   }
 }

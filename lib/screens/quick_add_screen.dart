@@ -56,7 +56,7 @@ class QuickAddScreen extends StatefulWidget {
   /// Opens the transaction [id] for editing. Resolves to true when it was saved or deleted.
   static Future<bool> edit(BuildContext context, int id) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => QuickAddScreen(editId: id), fullscreenDialog: true),
+      _QuickAddRoute((_) => QuickAddScreen(editId: id)),
     );
     return saved == true;
   }
@@ -461,8 +461,23 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         (await SharedPreferences.getInstance()).setString(_kMethod, _method);
       }
       if (!mounted) return;
-      await _stamp();
+      await _stamp(hold: const Duration(milliseconds: 300));
       if (!mounted) return;
+      // The slip flies back onto its row (Home / Activity), then the changed words dust in.
+      final from = _slipRect();
+      if (from != null) {
+        AddedFlight.start(
+          context,
+          picture: _slipPicture(),
+          from: from,
+          amount: _value,
+          notes: _note.trim(),
+          when: _date ?? DateTime.now(),
+          editedId: _old?.id,
+        );
+      }
+      final route = ModalRoute.of(context);
+      if (route is _QuickAddRoute) route.fadeOut = true;
       Navigator.of(context).pop(true);
     } finally {
       _busy = false;

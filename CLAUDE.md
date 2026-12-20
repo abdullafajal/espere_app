@@ -197,7 +197,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
   to the real row; then an accent light passes over the row twice (`LandedSweep`, 2 × 1.25 s). No "Just added"
   words: the motion says it. Works on Home's Recent and on Activity (both use the `LandsNewEntry`
   mixin: `enterRow` around each row, `landFlight` after reload). Elsewhere (another tab, an older
-  month, a filter that hides it): the picture just fades. Edit / receipt check: stamp, then close.
+  month, a filter that hides it): the picture just fades. Receipt check: stamp, then close.
+- Edit (from a row on Home or Activity): the same flight back onto the row. The row is frozen with
+  its old words while Quick Add is open and during the flight (`freezeRow`, so a sync can't change it
+  out of sight; background refreshes wait while `flightBusy`); when the slip lands, `landEdit` arms
+  the edit animation and unfreezes the row, so the changed words dust from old to new right there.
+  Rows keep one shape (`KeyedSubtree` → `Visibility`) so their `MorphText` state survives.
 - Scan (top right): Take a photo / Pick a picture → `ReceiptService.recognize` → fills the slip in
   place ("FROM A BILL", an accent line sweeps the slip while reading); asks "Already added?" first
   when the same amount is already there.

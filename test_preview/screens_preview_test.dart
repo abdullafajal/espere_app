@@ -239,6 +239,63 @@ void main() {
       Places.debugHere = null;
     }
   });
+  testWidgets('edit_1', (t) => shot(t, 'edit_1', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 20; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('edit_2', (t) => shot(t, 'edit_2', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 42; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('edit_3', (t) => shot(t, 'edit_3', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 62; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);

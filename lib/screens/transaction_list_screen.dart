@@ -7,6 +7,7 @@ import '../theme/motion.dart';
 import 'package:flutter/material.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/added_flight.dart';
+import 'quick_add_screen.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nav_space.dart';
@@ -58,6 +59,7 @@ class TransactionListScreenState extends State<TransactionListScreen> with Ticke
 
     // Listen for background sync completions
     _syncSub = SyncService.onSyncComplete.listen((_) {
+      if (flightBusy) return;
       debugPrint('[TxnList] Background sync detected — refreshing data...');
       _loadTransactions();
     });
@@ -66,6 +68,15 @@ class TransactionListScreenState extends State<TransactionListScreen> with Ticke
   /// Public method for parent to trigger a data reload.
   void reload() {
     _loadTransactions();
+  }
+
+  /// Edit in Quick Add; when saved, the slip flies back onto the row and the changes dust in.
+  Future<void> _editTxn(TransactionModel txn) async {
+    freezeRow(txn);
+    final saved = await QuickAddScreen.edit(context, txn.id);
+    if (!mounted) return;
+    if (!saved) return unfreezeRow(txn.id);
+    await landEdit(AddedFlight.take(), txn.id, _loadTransactions);
   }
 
   /// After Quick Add saved something while Activity is open: fly its slip into the new row.
@@ -621,17 +632,20 @@ class TransactionListScreenState extends State<TransactionListScreen> with Ticke
                 builder: (context) {
                   final txn = items[i];
                   final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
-                  Widget look() => TransactionTile(
-                        transaction: txn,
-                        currencySymbol: _currencySymbol,
-                        showActions: true,
-                        card: false,
-                        timeOnly: true,
-                        onTap: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                        onEdit: () => TransactionFormScreen.show(context, transactionId: txn.id, onSaved: _loadTransactions),
-                        onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
-                      );
-                  return enterRow(txn, look, ThanosSnapWidget(key: snapKey, child: look()));
+                  return enterRow(
+                    txn,
+                    (t) => TransactionTile(
+                      transaction: t,
+                      currencySymbol: _currencySymbol,
+                      showActions: true,
+                      card: false,
+                      timeOnly: true,
+                      onTap: () => _editTxn(txn),
+                      onEdit: () => _editTxn(txn),
+                      onDelete: () => _deleteTransaction(txn.id, snapKey: snapKey),
+                    ),
+                    wrap: (tile) => ThanosSnapWidget(key: snapKey, child: tile),
+                  );
                 },
               ),
             ],
