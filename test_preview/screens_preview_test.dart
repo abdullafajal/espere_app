@@ -111,6 +111,8 @@ void main() {
           await t.pump(const Duration(milliseconds: 50));
         }
       }));
+  testWidgets('quick_add_short', (t) => shot(t, 'quick_add_short', const QuickAddScreen(),
+      scaffold: false, size: const Size(355, 700)));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);

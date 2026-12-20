@@ -725,6 +725,16 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   static const double _catItem = 64; // a category's width in the strip
   static const double _catGap = 6;
 
+  /// Keys never get shorter than this (at normal text size); a little less on short phones.
+  static const double _minKey = 56;
+  static const double _minKeyCompact = 50;
+
+  /// A short phone: the slip and the category circles are drawn a little tighter.
+  bool _compact = false;
+
+  double _stripHeight(BuildContext context, {required bool compact}) =>
+      (compact ? 18.0 : 20.0) + (compact ? 6 : 8) + (compact ? 56 : 64) + MediaQuery.textScalerOf(context).scale(12) * 1.4;
+
   /// Scrolls the category row so the picked one sits in the middle.
   void _revealCategory({bool animate = true}) {
     if (!_strip.hasClients) return;
@@ -755,24 +765,44 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             children: [
               SafeArea(
                 bottom: false,
-                child: Column(
-                  children: [
-                    _top(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                      child: _slip(),
-                    ),
-                    const SizedBox(height: 12),
-                    _categoryStrip(),
-                    const SizedBox(height: 10),
-                    _quickAmounts(),
-                    const SizedBox(height: 8),
-                    Expanded(child: _keypad()),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottom),
-                      child: _saveBar(),
-                    ),
-                  ],
+                // Keys stay big (at least [_minKey]). On a shorter phone the slip and the
+                // category circles get tighter first; only if that is still not enough does
+                // the slip scroll (the categories, amounts and keys never squeeze).
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
+                    const top = 52.0; // close / type / scan row
+                    final fullNeed = top + 255 * scale + 12 + _stripHeight(context, compact: false) + 54 +
+                        _minKey * scale * 4 + 18 + 76 + bottom;
+                    _compact = box.maxHeight < fullNeed;
+                    final keys = (_compact ? _minKeyCompact : _minKey) * scale * 4 + 18;
+                    final below = (_compact ? 8.0 : 12.0) + _stripHeight(context, compact: _compact) +
+                        (_compact ? 6 : 10) + 36 + 8 + keys + (_compact ? 52 : 56) + 8 + (_compact ? 8 : 12) + bottom;
+                    final room = (box.maxHeight - top - below).clamp(80.0, double.infinity);
+                    return Column(
+                      children: [
+                        _top(),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: room),
+                          child: SingleChildScrollView(
+                            physics: const EspereScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(20, _compact ? 8 : 12, 20, 0),
+                            child: _slip(),
+                          ),
+                        ),
+                        SizedBox(height: _compact ? 8 : 12),
+                        _categoryStrip(),
+                        SizedBox(height: _compact ? 6 : 10),
+                        _quickAmounts(),
+                        const SizedBox(height: 8),
+                        Expanded(child: _keypad()),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(16, 8, 16, (_compact ? 8 : 12) + bottom),
+                          child: _saveBar(),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (_saved != null) _savedBanner(_saved!),
@@ -888,7 +918,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             color: AppColors.card,
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           ),
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+          padding: EdgeInsets.fromLTRB(18, _compact ? 10 : 14, 18, _compact ? 4 : 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -901,7 +931,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   Text(day, style: _slipLabel),
                 ],
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
               const SizedBox(height: 8),
               const SizedBox(height: 2, child: CustomPaint(painter: _DotsPainter())),
@@ -1010,7 +1040,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       label: 'Amount $sign$_symbol$_amountLabel',
       excludeSemantics: true,
       child: SizedBox(
-        height: 66,
+        height: _compact ? 50 : 66,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
@@ -1023,7 +1053,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               Text(
                 _amountLabel,
                 style: TextStyle(
-                  fontSize: 60,
+                  fontSize: _compact ? 46 : 60,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -2.4,
                   height: 1.05,
@@ -1053,7 +1083,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     final after = _after(_categoryId);
     final over = after != null && after.spent > after.limit;
     return SizedBox(
-      height: 42,
+      height: _compact ? 36 : 42,
       child: Row(
         children: [
           _slipIcon(cat == null ? Icons.more_horiz_rounded : IconMapper.map(cat.icon)),
@@ -1095,7 +1125,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           scale: 0.98,
           onTap: _pickWhen,
           child: Container(
-            height: 42,
+            height: _compact ? 36 : 42,
             color: Colors.transparent,
             child: Row(
               children: [
@@ -1181,11 +1211,14 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
     final p = _type == 'expense' ? _place : null;
     final note = _note.trim();
-    return Padding(
+    // One line that scrolls sideways, so a long place name never adds a second row.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const EspereScrollPhysics(),
+      clipBehavior: Clip.none,
       padding: const EdgeInsets.only(bottom: 4),
-      child: Wrap(
+      child: Row(
         spacing: 6,
-        runSpacing: 6,
         children: [
           _slipChip(
             icon: method.$3,
@@ -1272,10 +1305,10 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             ],
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: _compact ? 6 : 8),
         SizedBox(
           // The circle, then one line of name at the reader's text size.
-          height: 64 + MediaQuery.textScalerOf(context).scale(12) * 1.4,
+          height: (_compact ? 56 : 64) + MediaQuery.textScalerOf(context).scale(12) * 1.4,
           child: _loading
               ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
               : ListView.separated(
@@ -1313,15 +1346,15 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Column(
             children: [
               SizedBox(
-                height: 58,
+                height: _compact ? 50 : 58,
                 child: Center(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 240),
                     curve: AppMotion.easeOut,
-                    width: on ? 58 : 48,
-                    height: on ? 58 : 48,
+                    width: _compact ? (on ? 50 : 42) : (on ? 58 : 48),
+                    height: _compact ? (on ? 50 : 42) : (on ? 58 : 48),
                     decoration: BoxDecoration(color: on ? AppColors.accent : AppColors.darkCard, shape: BoxShape.circle),
-                    child: Icon(icon, size: on ? 25 : 21, color: on ? AppColors.dark : Colors.white),
+                    child: Icon(icon, size: _compact ? (on ? 22 : 19) : (on ? 25 : 21), color: on ? AppColors.dark : Colors.white),
                   ),
                 ),
               ),
@@ -1474,7 +1507,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: AppMotion.easeOut,
-          height: 56,
+          height: _compact ? 52 : 56,
           width: double.infinity,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 16),
