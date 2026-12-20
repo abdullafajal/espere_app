@@ -21,7 +21,6 @@ import '../utils/icon_mapper.dart';
 import '../utils/app_toast.dart';
 import '../services/sync_service.dart';
 import '../services/widget_service.dart';
-import 'transaction_form_screen.dart';
 import 'quick_add_screen.dart';
 import 'notifications_screen.dart';
 import '../widgets/profile_avatar.dart';
@@ -127,6 +126,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
     // Listen for background sync completions to refresh UI immediately
     _syncSub = SyncService.onSyncComplete.listen((_) {
+      if (flightBusy) return;
       debugPrint('[Dashboard] Background sync detected — refreshing data...');
       _loadDashboard();
     });
@@ -646,14 +646,17 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     return Row(children: [Expanded(child: add), const SizedBox(width: 10), pair ? Expanded(child: scan) : scan]);
   }
 
-  void _edit(TransactionModel txn) => TransactionFormScreen.show(
-    context,
-    transactionId: txn.id,
-    onSaved: () {
-      _loadDashboard();
+  /// Edit in Quick Add; when saved, the slip flies back onto the row and the changes dust in.
+  Future<void> _edit(TransactionModel txn) async {
+    freezeRow(txn);
+    final saved = await QuickAddScreen.edit(context, txn.id);
+    if (!mounted) return;
+    if (!saved) return unfreezeRow(txn.id);
+    await landEdit(AddedFlight.take(), txn.id, () async {
+      await _loadDashboard();
       if (!_isThisMonth) _loadMonth(_month);
-    },
-  );
+    });
+  }
 
   Future<void> _delete(TransactionModel txn, GlobalKey<ThanosSnapWidgetState> snapKey) async {
     final sign = txn.isIncome ? '+' : '−';
@@ -1507,17 +1510,20 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                                 );
                               }
                               final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
-                              Widget look() => TransactionTile(
-                                    transaction: txn,
-                                    currencySymbol: sym,
-                                    card: false,
-                                    timeOnly: !compact,
-                                    showActions: true,
-                                    onTap: () => _edit(txn),
-                                    onEdit: () => _edit(txn),
-                                    onDelete: () => _delete(txn, snapKey),
-                                  );
-                              return enterRow(txn, look, ThanosSnapWidget(key: snapKey, child: look()));
+                              return enterRow(
+                                txn,
+                                (t) => TransactionTile(
+                                  transaction: t,
+                                  currencySymbol: sym,
+                                  card: false,
+                                  timeOnly: !compact,
+                                  showActions: true,
+                                  onTap: () => _edit(txn),
+                                  onEdit: () => _edit(txn),
+                                  onDelete: () => _delete(txn, snapKey),
+                                ),
+                                wrap: (tile) => ThanosSnapWidget(key: snapKey, child: tile),
+                              );
                             },
                           ),
                         ],

@@ -239,6 +239,85 @@ void main() {
       Places.debugHere = null;
     }
   });
+  testWidgets('edit_1', (t) => shot(t, 'edit_1', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 20; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('edit_2', (t) => shot(t, 'edit_2', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 42; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('edit_3', (t) => shot(t, 'edit_3', const DashboardScreen(), settle: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('LITE CAFE'), 300);
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(find.text('LITE CAFE'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.tap(find.byTooltip('Delete digit').evaluate().isEmpty ? find.bySemanticsLabel('Delete digit').first : find.byTooltip('Delete digit'));
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.text('9').last);
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 62; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('home_drag', (t) => shot(t, 'home_drag', const DashboardScreen(), size: const Size(390, 1600), act: (t) async {
+        await t.scrollUntilVisible(find.text('Edit Home'), 300);
+        await t.tap(find.text('Edit Home'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        final from = t.getCenter(find.text('Recent').first);
+        final g = await t.startGesture(from);
+        for (var k = 0; k < 8; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 20; k++) {
+          await g.moveBy(const Offset(0, -20));
+          await t.pump(const Duration(milliseconds: 30));
+        }
+        await g.up();
+        for (var k = 0; k < 20; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        // Held while editing, the card is picked up and moved up past the cards above it.
+        expect(t.getCenter(find.text('Recent').first).dy, lessThan(from.dy - 200));
+      }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);
