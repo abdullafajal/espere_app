@@ -219,7 +219,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
   }
 }
 
-/// A light in the accent passes over the new row once, after it lands.
+/// A light in the accent passes over the new row twice, after it lands.
 class LandedSweep extends StatefulWidget {
   final Widget child;
   const LandedSweep({super.key, required this.child});
@@ -229,8 +229,14 @@ class LandedSweep extends StatefulWidget {
 }
 
 class _LandedSweepState extends State<LandedSweep> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
+  /// The light passes twice, so the new row is easy to spot.
+  static const passes = 2;
+  int _pass = 0;
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1250))
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && ++_pass < passes) _c.forward(from: 0);
+    })
+    ..forward();
 
   @override
   void dispose() {
@@ -248,7 +254,7 @@ class _LandedSweepState extends State<LandedSweep> with SingleTickerProviderStat
             child: AnimatedBuilder(
               animation: _c,
               builder: (context, _) {
-                if (_c.isCompleted) return const SizedBox.shrink();
+                if (_c.isCompleted && _pass >= passes) return const SizedBox.shrink();
                 final x = AppMotion.easeInOut.transform(_c.value);
                 return FractionalTranslation(
                   translation: Offset(-1 + 3.4 * x, 0),
