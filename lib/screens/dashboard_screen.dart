@@ -48,6 +48,7 @@ import '../widgets/spend_map.dart';
 import '../services/places.dart';
 import '../services/home_layout_sync.dart';
 import 'package:image_picker/image_picker.dart';
+import '../widgets/added_flight.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Function(int)? onTabChange;
@@ -58,8 +59,17 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => DashboardScreenState();
 }
 
-class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
+class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver, TickerProviderStateMixin {
   DashboardData? _data;
+
+  /// A new entry arriving from Quick Add: its row opens up in Recent (the rows below slide
+  /// down) while the slip flies into it ([AddedFlight]); then a light passes over it once.
+  int? _enteringId;
+  int? _landedId;
+  late final AnimationController _enterC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 640));
+  final Map<int, GlobalKey> _rowKeys = {};
+  final Map<int, Widget Function()> _rowLooks = {};
   bool _isLoading = true;
   StreamSubscription<void>? _syncSub;
   final Map<int, GlobalKey<ThanosSnapWidgetState>> _snapKeys = {};
@@ -132,6 +142,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   @override
   void dispose() {
+    _enterC.dispose();
     HomeLayoutSync.changed.removeListener(_reloadLayout);
     _undoTimer?.cancel();
     _syncSub?.cancel();
@@ -142,6 +153,78 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   }
 
   /// Public method for parent to trigger a data reload.
+  /// After Quick Add saved something: reload, then fly its slip into the new row.
+  Future<void> landNew() async {
+    final f = AddedFlight.take();
+    await _loadDashboard();
+    if (f == null) return;
+    if (!mounted) {
+      f.away();
+      return;
+    }
+    TransactionModel? txn;
+    final d = _data;
+    if (d != null && _isThisMonth) {
+      for (final t in d.recentTransactions) {
+        final amount = double.tryParse(t.amount) ?? -1;
+        if ((amount - f.amount).abs() < 0.005 &&
+            t.notes.trim() == f.notes &&
+            t.date.toLocal().difference(f.when).inMinutes.abs() <= 2) {
+          txn = t;
+          break;
+        }
+      }
+    }
+    if (txn == null) {
+      f.away();
+      return;
+    }
+    final id = txn.id;
+    _enterC.value = 0;
+    setState(() {
+      _enteringId = id;
+      _landedId = null;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return f.away();
+    // Recent is often further down Home: bring the new row into view first, while the slip
+    // waits where it was.
+    final rowContext = _rowKeys[id]?.currentContext;
+    if (rowContext != null && rowContext.mounted) {
+      final box = rowContext.findRenderObject() as RenderBox?;
+      final screen = MediaQuery.sizeOf(context);
+      final top = box != null && box.attached ? box.localToGlobal(Offset.zero).dy : 0.0;
+      if (top < 80 || top > screen.height * 0.62) {
+        await Scrollable.ensureVisible(
+          rowContext,
+          alignment: 0.42,
+          duration: const Duration(milliseconds: 420),
+          curve: AppMotion.easeInOut,
+        );
+        if (!mounted) return f.away();
+      }
+    }
+    final box = _rowKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
+    final look = _rowLooks[id];
+    final screen = MediaQuery.sizeOf(context);
+    Rect? rect;
+    if (box != null && box.attached && box.hasSize) rect = box.localToGlobal(Offset.zero) & box.size;
+    if (rect == null || look == null || rect.top > screen.height - 60 || rect.bottom < 0) {
+      f.away();
+      setState(() => _enteringId = null);
+      return;
+    }
+    _enterC.forward(from: 0);
+    f.flyTo(rect, row: look(), onLanded: () {
+      if (mounted) {
+        setState(() {
+          _enteringId = null;
+          _landedId = id;
+        });
+      }
+    });
+  }
+
   void reload() {
     _loadDashboard();
     _loadPlacesOn();
@@ -388,7 +471,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
   Future<void> _openQuickAdd({String type = 'expense'}) async {
     final added = await QuickAddScreen.open(context, type: type);
-    if (added && mounted) _loadDashboard();
+    if (added && mounted) landNew();
   }
 
   Future<void> _scanReceipt() async {
@@ -1496,19 +1579,38 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                                 );
                               }
                               final snapKey = _snapKeys.putIfAbsent(txn.id, () => GlobalKey<ThanosSnapWidgetState>());
-                              return ThanosSnapWidget(
-                                key: snapKey,
-                                child: TransactionTile(
-                                  transaction: txn,
-                                  currencySymbol: sym,
-                                  card: false,
-                                  timeOnly: !compact,
-                                  showActions: true,
-                                  onTap: () => _edit(txn),
-                                  onEdit: () => _edit(txn),
-                                  onDelete: () => _delete(txn, snapKey),
-                                ),
-                              );
+                              Widget look() => TransactionTile(
+                                    transaction: txn,
+                                    currencySymbol: sym,
+                                    card: false,
+                                    timeOnly: !compact,
+                                    showActions: true,
+                                    onTap: () => _edit(txn),
+                                    onEdit: () => _edit(txn),
+                                    onDelete: () => _delete(txn, snapKey),
+                                  );
+                              _rowLooks[txn.id] = look;
+                              Widget row = ThanosSnapWidget(key: snapKey, child: look());
+                              if (_landedId == txn.id) row = LandedSweep(key: ValueKey('landed-${txn.id}'), child: row);
+                              if (_enteringId == txn.id) {
+                                // Opens from nothing so the rows below glide down; stays hidden
+                                // until the flying slip lands exactly on it.
+                                row = SizeTransition(
+                                  sizeFactor: CurvedAnimation(parent: _enterC, curve: const Cubic(0.2, 0.85, 0.25, 1)),
+                                  alignment: Alignment.topCenter,
+                                  child: KeyedSubtree(
+                                    key: _rowKeys.putIfAbsent(txn.id, GlobalKey.new),
+                                    child: Visibility(
+                                      visible: false,
+                                      maintainSize: true,
+                                      maintainAnimation: true,
+                                      maintainState: true,
+                                      child: row,
+                                    ),
+                                  ),
+                                );
+                              }
+                              return row;
                             },
                           ),
                         ],

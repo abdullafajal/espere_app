@@ -10,6 +10,7 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,8 @@ import '../widgets/keep_more_cards.dart';
 import '../services/usual_amounts.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/when_sheet.dart';
+import '../widgets/added_flight.dart';
+import 'package:flutter/rendering.dart';
 
 class QuickAddScreen extends StatefulWidget {
   /// 'expense' (default) or 'income'.
@@ -47,9 +50,7 @@ class QuickAddScreen extends StatefulWidget {
 
   /// Opens Quick add full screen. Resolves to true when something was added.
   static Future<bool> open(BuildContext context, {String type = 'expense'}) async {
-    final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => QuickAddScreen(type: type), fullscreenDialog: true),
-    );
+    final added = await Navigator.of(context).push<bool>(_QuickAddRoute((_) => QuickAddScreen(type: type)));
     return added == true;
   }
 
@@ -135,6 +136,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   late final AnimationController _scanC =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   final _strip = ScrollController();
+  final _slipKey = GlobalKey();
 
   /// The place is being looked for ("Finding location…" with a light sweeping the chip), or
   /// could not be found ("Couldn't find the place · Try again").
@@ -490,10 +492,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     _busy = true;
     AppHaptics.confirm();
     final category = _categories.where((c) => c.id == _categoryId).firstOrNull;
-    final amount = _amount;
-    final text = 'Added ${_type == 'income' ? '+' : '−'}$_symbol$_amountLabel${category != null ? ' · ${category.name}' : ''}';
     try {
-      final id = await TransactionStore.create(
+      await TransactionStore.create(
         amount: _value,
         type: _type,
         category: category,
@@ -505,37 +505,51 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       (await SharedPreferences.getInstance()).setString(_kMethod, _method);
       _addedAny = true;
       if (!mounted) return;
-      await _stamp();
+      await _stamp(hold: const Duration(milliseconds: 240));
       if (!mounted) return;
-      await _tearC.forward(from: 0);
-      if (!mounted) return;
-      setState(() {
-        _stamped = false;
-        _amount = '';
-        _note = '';
-        _date = null;
-        _fromBill = false;
-        if (_categories.isNotEmpty) _categoryId = _categories.first.id;
-        _saved = _Saved(id: id, amount: amount, text: text);
-      });
-      _tearC.value = 0;
-      _printC.forward(from: 0);
-      _revealCategory();
-      _savedTimer?.cancel();
-      _savedTimer = Timer(const Duration(seconds: 4), _dismissSaved);
-      // "₹… left" on the fresh slip counts what was just added.
-      final budgets = await BudgetService.byCategory();
-      if (mounted) setState(() => _budgets = budgets);
+      // The slip flies to its row on Home (AddedFlight); this screen fades instead of sliding.
+      final from = _slipRect();
+      if (from != null) {
+        AddedFlight.start(
+          context,
+          picture: _slipPicture(),
+          from: from,
+          amount: _value,
+          notes: _note.trim(),
+          when: _date ?? DateTime.now(),
+        );
+      }
+      final route = ModalRoute.of(context);
+      if (route is _QuickAddRoute) route.fadeOut = true;
+      Navigator.of(context).pop(true);
     } finally {
       _busy = false;
     }
   }
 
   /// SAVED lands on the slip and stays a moment.
-  Future<void> _stamp() async {
+  Future<void> _stamp({Duration hold = const Duration(milliseconds: 420)}) async {
     setState(() => _stamped = true);
     await _stampC.forward(from: 0);
-    await Future<void>.delayed(const Duration(milliseconds: 420));
+    await Future<void>.delayed(hold);
+  }
+
+  /// Where the slip is on screen, for the flight to Home.
+  Rect? _slipRect() {
+    final box = _slipKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  /// A picture of the slip as it is now (with SAVED on it), for the flight.
+  ui.Image? _slipPicture() {
+    try {
+      final b = _slipKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null || b.debugNeedsPaint) return null;
+      return b.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _delete() async {
@@ -856,7 +870,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                           child: SingleChildScrollView(
                             physics: const EspereScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(20, _compact ? 8 : 12, 20, 0),
-                            child: _slip(),
+                            child: RepaintBoundary(key: _slipKey, child: _slip()),
                           ),
                         ),
                         SizedBox(height: _compact ? 8 : 12),
@@ -1901,5 +1915,25 @@ class _CursorState extends State<_Cursor> with SingleTickerProviderStateMixin {
         decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(2)),
       ),
     );
+  }
+}
+
+
+/// Quick Add's route: comes in like any full-screen page; after a Save it fades out quickly
+/// instead, so the slip's flight to Home is what the eye follows.
+class _QuickAddRoute extends MaterialPageRoute<bool> {
+  _QuickAddRoute(WidgetBuilder builder) : super(builder: builder, fullscreenDialog: true);
+
+  bool fadeOut = false;
+
+  @override
+  Duration get reverseTransitionDuration => fadeOut ? const Duration(milliseconds: 220) : super.reverseTransitionDuration;
+
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+    if (fadeOut && animation.status == AnimationStatus.reverse) {
+      return FadeTransition(opacity: CurvedAnimation(parent: animation, curve: AppMotion.easeOut), child: child);
+    }
+    return super.buildTransitions(context, animation, secondaryAnimation, child);
   }
 }

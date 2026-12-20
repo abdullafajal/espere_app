@@ -180,6 +180,57 @@ void main() {
       Places.debugWait = Duration.zero;
     }
   });
+  testWidgets('flight_1', (t) => shot(t, 'flight_1', const DashboardScreen(), settle: false, act: (t) async {
+        await t.tap(find.text('Add expense').first);
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (final k in ['2', '5', '0']) {
+          await t.tap(find.text(k).last);
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 13; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('flight_2', (t) => shot(t, 'flight_2', const DashboardScreen(), settle: false, act: (t) async {
+        await t.tap(find.text('Add expense').first);
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (final k in ['2', '5', '0']) {
+          await t.tap(find.text(k).last);
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 22; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
+  testWidgets('flight_3', (t) => shot(t, 'flight_3', const DashboardScreen(), settle: false, act: (t) async {
+        await t.tap(find.text('Add expense').first);
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (final k in ['2', '5', '0']) {
+          await t.tap(find.text(k).last);
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 7; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 37; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
+      }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);
@@ -444,12 +495,16 @@ void main() {
   testWidgets('group_members', (t) => shot(t, 'group_members',
       const SplitGroupDetailScreen(groupId: 1, groupName: 'Goa Trip'), scaffold: false, size: const Size(390, 1200), act: (t) async {
         await t.tap(find.text('Members').first);
-        await t.pump(const Duration(milliseconds: 900));
+        for (var k = 0; k < 22; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
       }));
   testWidgets('group_balances', (t) => shot(t, 'group_balances',
       const SplitGroupDetailScreen(groupId: 1, groupName: 'Goa Trip'), scaffold: false, act: (t) async {
         await t.tap(find.text('Balances').first);
-        await t.pump(const Duration(milliseconds: 900));
+        for (var k = 0; k < 22; k++) {
+          await t.pump(const Duration(milliseconds: 40));
+        }
       }));
   testWidgets('group_invite', (t) => shot(t, 'group_invite',
       GroupInviteScreen(

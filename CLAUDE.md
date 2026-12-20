@@ -189,8 +189,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Keys stay big: at least 56 tall (50 on a short phone). When the whole screen doesn't fit, the slip
   and the category circles get tighter first (`_compact`); after that only the slip scrolls, never the
   categories or the keys. The chips sit in one line that scrolls sideways.
-- Save (new entry): stamp "SAVED" on the slip, it tears off upward and a fresh one prints;
-  "Added −₹250 · Food · Undo" for 4 s. ✕ closes. Edit / receipt check: stamp, then close.
+- Save (new entry): stamp "SAVED" on the slip, then Quick Add fades out (`_QuickAddRoute.fadeOut`)
+  and the slip flies to its new row on Home (`AddedFlight`, `lib/widgets/added_flight.dart`): a
+  picture of the slip shows above everything where it was, Home reloads, scrolls Recent into view if
+  needed (`landNew`), the new row opens from nothing so the rows below glide down, and the slip glides
+  there on one soft curve (`Cubic(0.2, 0.85, 0.25, 1)`, 640 ms), going ink to white while its picture
+  gives way to the real row; then one accent light passes over the row (`LandedSweep`). No "Just
+  added" words: the motion says it. Not on Home (another tab, older month, row not shown): the
+  picture just fades. Edit / receipt check: stamp, then close.
 - Scan (top right): Take a photo / Pick a picture → `ReceiptService.recognize` → fills the slip in
   place ("FROM A BILL", an accent line sweeps the slip while reading); asks "Already added?" first
   when the same amount is already there.
