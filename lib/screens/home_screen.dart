@@ -13,6 +13,7 @@ import 'budgets_screen.dart';
 import 'friends_screen.dart';
 import 'split_groups_screen.dart';
 import 'quick_add_screen.dart';
+import '../widgets/added_flight.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/cache_service.dart';
@@ -133,8 +134,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _openQuickAdd() async {
     final added = await QuickAddScreen.open(context);
     if (!mounted || !added) return;
-    _dashboardKey.currentState?.reload();
-    if (_currentIndex != 0) _refreshTab(_currentIndex);
+    if (_currentIndex == 0) {
+      // Home is in view: the slip flies into its new row there.
+      _dashboardKey.currentState?.landNew();
+    } else {
+      AddedFlight.take()?.away();
+      _dashboardKey.currentState?.reload();
+      _refreshTab(_currentIndex);
+    }
   }
 
   /// Trigger a data refresh on the given tab index.

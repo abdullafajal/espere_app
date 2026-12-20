@@ -295,6 +295,7 @@ void silencePlugins() {
 Future<void> shot(WidgetTester tester, String name, Widget screen,
     {Map<String, Object>? prefs, Size size = const Size(390, 844), bool scaffold = true,
     double textScale = 1,
+    bool settle = true,
     Future<void> Function(WidgetTester t)? act}) async {
   debugDisableShadows = false;
   // flutter test --dart-define=ACCENT=4 renders every screen in that app colour into
@@ -327,12 +328,13 @@ Future<void> shot(WidgetTester tester, String name, Widget screen,
   }
   if (act != null) {
     await act(tester);
-    for (var i = 0; i < 10; i++) {
+    for (var i = 0; i < (settle ? 10 : 0); i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
   }
   try {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile(path));
+    if (!settle) await tester.pump(const Duration(seconds: 5));
   } finally {
     debugDisableShadows = true;
   }
