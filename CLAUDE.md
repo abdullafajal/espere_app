@@ -162,8 +162,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   is put in the cache at once (`AvatarCache.put`).
 
 ### Quick Add (live receipt)
-- `lib/screens/quick_add_screen.dart`, picked by the owner from the "Live receipt" prototype. Dark
-  screen; the amount prints on a white paper slip (scalloped bottom edge, `_EdgePainter`; dotted
+- `lib/screens/quick_add_screen.dart`, picked by the owner from the "Live receipt" prototype. Light
+  screen (the app's background, white keys and category circles); the amount prints on a dark (ink) paper slip (scalloped bottom edge, `_EdgePainter`; dotted
   line, `_DotsPainter`) with "ESPERE · NEW ENTRY / FROM A BILL / EDITING / CHECK AND SAVE" and the
   day on top, then the category line (budget "₹… left after this"; over: an ink pill), the **When**
   line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and chips: payment (tap for the next, hold
