@@ -113,6 +113,30 @@ void main() {
       }));
   testWidgets('quick_add_short', (t) => shot(t, 'quick_add_short', const QuickAddScreen(),
       scaffold: false, size: const Size(355, 700)));
+  testWidgets('quick_add_note', (t) => shot(t, 'quick_add_note', const QuickAddScreen(), scaffold: false, act: (t) async {
+        for (final k in ['2', '5', '0']) {
+          await t.tap(find.text(k).last);
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.text('Note'));
+        await t.pump();
+        t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+        await t.enterText(find.byType(TextField), 'Lunch with the team');
+        for (var k = 0; k < 4; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+      }));
+  testWidgets('quick_add_note_done', (t) => shot(t, 'quick_add_note_done', const QuickAddScreen(), scaffold: false, act: (t) async {
+        await t.tap(find.text('Note'));
+        await t.pump();
+        await t.enterText(find.byType(TextField), 'Lunch with the team');
+        await t.tap(find.text('Done'));
+        for (var k = 0; k < 4; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Lunch with the team'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+      }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);
