@@ -1044,7 +1044,10 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
     final b = HomeBoardScope.maybeOf(context)?.rect();
     final board =
         b != null
-            ? Rect.fromPoints(over.globalToLocal(b.topLeft), over.globalToLocal(b.bottomRight)).deflate(HomeSelectFrame.pad)
+            ? Rect.fromPoints(
+              over.globalToLocal(b.topLeft),
+              over.globalToLocal(b.bottomRight),
+            ).deflate(HomeSelectFrame.pad)
             : null;
     final maxRight = board?.right ?? over.size.width - 16;
     final s = widget.sizes[_target];
@@ -1122,16 +1125,21 @@ class _HomeSelectFrameState extends State<HomeSelectFrame> {
           children: [
             Padding(
               padding: const EdgeInsets.all(p),
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  // Faded with a light wash on top (cheap to paint while things slide, unlike Opacity).
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      color: AppColors.background.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(widget.radius),
+              // The card's own buttons are off while editing (IgnorePointer), but the touch still
+              // has to land on the item, or holding it would never pick it up to move it.
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    // Faded with a light wash on top (cheap to paint while things slide, unlike Opacity).
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        color: AppColors.background.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(widget.radius),
+                      ),
+                      child: widget.child,
                     ),
-                    child: widget.child,
                   ),
                 ),
               ),
@@ -1220,7 +1228,13 @@ class _FramePainter extends CustomPainter {
           canvas.drawLine(c.translate(0, -half), c.translate(0, half), p);
         } else {
           // A short item: its side is all curve, so the handle bends with it.
-          canvas.drawArc(Rect.fromCircle(center: c.translate(-r, 0), radius: r), -0.22 * math.pi, 0.44 * math.pi, false, p);
+          canvas.drawArc(
+            Rect.fromCircle(center: c.translate(-r, 0), radius: r),
+            -0.22 * math.pi,
+            0.44 * math.pi,
+            false,
+            p,
+          );
         }
       case HomeHandle.bottom:
         final half = math.min(20.0, box.width / 2 - r);

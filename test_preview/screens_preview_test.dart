@@ -296,6 +296,28 @@ void main() {
           await t.pump(const Duration(milliseconds: 40));
         }
       }));
+  testWidgets('home_drag', (t) => shot(t, 'home_drag', const DashboardScreen(), size: const Size(390, 1600), act: (t) async {
+        await t.scrollUntilVisible(find.text('Edit Home'), 300);
+        await t.tap(find.text('Edit Home'));
+        for (var k = 0; k < 10; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        final from = t.getCenter(find.text('Recent').first);
+        final g = await t.startGesture(from);
+        for (var k = 0; k < 8; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        for (var k = 0; k < 20; k++) {
+          await g.moveBy(const Offset(0, -20));
+          await t.pump(const Duration(milliseconds: 30));
+        }
+        await g.up();
+        for (var k = 0; k < 20; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        // Held while editing, the card is picked up and moved up past the cards above it.
+        expect(t.getCenter(find.text('Recent').first).dy, lessThan(from.dy - 200));
+      }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);

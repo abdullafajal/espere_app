@@ -99,7 +99,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   Whole row, with a chart"), a haptic tick per step. The size changes only when the finger lifts, then
   the item grows into it (`_RenderSlide`). A tap on the handle gives the next size. Sliding is done
   while painting (`_RenderSlide`, board on its own layer), so it starts in the same frame as the change.
-  Move up / Move down are screen-reader actions on each frame. "⊕ Add a tile or card" at the bottom
+  The card inside a frame is `IgnorePointer` (its own buttons are off), wrapped in an opaque
+  `Listener` so a hold still lands on the item and picks it up (without it, holding while editing
+  did nothing). Move up / Move down are screen-reader actions on each frame. "⊕ Add a tile or card" at the bottom
   opens `showTileGallery` (tabs by question, real previews, tap to add or take off). Never call the
   accent "lime" in copy (it can change).
 - Lock and sync: `HomeLayout.locked` (Settings → Look → Lock Home layout, or Home settings while

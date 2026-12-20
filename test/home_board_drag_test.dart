@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Widget board(List<HomeItem> items, {required void Function(int, int) onMove, bool editing = true, int? lifted}) =>
+  Widget board(List<HomeItem> items, {required void Function(int, int) onMove, bool editing = true, int? lifted, bool framed = false}) =>
       MaterialApp(
         home: Scaffold(
           body: CustomScrollView(
@@ -14,7 +14,11 @@ void main() {
                   items: items,
                   editing: editing,
                   onMove: onMove,
-                  builder: (it, i) => SizedBox(height: it.isTile ? 90 : 160, child: Center(child: Text(it.id))),
+                  builder: (it, i) {
+                    final body = SizedBox(height: it.isTile ? 90 : 160, child: Center(child: Text(it.id)));
+                    // As on Home while editing: the card inside its frame, its own buttons off.
+                    return framed ? HomeSelectFrame(label: it.id, child: body) : body;
+                  },
                 ),
               ),
             ],
@@ -39,6 +43,26 @@ void main() {
     expect(moves, isNotEmpty);
     expect(moves.last.$1, 0);
     expect(moves.last.$2, 2);
+  });
+
+  testWidgets('while editing, holding a card inside its frame still picks it up', (tester) async {
+    final items = [HomeLayout.block('recent'), HomeLayout.tile('dailyavg'), HomeLayout.tile('year', wide: true)];
+    final moves = <(int, int)>[];
+    await tester.pumpWidget(board(items, framed: true, onMove: (f, t) => moves.add((f, t))));
+    final from = tester.getCenter(find.text('recent'));
+    final g = await tester.startGesture(from);
+    for (var k = 0; k < 4; k++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final end = tester.getCenter(find.text('year')) + const Offset(0, 30);
+    for (var k = 1; k <= 30; k++) {
+      await g.moveTo(Offset.lerp(from, end, k / 30)!);
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(moves, isNotEmpty);
+    expect(moves.last.$1, 0);
   });
 
   testWidgets('picking up an item near the bottom does not run the page away', (tester) async {
