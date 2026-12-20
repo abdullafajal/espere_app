@@ -780,8 +780,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: AppColors.dark,
-          // The layout below handles the keyboard itself: while the note is typed only the
-          // slip shows above it; otherwise (a dialog's keyboard) nothing behind moves.
+          // The keyboard covers the bottom (the keypad); nothing moves. The note it types is at
+          // the top of the slip, so it is always above the keyboard.
           resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
@@ -792,22 +792,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 // the slip scroll (the categories, amounts and keys never squeeze).
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    if (_noteOpen) {
-                      // Typing the note: the slip sits right above the keyboard.
-                      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-                      return Column(
-                        children: [
-                          _top(),
-                          Expanded(
-                            child: SingleChildScrollView(
-                              physics: const EspereScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + (keyboard > 0 ? keyboard : bottom)),
-                              child: _slip(),
-                            ),
-                          ),
-                        ],
-                      );
-                    }
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
                     final fullNeed = top + 255 * scale + 12 + _stripHeight(context, compact: false) + 54 +
@@ -960,14 +944,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('ESPERE · $tag',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
-                  ),
-                  Text(day, style: _slipLabel),
-                ],
+              // The note sits at the top of the slip (typed right here); the day on the right.
+              SizedBox(
+                height: 34,
+                child: _noteOpen
+                    ? _noteEditor()
+                    : Row(
+                        children: [
+                          Expanded(child: Align(alignment: Alignment.centerLeft, child: _noteChip())),
+                          const SizedBox(width: 10),
+                          Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
+                        ],
+                      ),
               ),
               SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
@@ -1248,7 +1236,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   /// The note being typed, in place of the chips: a line on the slip and Done.
   Widget _noteEditor() {
     return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      padding: EdgeInsets.zero,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -1269,7 +1257,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 counterText: '',
                 isDense: true,
                 filled: false,
-                contentPadding: EdgeInsets.symmetric(vertical: 8),
+                contentPadding: EdgeInsets.symmetric(vertical: 6),
                 border: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
                 enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
                 focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 2)),
@@ -1284,10 +1272,10 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             child: SpringPress(
               onTap: _closeNote,
               child: Container(
-                height: 34,
+                height: 30,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(17)),
+                decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(15)),
                 child: Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.accent)),
               ),
             ),
@@ -1297,16 +1285,53 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     );
   }
 
+  /// "+ Add a note" (or the note) at the top of the slip.
+  Widget _noteChip() {
+    final note = _note.trim();
+    return Semantics(
+      button: true,
+      label: note.isEmpty ? 'Add a note' : 'Note: $note. Change it',
+      excludeSemantics: true,
+      child: SpringPress(
+        onTap: _openNote,
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.only(left: 8, right: 11),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(15)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
+                  size: 16, color: note.isEmpty ? AppColors.muted : AppColors.dark),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  note.isEmpty ? 'Add a note' : note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: note.isEmpty ? AppColors.muted : AppColors.dark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _chips() {
-    if (_noteOpen) return _noteEditor();
     final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
     final p = _type == 'expense' ? _place : null;
-    final note = _note.trim();
-    // One line that scrolls sideways, so a long place name never adds a second row.
+    // One line that scrolls sideways inside the slip, so a long place name never adds a
+    // second row or runs off the paper.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       physics: const EspereScrollPhysics(),
-      clipBehavior: Clip.none,
+      clipBehavior: Clip.hardEdge,
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         spacing: 6,
@@ -1330,12 +1355,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               onTap: _editPlace,
               onRemove: _removePlace,
             ),
-          _slipChip(
-            icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
-            label: note.isEmpty ? 'Note' : note,
-            faint: note.isEmpty,
-            onTap: _openNote,
-          ),
         ],
       ),
     );

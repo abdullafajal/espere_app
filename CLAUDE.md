@@ -167,11 +167,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
   line, `_DotsPainter`) with "ESPERE · NEW ENTRY / FROM A BILL / EDITING / CHECK AND SAVE" and the
   day on top, then the category line (budget "₹… left after this"; over: an ink pill), the **When**
   line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and chips: payment (tap for the next, hold
-  for the list), place, note. The note is typed on the slip itself (tap "+ Note": a line with Done
-  takes the chips' place; Done, the keyboard's Done, back or closing the keyboard keeps it). While it
-  is open only the top row and the slip show, right above the keyboard. The screen has
-  `resizeToAvoidBottomInset: false` and handles the keyboard itself, so a dialog's keyboard never
-  squeezes the keypad.
+  for the list) and place (one line, clipped inside the slip). The note is on the slip's top line
+  ("+ Add a note" or the note, the day on the right) and is typed right there (a line with Done;
+  Done, the keyboard's Done, back or closing the keyboard keeps it). The keyboard just covers the
+  keypad; nothing moves or hides (`resizeToAvoidBottomInset: false`), and the note line is always
+  above it.
 - When sheet (`lib/widgets/when_sheet.dart`): a strip of the last 60 days you swipe (Today,
   Yesterday, Fri 18…, then "Earlier" for the calendar), one-tap Morning / Lunch / Evening / Night,
   and three scroll wheels (hour, minutes, am/pm; hour and minutes loop). A time later today is used
