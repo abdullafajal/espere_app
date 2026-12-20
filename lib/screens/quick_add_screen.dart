@@ -136,6 +136,12 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   final _strip = ScrollController();
 
+  /// The note is typed right on the slip (no dialog). While it is open the keyboard takes the
+  /// bottom of the screen and only the slip shows above it.
+  bool _noteOpen = false;
+  final _noteC = TextEditingController();
+  late final FocusNode _noteFocus = FocusNode()..addListener(_noteFocusChanged);
+
   @override
   void initState() {
     super.initState();
@@ -150,6 +156,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     _printC.dispose();
     _scanC.dispose();
     _strip.dispose();
+    _noteC.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
@@ -574,26 +582,32 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     if (picked != null && mounted) setState(() => _method = picked);
   }
 
-  Future<void> _editNote() async {
-    final controller = TextEditingController(text: _note);
-    final note = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Note'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'e.g. Lunch with team'),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Done')),
-        ],
-      ),
-    );
-    if (note != null && mounted) setState(() => _note = note);
+  void _openNote() {
+    if (_busy) return;
+    AppHaptics.tap();
+    _noteC.text = _note;
+    _noteC.selection = TextSelection.collapsed(offset: _noteC.text.length);
+    setState(() {
+      _noteOpen = true;
+      if (_saved != null) _dismissSaved();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _noteOpen) _noteFocus.requestFocus();
+    });
+  }
+
+  /// Done, the keyboard's Done, back, or the keyboard closed: keep what was typed.
+  void _closeNote() {
+    if (!_noteOpen) return;
+    setState(() {
+      _note = _noteC.text.trim();
+      _noteOpen = false;
+    });
+    if (_noteFocus.hasFocus) _noteFocus.unfocus();
+  }
+
+  void _noteFocusChanged() {
+    if (!_noteFocus.hasFocus && _noteOpen) _closeNote();
   }
 
   /// Scan: a photo of a bill or a payment screenshot fills the slip in place.
@@ -755,12 +769,20 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _close();
+        if (didPop) return;
+        if (_noteOpen) {
+          _closeNote();
+        } else {
+          _close();
+        }
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: AppColors.dark,
+          // The layout below handles the keyboard itself: while the note is typed only the
+          // slip shows above it; otherwise (a dialog's keyboard) nothing behind moves.
+          resizeToAvoidBottomInset: false,
           body: Stack(
             children: [
               SafeArea(
@@ -770,6 +792,22 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 // the slip scroll (the categories, amounts and keys never squeeze).
                 child: LayoutBuilder(
                   builder: (context, box) {
+                    if (_noteOpen) {
+                      // Typing the note: the slip sits right above the keyboard.
+                      final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+                      return Column(
+                        children: [
+                          _top(),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              physics: const EspereScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + (keyboard > 0 ? keyboard : bottom)),
+                              child: _slip(),
+                            ),
+                          ),
+                        ],
+                      );
+                    }
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
                     final fullNeed = top + 255 * scale + 12 + _stripHeight(context, compact: false) + 54 +
@@ -1207,7 +1245,60 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     );
   }
 
+  /// The note being typed, in place of the chips: a line on the slip and Done.
+  Widget _noteEditor() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _noteC,
+              focusNode: _noteFocus,
+              maxLength: 120,
+              maxLines: 1,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _closeNote(),
+              cursorColor: AppColors.dark,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.dark),
+              decoration: const InputDecoration(
+                hintText: 'What was it? e.g. Lunch with team',
+                hintStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
+                counterText: '',
+                isDense: true,
+                filled: false,
+                contentPadding: EdgeInsets.symmetric(vertical: 8),
+                border: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
+                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 1.5)),
+                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.dark, width: 2)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Semantics(
+            button: true,
+            label: 'Done with the note',
+            excludeSemantics: true,
+            child: SpringPress(
+              onTap: _closeNote,
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(17)),
+                child: Text('Done', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.accent)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _chips() {
+    if (_noteOpen) return _noteEditor();
     final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
     final p = _type == 'expense' ? _place : null;
     final note = _note.trim();
@@ -1243,7 +1334,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
             label: note.isEmpty ? 'Note' : note,
             faint: note.isEmpty,
-            onTap: _editNote,
+            onTap: _openNote,
           ),
         ],
       ),
