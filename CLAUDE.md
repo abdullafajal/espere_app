@@ -183,9 +183,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   as now. "Just now" goes back to now.
 - Under the slip: categories in a row of circles that scrolls sideways (most used first, "New" at
   the end; the picked one is bigger, accent, and scrolls to the middle), "Category · 3 of 11 ·
-  Swipe", then "Usual ₹…" (`UsualAmounts`: median of the latest 20 expenses in that category, at
-  least 3) and +₹50 / +₹100 / +₹500, the dark keypad and the Save button (accent once there is an
-  amount, "Type the amount" before).
+  Swipe", then the keypad and the Save button (accent once there is an amount, "Type the amount"
+  before). No quick amounts (Usual / +₹50…): the owner took them out so the whole slip shows.
 - Keys stay big: at least 56 tall (50 on a short phone). When the whole screen doesn't fit, the slip
   and the category circles get tighter first (`_compact`); after that only the slip scrolls, never the
   categories or the keys. The chips sit in one line that scrolls sideways.
@@ -195,7 +194,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   needed (`landNew`), the new row opens from nothing so the rows below glide down, and the slip glides
   there slowly on one soft curve (`AddedFlight.glide` = `Cubic(0.35, 0.05, 0.1, 1)`,
   `AddedFlight.flightTime` 1050 ms; the scroll 650 ms), going ink to white while its picture gives way
-  to the real row; then one accent light passes over the row (`LandedSweep`, 1.4 s). No "Just added"
+  to the real row; then an accent light passes over the row twice (`LandedSweep`, 2 × 1.25 s). No "Just added"
   words: the motion says it. Works on Home's Recent and on Activity (both use the `LandsNewEntry`
   mixin: `enterRow` around each row, `landFlight` after reload). Elsewhere (another tab, an older
   month, a filter that hides it): the picture just fades. Edit / receipt check: stamp, then close.

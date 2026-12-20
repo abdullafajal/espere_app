@@ -231,6 +231,14 @@ void main() {
           await t.pump(const Duration(milliseconds: 40));
         }
       }));
+  testWidgets('quick_add_small_place', (t) async {
+    Places.debugHere = const PlaceFix(28.459, 77.026, 'Sector 10B, Gurugram');
+    try {
+      await shot(t, 'quick_add_small_place', const QuickAddScreen(), scaffold: false, size: const Size(352, 740));
+    } finally {
+      Places.debugHere = null;
+    }
+  });
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);

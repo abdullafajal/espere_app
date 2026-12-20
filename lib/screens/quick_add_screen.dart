@@ -30,7 +30,6 @@ import '../utils/app_toast.dart';
 import '../utils/icon_mapper.dart';
 import '../services/budget_service.dart';
 import '../widgets/keep_more_cards.dart';
-import '../services/usual_amounts.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/when_sheet.dart';
 import '../widgets/added_flight.dart';
@@ -118,8 +117,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   bool _naming = false;
   bool _placeTouched = false;
 
-  /// Category id → what is usually spent there ("Usual ₹180").
-  Map<int, double> _usual = const {};
 
   /// The slip was filled from a bill ("FROM A BILL" on it).
   bool _fromBill = false;
@@ -214,9 +211,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealCategory(animate: false));
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
-    final cachedTx = await CacheService.getCachedTransactions();
-    final usual = UsualAmounts.of(List<Map<String, dynamic>>.from(cachedTx?['transactions'] ?? const []));
-    if (mounted) setState(() => _usual = usual);
   }
 
   /// Reads where the phone is, when "Save where I spend" is on (nothing otherwise).
@@ -850,17 +844,17 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 bottom: false,
                 // Keys stay big (at least [_minKey]). On a shorter phone the slip and the
                 // category circles get tighter first; only if that is still not enough does
-                // the slip scroll (the categories, amounts and keys never squeeze).
+                // the slip scroll (the categories and keys never squeeze).
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
-                    final fullNeed = top + 255 * scale + 12 + _stripHeight(context, compact: false) + 54 +
+                    final fullNeed = top + 285 * scale + 12 + _stripHeight(context, compact: false) + 8 +
                         _minKey * scale * 4 + 18 + 76 + bottom;
                     _compact = box.maxHeight < fullNeed;
                     final keys = (_compact ? _minKeyCompact : _minKey) * scale * 4 + 18;
                     final below = (_compact ? 8.0 : 12.0) + _stripHeight(context, compact: _compact) +
-                        (_compact ? 6 : 10) + 36 + 8 + keys + (_compact ? 52 : 56) + 8 + (_compact ? 8 : 12) + bottom;
+                        (_compact ? 8 : 12) + keys + (_compact ? 52 : 56) + 8 + (_compact ? 8 : 12) + bottom;
                     final room = (box.maxHeight - top - below).clamp(80.0, double.infinity);
                     return Column(
                       children: [
@@ -875,9 +869,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                         ),
                         SizedBox(height: _compact ? 8 : 12),
                         _categoryStrip(),
-                        SizedBox(height: _compact ? 6 : 10),
-                        _quickAmounts(),
-                        const SizedBox(height: 8),
+                        SizedBox(height: _compact ? 8 : 12),
                         Expanded(child: _keypad()),
                         Padding(
                           padding: EdgeInsets.fromLTRB(16, 8, 16, (_compact ? 8 : 12) + bottom),
@@ -1618,72 +1610,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  /// "Usual ₹180" (what this category usually costs) and +₹50 / +₹100 / +₹500.
-  Widget _quickAmounts() {
-    final usual = _type == 'expense' && _categoryId != null ? _usual[_categoryId] : null;
-    Widget chip(String label, VoidCallback onTap, {bool outline = false, int flex = 2}) => Expanded(
-          flex: flex,
-          child: Semantics(
-            button: true,
-            child: SpringPress(
-              haptic: HapticKind.none,
-              onTap: () {
-                if (_busy) return;
-                AppHaptics.press();
-                onTap();
-              },
-              child: Container(
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: outline ? AppColors.accent : AppColors.card,
-                  border: null,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.dark,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-    void add(double v) => setState(() {
-          _amount = _trim(_value + v);
-          if (_saved != null) _dismissSaved();
-        });
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          if (usual != null) ...[
-            chip('Usual ${_moneyShort(usual)}', () => setState(() {
-                  _amount = _trim(usual);
-                  if (_saved != null) _dismissSaved();
-                }), outline: true, flex: 3),
-            const SizedBox(width: 6),
-          ],
-          chip('+${_symbol}50', () => add(50)),
-          const SizedBox(width: 6),
-          chip('+${_symbol}100', () => add(100)),
-          const SizedBox(width: 6),
-          chip('+${_symbol}500', () => add(500)),
-        ],
       ),
     );
   }
