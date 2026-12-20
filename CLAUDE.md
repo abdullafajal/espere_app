@@ -177,6 +177,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   Swipe", then "Usual ₹…" (`UsualAmounts`: median of the latest 20 expenses in that category, at
   least 3) and +₹50 / +₹100 / +₹500, the dark keypad and the Save button (accent once there is an
   amount, "Type the amount" before).
+- Keys stay big: at least 56 tall (50 on a short phone). When the whole screen doesn't fit, the slip
+  and the category circles get tighter first (`_compact`); after that only the slip scrolls, never the
+  categories or the keys. The chips sit in one line that scrolls sideways.
 - Save (new entry): stamp "SAVED" on the slip, it tears off upward and a fresh one prints;
   "Added −₹250 · Food · Undo" for 4 s. ✕ closes. Edit / receipt check: stamp, then close.
 - Scan (top right): Take a photo / Pick a picture → `ReceiptService.recognize` → fills the slip in
