@@ -13,10 +13,17 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../models/transaction.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 
 class AddedFlight {
+  /// How long the slip takes to reach its row: slow and soft, so the eye can follow it.
+  static const flightTime = Duration(milliseconds: 1050);
+
+  /// The move: starts gently, glides, and settles slowly into the row.
+  static const glide = Cubic(0.35, 0.05, 0.1, 1);
+
   AddedFlight._(this.amount, this.notes, this.when, this._picture, this._from);
 
   /// What was saved, to find its row (its id can change once it syncs).
@@ -104,15 +111,12 @@ class _Flight extends StatefulWidget {
 }
 
 class _FlightState extends State<_Flight> with TickerProviderStateMixin {
-  late final AnimationController _fly =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 640));
+  late final AnimationController _fly = AnimationController(vsync: this, duration: AddedFlight.flightTime);
   late final AnimationController _fade =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
   Rect? _to;
   Widget? _row;
 
-  // One long, soft curve for the move: quick to leave, slow and gentle to land.
-  static const _glide = Cubic(0.2, 0.85, 0.25, 1);
 
   void fly(Rect to, Widget row, VoidCallback done) {
     setState(() {
@@ -143,14 +147,14 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
         animation: Listenable.merge([_fly, _fade]),
         builder: (context, _) {
           final t = _fly.value;
-          final move = _glide.transform(t);
+          final move = AddedFlight.glide.transform(t);
           final to = _to ?? from;
           final rect = Rect.lerp(from, to, move)!;
           // Ink to white in the middle of the trip; the slip's picture leaves first, the row
           // arrives last, so there is never a moment with both half there.
-          final ink = Curves.easeInOut.transform(const Interval(0.12, 0.62).transform(t));
-          final slip = 1 - const Interval(0.0, 0.42, curve: Curves.easeOut).transform(t);
-          final row = const Interval(0.48, 0.9, curve: Curves.easeOut).transform(t);
+          final ink = Curves.easeInOut.transform(const Interval(0.15, 0.7).transform(t));
+          final slip = 1 - const Interval(0.05, 0.5, curve: Curves.easeInOut).transform(t);
+          final row = const Interval(0.5, 0.92, curve: Curves.easeInOut).transform(t);
           final lift = (t < 0.5 ? t / 0.5 : (1 - t) / 0.5).clamp(0.0, 1.0); // shadow peaks mid-way
           final radius = ui.lerpDouble(22, 0, Curves.easeInOut.transform(t))!;
           final fadeOut = 1 - _fade.value;
@@ -185,7 +189,7 @@ class _FlightState extends State<_Flight> with TickerProviderStateMixin {
                                 child: FittedBox(
                                   fit: BoxFit.cover,
                                   alignment: const Alignment(0, -0.35), // keeps the amount in view
-                                  child: RawImage(image: picture),
+                                  child: RawImage(image: picture, filterQuality: FilterQuality.medium),
                                 ),
                               ),
                             if (_row != null && row > 0)
@@ -226,7 +230,7 @@ class LandedSweep extends StatefulWidget {
 
 class _LandedSweepState extends State<LandedSweep> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 950))..forward();
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
 
   @override
   void dispose() {
@@ -268,5 +272,104 @@ class _LandedSweepState extends State<LandedSweep> with SingleTickerProviderStat
         ),
       ],
     );
+  }
+}
+
+
+/// What a screen with a list of entries (Home's Recent, Activity) needs so a new entry's slip
+/// can fly into it: the new row opens from nothing (the rows below glide down), stays hidden
+/// until the slip lands on it, then gets one light pass ([LandedSweep]).
+///
+/// Use [enterRow] around each row, then call [landFlight] after the list has the new entry.
+mixin LandsNewEntry<T extends StatefulWidget> on State<T> {
+  int? _enteringId;
+  int? _landedId;
+  AnimationController? _enterC;
+  final Map<int, GlobalKey> _rowKeys = {};
+  final Map<int, Widget Function()> _rowLooks = {};
+
+  AnimationController get _enter =>
+      _enterC ??= AnimationController(vsync: this as TickerProvider, duration: AddedFlight.flightTime);
+
+  @override
+  void dispose() {
+    _enterC?.dispose();
+    super.dispose();
+  }
+
+  /// Wraps the row for [txn]; [look] builds the row the slip turns into.
+  Widget enterRow(TransactionModel txn, Widget Function() look, Widget row) {
+    _rowLooks[txn.id] = look;
+    if (_landedId == txn.id) row = LandedSweep(key: ValueKey('landed-${txn.id}'), child: row);
+    if (_enteringId != txn.id) return row;
+    return SizeTransition(
+      sizeFactor: CurvedAnimation(parent: _enter, curve: AddedFlight.glide),
+      alignment: Alignment.topCenter,
+      child: KeyedSubtree(
+        key: _rowKeys.putIfAbsent(txn.id, GlobalKey.new),
+        child: Visibility(visible: false, maintainSize: true, maintainAnimation: true, maintainState: true, child: row),
+      ),
+    );
+  }
+
+  /// Finds [f]'s entry in [rows], brings it into view and flies the slip there; fades the slip
+  /// away when the entry isn't shown.
+  Future<void> landFlight(AddedFlight? f, Iterable<TransactionModel> rows) async {
+    if (f == null) return;
+    if (!mounted) return f.away();
+    TransactionModel? txn;
+    for (final t in rows) {
+      final amount = double.tryParse(t.amount) ?? -1;
+      if ((amount - f.amount).abs() < 0.005 &&
+          t.notes.trim() == f.notes &&
+          t.date.toLocal().difference(f.when).inMinutes.abs() <= 2) {
+        txn = t;
+        break;
+      }
+    }
+    if (txn == null) return f.away();
+    final id = txn.id;
+    _enter.value = 0;
+    setState(() {
+      _enteringId = id;
+      _landedId = null;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return f.away();
+    // The row may be further down: bring it into view first, slowly, while the slip waits.
+    final rowContext = _rowKeys[id]?.currentContext;
+    if (rowContext != null && rowContext.mounted) {
+      final box = rowContext.findRenderObject() as RenderBox?;
+      final screen = MediaQuery.sizeOf(context);
+      final top = box != null && box.attached ? box.localToGlobal(Offset.zero).dy : 0.0;
+      if (top < 80 || top > screen.height * 0.62) {
+        await Scrollable.ensureVisible(
+          rowContext,
+          alignment: 0.42,
+          duration: const Duration(milliseconds: 650),
+          curve: AppMotion.easeInOut,
+        );
+        if (!mounted) return f.away();
+      }
+    }
+    final box = _rowKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
+    final look = _rowLooks[id];
+    final screen = MediaQuery.sizeOf(context);
+    Rect? rect;
+    if (box != null && box.attached && box.hasSize) rect = box.localToGlobal(Offset.zero) & box.size;
+    if (rect == null || look == null || rect.top > screen.height - 60 || rect.bottom < 0) {
+      f.away();
+      setState(() => _enteringId = null);
+      return;
+    }
+    _enter.forward(from: 0);
+    f.flyTo(rect, row: look(), onLanded: () {
+      if (mounted) {
+        setState(() {
+          _enteringId = null;
+          _landedId = id;
+        });
+      }
+    });
   }
 }

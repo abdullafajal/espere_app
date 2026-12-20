@@ -137,6 +137,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (_currentIndex == 0) {
       // Home is in view: the slip flies into its new row there.
       _dashboardKey.currentState?.landNew();
+    } else if (_currentIndex == 1) {
+      // Activity is in view: the same flight, into its list.
+      _transactionListKey.currentState?.landNew();
+      _dashboardKey.currentState?.reload();
     } else {
       AddedFlight.take()?.away();
       _dashboardKey.currentState?.reload();
