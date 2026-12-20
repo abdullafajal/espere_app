@@ -101,7 +101,12 @@ class Places {
   /// A saved fix is used only when it is fresh and close; otherwise GPS is listened to for up to
   /// 8 seconds, stopping at the first fix within [_goodEnough], and the closest one is kept. With
   /// no fix at all (indoors, slow start), a saved fix from the last 10 minutes is used.
+  /// Previews: where [locate] says the phone is.
+  @visibleForTesting
+  static PlaceFix? debugHere;
+
   static Future<PlaceFix?> locate() async {
+    if (debugHere != null) return debugHere;
     try {
       if (!await isOn()) return null;
       final p = await Geolocator.checkPermission();

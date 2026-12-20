@@ -10,6 +10,7 @@ import 'package:espere_app/screens/notifications_screen.dart';
 import 'package:espere_app/screens/group_invite_screen.dart';
 import 'package:espere_app/widgets/bottom_nav_bar.dart';
 import 'package:espere_app/screens/quick_add_screen.dart';
+import 'package:espere_app/services/places.dart';
 import 'package:espere_app/screens/transaction_list_screen.dart';
 import 'package:espere_app/services/receipt_service.dart';
 import 'package:espere_app/screens/budgets_screen.dart';
@@ -118,7 +119,7 @@ void main() {
           await t.tap(find.text(k).last);
           await t.pump(const Duration(milliseconds: 50));
         }
-        await t.tap(find.text('Add a note'));
+        await t.tap(find.text('Note'));
         await t.pump();
         t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
         await t.enterText(find.byType(TextField), 'Lunch with the team');
@@ -127,7 +128,7 @@ void main() {
         }
       }));
   testWidgets('quick_add_note_done', (t) => shot(t, 'quick_add_note_done', const QuickAddScreen(), scaffold: false, act: (t) async {
-        await t.tap(find.text('Add a note'));
+        await t.tap(find.text('Note'));
         await t.pump();
         await t.enterText(find.byType(TextField), 'Lunch with the team');
         await t.tap(find.text('Done'));
@@ -137,6 +138,35 @@ void main() {
         expect(find.text('Lunch with the team'), findsOneWidget);
         expect(find.byType(TextField), findsNothing);
       }));
+  testWidgets('quick_add_place', (t) async {
+    Places.debugHere = const PlaceFix(28.459, 77.026, 'Sector 10B, Gurugram, Haryana');
+    try {
+      await shot(t, 'quick_add_place', const QuickAddScreen(), scaffold: false, act: (t) async {
+        await t.pump(const Duration(milliseconds: 100));
+        await t.tap(find.text('Note'));
+        await t.pump();
+        await t.enterText(find.byType(TextField), 'Lunch with the team and the new joiners');
+        await t.tap(find.text('Done'));
+        await t.pump(const Duration(milliseconds: 200));
+      });
+    } finally {
+      Places.debugHere = null;
+    }
+  });
+  testWidgets('quick_add_place_typing', (t) async {
+    Places.debugHere = const PlaceFix(28.459, 77.026, 'Sector 10B, Gurugram, Haryana');
+    try {
+      await shot(t, 'quick_add_place_typing', const QuickAddScreen(), scaffold: false, act: (t) async {
+        await t.pump(const Duration(milliseconds: 100));
+        await t.tap(find.text('Note'));
+        await t.pump();
+        await t.enterText(find.byType(TextField), 'Lunch with the team');
+        await t.pump(const Duration(milliseconds: 200));
+      });
+    } finally {
+      Places.debugHere = null;
+    }
+  });
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);

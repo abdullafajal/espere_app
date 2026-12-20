@@ -944,19 +944,28 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // The note sits at the top of the slip (typed right here); the day on the right.
-              SizedBox(
-                height: 34,
-                child: _noteOpen
-                    ? _noteEditor()
-                    : Row(
-                        children: [
-                          Expanded(child: Align(alignment: Alignment.centerLeft, child: _noteChip())),
-                          const SizedBox(width: 10),
-                          Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
-                        ],
-                      ),
-              ),
+              // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
+              // so the payment and note chips below always fit.
+              if (_type == 'expense' && _place != null)
+                SizedBox(
+                  height: 30,
+                  child: Row(
+                    children: [
+                      Expanded(child: Align(alignment: Alignment.centerLeft, child: _placeChip(_place!))),
+                      const SizedBox(width: 10),
+                      Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
+                    ],
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('ESPERE · $tag', maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
+                    ),
+                    Text(day, style: _slipLabel),
+                  ],
+                ),
               SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
               const SizedBox(height: 8),
@@ -1181,6 +1190,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     VoidCallback? onRemove,
     String? semantics,
     bool faint = false,
+    double maxWidth = 130,
   }) {
     return Semantics(
       button: true,
@@ -1199,13 +1209,15 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 Icon(icon, size: 14, color: faint ? AppColors.muted : AppColors.dark),
                 const SizedBox(width: 5),
               ],
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 130),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: faint ? AppColors.muted : AppColors.dark),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: faint ? AppColors.muted : AppColors.dark),
+                  ),
                 ),
               ),
               if (onRemove != null) ...[
@@ -1285,56 +1297,27 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     );
   }
 
-  /// "+ Add a note" (or the note) at the top of the slip.
-  Widget _noteChip() {
-    final note = _note.trim();
-    return Semantics(
-      button: true,
-      label: note.isEmpty ? 'Add a note' : 'Note: $note. Change it',
-      excludeSemantics: true,
-      child: SpringPress(
-        onTap: _openNote,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.only(left: 8, right: 11),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(15)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
-                  size: 16, color: note.isEmpty ? AppColors.muted : AppColors.dark),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  note.isEmpty ? 'Add a note' : note,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: note.isEmpty ? AppColors.muted : AppColors.dark,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.
+  Widget _placeChip(PlaceFix p) => _slipChip(
+        icon: Icons.place_rounded,
+        label: p.name.isEmpty
+            ? (_naming ? 'Finding the name…' : 'Pinned place')
+            : p.approximate
+                ? 'Near ${p.name}'
+                : p.name,
+        semantics: 'Saved at ${p.name}. Change the place',
+        onTap: _editPlace,
+        onRemove: _removePlace,
+        maxWidth: 190,
+      );
 
   Widget _chips() {
+    if (_noteOpen) return SizedBox(height: 36, child: _noteEditor());
     final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
-    final p = _type == 'expense' ? _place : null;
-    // One line that scrolls sideways inside the slip, so a long place name never adds a
-    // second row or runs off the paper.
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const EspereScrollPhysics(),
-      clipBehavior: Clip.hardEdge,
+    final note = _note.trim();
+    return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
-        spacing: 6,
         children: [
           _slipChip(
             icon: method.$3,
@@ -1343,18 +1326,17 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             onTap: _nextMethod,
             onLongPress: _pickMethod,
           ),
-          if (p != null)
-            _slipChip(
-              icon: Icons.place_rounded,
-              label: p.name.isEmpty
-                  ? (_naming ? 'Finding the name…' : 'Pinned place')
-                  : p.approximate
-                      ? 'Near ${p.name}'
-                      : p.name,
-              semantics: 'Saved at ${p.name}. Change the place',
-              onTap: _editPlace,
-              onRemove: _removePlace,
+          const SizedBox(width: 6),
+          Flexible(
+            child: _slipChip(
+              icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
+              label: note.isEmpty ? 'Note' : note,
+              semantics: note.isEmpty ? 'Add a note' : 'Note: $note. Change it',
+              faint: note.isEmpty,
+              onTap: _openNote,
+              maxWidth: 220,
             ),
+          ),
         ],
       ),
     );
