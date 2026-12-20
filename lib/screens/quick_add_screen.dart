@@ -505,7 +505,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       (await SharedPreferences.getInstance()).setString(_kMethod, _method);
       _addedAny = true;
       if (!mounted) return;
-      await _stamp(hold: const Duration(milliseconds: 240));
+      await _stamp(hold: const Duration(milliseconds: 300));
       if (!mounted) return;
       // The slip flies to its row on Home (AddedFlight); this screen fades instead of sliding.
       final from = _slipRect();
@@ -1927,7 +1927,7 @@ class _QuickAddRoute extends MaterialPageRoute<bool> {
   bool fadeOut = false;
 
   @override
-  Duration get reverseTransitionDuration => fadeOut ? const Duration(milliseconds: 220) : super.reverseTransitionDuration;
+  Duration get reverseTransitionDuration => fadeOut ? const Duration(milliseconds: 320) : super.reverseTransitionDuration;
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {

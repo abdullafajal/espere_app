@@ -193,7 +193,7 @@ void main() {
         for (var k = 0; k < 7; k++) {
           await t.pump(const Duration(milliseconds: 100));
         }
-        for (var k = 0; k < 13; k++) {
+        for (var k = 0; k < 20; k++) {
           await t.pump(const Duration(milliseconds: 40));
         }
       }));
@@ -210,7 +210,7 @@ void main() {
         for (var k = 0; k < 7; k++) {
           await t.pump(const Duration(milliseconds: 100));
         }
-        for (var k = 0; k < 22; k++) {
+        for (var k = 0; k < 42; k++) {
           await t.pump(const Duration(milliseconds: 40));
         }
       }));
@@ -227,7 +227,7 @@ void main() {
         for (var k = 0; k < 7; k++) {
           await t.pump(const Duration(milliseconds: 100));
         }
-        for (var k = 0; k < 37; k++) {
+        for (var k = 0; k < 70; k++) {
           await t.pump(const Duration(milliseconds: 40));
         }
       }));

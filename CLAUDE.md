@@ -193,10 +193,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
   and the slip flies to its new row on Home (`AddedFlight`, `lib/widgets/added_flight.dart`): a
   picture of the slip shows above everything where it was, Home reloads, scrolls Recent into view if
   needed (`landNew`), the new row opens from nothing so the rows below glide down, and the slip glides
-  there on one soft curve (`Cubic(0.2, 0.85, 0.25, 1)`, 640 ms), going ink to white while its picture
-  gives way to the real row; then one accent light passes over the row (`LandedSweep`). No "Just
-  added" words: the motion says it. Not on Home (another tab, older month, row not shown): the
-  picture just fades. Edit / receipt check: stamp, then close.
+  there slowly on one soft curve (`AddedFlight.glide` = `Cubic(0.35, 0.05, 0.1, 1)`,
+  `AddedFlight.flightTime` 1050 ms; the scroll 650 ms), going ink to white while its picture gives way
+  to the real row; then one accent light passes over the row (`LandedSweep`, 1.4 s). No "Just added"
+  words: the motion says it. Works on Home's Recent and on Activity (both use the `LandsNewEntry`
+  mixin: `enterRow` around each row, `landFlight` after reload). Elsewhere (another tab, an older
+  month, a filter that hides it): the picture just fades. Edit / receipt check: stamp, then close.
 - Scan (top right): Take a photo / Pick a picture → `ReceiptService.recognize` → fills the slip in
   place ("FROM A BILL", an accent line sweeps the slip while reading); asks "Already added?" first
   when the same amount is already there.
