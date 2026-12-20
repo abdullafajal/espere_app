@@ -172,6 +172,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
   the slip. The note is typed on the slip itself (tap "+ Note": a line with Done takes the chips'
   place; Done, the keyboard's Done, back or closing the keyboard keeps it). The phone's own keyboard
   just covers the keypad; nothing moves or hides (`resizeToAvoidBottomInset: false`).
+- While the place is looked for (`Places.canLocate()`: setting on and location allowed), the top line
+  shows "Finding location…" (then "Finding the name…") on a chip that a light in the accent sweeps
+  across while a compass turns (`_findingChip`, `_locC`; the owner picked "C · Scan sweep"). The name
+  lands with a fade and a small rise. No place came back: "Couldn't find the place · Try again" (tap
+  to look again, ✕ to leave it out).
 - When sheet (`lib/widgets/when_sheet.dart`): a strip of the last 60 days you swipe (Today,
   Yesterday, Fri 18…, then "Earlier" for the calendar), one-tap Morning / Lunch / Evening / Night,
   and three scroll wheels (hour, minutes, am/pm; hour and minutes loop). A time later today is used

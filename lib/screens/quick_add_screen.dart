@@ -136,6 +136,13 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   final _strip = ScrollController();
 
+  /// The place is being looked for ("Finding location…" with a light sweeping the chip), or
+  /// could not be found ("Couldn't find the place · Try again").
+  bool _locating = false;
+  bool _placeFailed = false;
+  late final AnimationController _locC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
   /// The note is typed right on the slip (no dialog). While it is open the keyboard takes the
   /// bottom of the screen and only the slip shows above it.
   bool _noteOpen = false;
@@ -156,6 +163,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     _printC.dispose();
     _scanC.dispose();
     _strip.dispose();
+    _locC.dispose();
     _noteC.dispose();
     _noteFocus.dispose();
     super.dispose();
@@ -214,12 +222,37 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     // The spot first (GPS works without internet), so the banner shows at once; its name
     // follows when the phone's geocoder answers. Saved before that, the entry is named later
     // (Places.fillNames).
-    final p = await Places.locate();
-    if (!mounted || _placeTouched || p == null) return;
+    if (!await Places.canLocate() || !mounted || _placeTouched) return;
     setState(() {
+      _locating = true;
+      _placeFailed = false;
+    });
+    _locC.repeat();
+    final p = await Places.locate();
+    if (!mounted) return;
+    if (_placeTouched) {
+      setState(() => _locating = false);
+      _stopLoader();
+      return;
+    }
+    if (p == null) {
+      setState(() {
+        _locating = false;
+        _placeFailed = true;
+      });
+      _stopLoader();
+      return;
+    }
+    setState(() {
+      _locating = false;
       _place = p;
       _naming = p.name.isEmpty;
     });
+    if (p.name.isEmpty) {
+      _locC.repeat();
+    } else {
+      _stopLoader();
+    }
     if (p.name.isNotEmpty) return;
     final name = await Places.nameOf(p.latitude, p.longitude);
     if (!mounted) return;
@@ -227,6 +260,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       _naming = false;
       if (!_placeTouched && identical(_place, p) && name.isNotEmpty) _place = p.named(name);
     });
+    _stopLoader();
+  }
+
+  void _stopLoader() {
+    if (!_locating && !_naming) _locC.stop();
+  }
+
+  /// "Couldn't find the place · Try again".
+  void _retryPlace() {
+    AppHaptics.tap();
+    _placeTouched = false;
+    _findPlace();
   }
 
   /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
@@ -304,6 +349,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     AppHaptics.tap();
     setState(() {
       _place = null;
+      _placeFailed = false;
+      _locating = false;
       _placeTouched = true;
     });
   }
@@ -946,12 +993,37 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             children: [
               // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
               // so the payment and note chips below always fit.
-              if (_type == 'expense' && _place != null)
+              if (_type == 'expense' && (_place != null || _locating || _placeFailed))
                 SizedBox(
                   height: 30,
                   child: Row(
                     children: [
-                      Expanded(child: Align(alignment: Alignment.centerLeft, child: _placeChip(_place!))),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: AppMotion.easeOut,
+                            switchOutCurve: AppMotion.easeOut,
+                            layoutBuilder: (current, previous) =>
+                                Stack(alignment: Alignment.centerLeft, children: [...previous, if (current != null) current]),
+                            transitionBuilder: (child, a) => FadeTransition(
+                              opacity: a,
+                              child: SlideTransition(
+                                position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a),
+                                child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: child),
+                              ),
+                            ),
+                            child: _locating
+                                ? KeyedSubtree(key: const ValueKey('finding'), child: _findingChip('Finding location…'))
+                                : _place == null
+                                    ? KeyedSubtree(key: const ValueKey('failed'), child: _failedChip())
+                                    : _naming && _place!.name.isEmpty
+                                        ? KeyedSubtree(key: const ValueKey('naming'), child: _findingChip('Finding the name…'))
+                                        : KeyedSubtree(key: const ValueKey('place'), child: _placeChip(_place!)),
+                          ),
+                        ),
+                      ),
                       const SizedBox(width: 10),
                       Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
                     ],
@@ -1296,6 +1368,74 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       ),
     );
   }
+
+  /// While the place is looked for: a light sweeps across the chip and a compass turns.
+  Widget _findingChip(String label) {
+    return Semantics(
+      liveRegion: true,
+      label: label,
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          height: 32,
+          color: AppColors.darkCard,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: _locC,
+                  builder: (context, _) => FractionalTranslation(
+                    translation: Offset(-1 + 3.5 * AppMotion.easeInOut.transform(_locC.value), 0),
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 0.4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [
+                            AppColors.accent.withValues(alpha: 0),
+                            AppColors.accent.withValues(alpha: 0.45),
+                            AppColors.accent.withValues(alpha: 0),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 10, right: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RotationTransition(
+                      turns: _locC,
+                      child: const Icon(Icons.explore_rounded, size: 15, color: Colors.white),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(label,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.darkMuted)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// No place came back (indoors, GPS off): try again, or ✕ to leave it out.
+  Widget _failedChip() => _slipChip(
+        icon: Icons.location_searching_rounded,
+        label: "Couldn't find the place · Try again",
+        semantics: "Couldn't find the place. Try again",
+        faint: true,
+        onTap: _retryPlace,
+        onRemove: _removePlace,
+        maxWidth: 220,
+      );
 
   /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.
   Widget _placeChip(PlaceFix p) => _slipChip(
