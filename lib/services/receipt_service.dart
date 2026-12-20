@@ -194,6 +194,8 @@ class ReceiptService {
   }
 
   /// Same amount and type within 20 minutes of the receipt time already in the cache.
+  static Future<bool> probablyAdded(ReceiptData data) => _probablyAdded(data);
+
   static Future<bool> _probablyAdded(ReceiptData data) async {
     final cached = await CacheService.getCachedTransactions();
     final list = List<Map<String, dynamic>>.from(cached?['transactions'] ?? const []);

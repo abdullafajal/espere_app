@@ -1,13 +1,12 @@
-/// Quick add: type the amount on the keypad, tap a category, done.
-///
-/// Tapping a category saves at once (no separate Save button) and shows "Added · Undo".
-/// Time, payment method and note have sensible defaults (now, the last method used, empty)
-/// and can be changed with the chips under the amount. "Scan" reads a receipt screenshot;
-/// "New" opens Categories.
+/// Quick add, drawn as a live receipt: the amount prints on a paper slip as it is typed,
+/// with the category, when (a sheet with a day strip and scroll wheels), how it was paid,
+/// the place and a note. Categories scroll in a row of circles under it (most used first),
+/// with "Usual ₹…" and +₹50 / +₹100 / +₹500 above the keypad. Save stamps the slip SAVED,
+/// tears it off and prints a fresh one for the next entry ("Added · Undo").
+/// "Scan" reads a photo or screenshot of a bill and fills the slip in place.
 ///
 /// The same screen edits a transaction ([QuickAddScreen.edit]) and checks what was read
-/// from a receipt ([QuickAddScreen.prefilled]): then tapping a category only selects it,
-/// and the lime Save button stores the change.
+/// from a receipt ([QuickAddScreen.prefilled]): then Save stores the change and closes.
 library;
 
 import 'dart:async';
@@ -25,13 +24,14 @@ import '../services/places.dart';
 import '../services/receipt_service.dart';
 import '../services/transaction_store.dart';
 import '../theme/app_theme.dart';
-import '../utils/pickers.dart';
 import '../theme/motion.dart';
 import '../utils/app_toast.dart';
 import '../utils/icon_mapper.dart';
 import '../services/budget_service.dart';
 import '../widgets/keep_more_cards.dart';
-import '../widgets/category_carousel.dart';
+import '../services/usual_amounts.dart';
+import '../widgets/ui_kit.dart';
+import '../widgets/when_sheet.dart';
 
 class QuickAddScreen extends StatefulWidget {
   /// 'expense' (default) or 'income'.
@@ -76,7 +76,7 @@ class QuickAddScreen extends StatefulWidget {
   State<QuickAddScreen> createState() => _QuickAddScreenState();
 }
 
-class _QuickAddScreenState extends State<QuickAddScreen> {
+class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStateMixin {
   static const _kMethod = 'quick_add_payment_method';
   static const _methods = [
     ('upi', 'UPI', Icons.account_balance_wallet_rounded),
@@ -117,6 +117,25 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   bool _naming = false;
   bool _placeTouched = false;
 
+  /// Category id → what is usually spent there ("Usual ₹180").
+  Map<int, double> _usual = const {};
+
+  /// The slip was filled from a bill ("FROM A BILL" on it).
+  bool _fromBill = false;
+  bool _scanning = false;
+
+  /// SAVED stamp on the slip, then the slip tears off and a fresh one prints.
+  bool _stamped = false;
+  late final AnimationController _stampC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
+  late final AnimationController _tearC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  late final AnimationController _printC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 340), value: 1);
+  late final AnimationController _scanC =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+  final _strip = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -126,6 +145,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   @override
   void dispose() {
     _savedTimer?.cancel();
+    _stampC.dispose();
+    _tearC.dispose();
+    _printC.dispose();
+    _scanC.dispose();
+    _strip.dispose();
     super.dispose();
   }
 
@@ -169,8 +193,12 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
       _loading = false;
     });
     if (old == null) _findPlace();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealCategory(animate: false));
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
+    final cachedTx = await CacheService.getCachedTransactions();
+    final usual = UsualAmounts.of(List<Map<String, dynamic>>.from(cachedTx?['transactions'] ?? const []));
+    if (mounted) setState(() => _usual = usual);
   }
 
   /// Reads where the phone is, when "Save where I spend" is on (nothing otherwise).
@@ -299,6 +327,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
         _categories = cats;
         _categoryId = cats.isEmpty ? null : cats.first.id;
       });
+      _revealCategory();
     }
   }
 
@@ -381,11 +410,77 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
         (await SharedPreferences.getInstance()).setString(_kMethod, _method);
       }
       if (!mounted) return;
-      AppToast.success(context, _old != null ? 'Saved' : 'Added');
+      await _stamp();
+      if (!mounted) return;
       Navigator.of(context).pop(true);
     } finally {
       _busy = false;
     }
+  }
+
+  /// A new entry: store it, stamp the slip, tear it off and print a fresh one.
+  Future<void> _addAndNext() async {
+    if (_busy) return;
+    if (!_hasAmount) {
+      AppHaptics.warn();
+      AppToast.info(context, 'Type the amount first');
+      return;
+    }
+    if (_type == 'expense') {
+      _busy = true;
+      final go = await confirmSpendAfterDone(context, amount: _value, symbol: _symbol, date: _date);
+      _busy = false;
+      if (!go || !mounted) return;
+    }
+    _busy = true;
+    AppHaptics.confirm();
+    final category = _categories.where((c) => c.id == _categoryId).firstOrNull;
+    final amount = _amount;
+    final text = 'Added ${_type == 'income' ? '+' : '−'}$_symbol$_amountLabel${category != null ? ' · ${category.name}' : ''}';
+    try {
+      final id = await TransactionStore.create(
+        amount: _value,
+        type: _type,
+        category: category,
+        date: _date,
+        paymentMethod: _method,
+        notes: _note.trim(),
+        place: _type == 'expense' ? _place : null,
+      );
+      (await SharedPreferences.getInstance()).setString(_kMethod, _method);
+      _addedAny = true;
+      if (!mounted) return;
+      await _stamp();
+      if (!mounted) return;
+      await _tearC.forward(from: 0);
+      if (!mounted) return;
+      setState(() {
+        _stamped = false;
+        _amount = '';
+        _note = '';
+        _date = null;
+        _fromBill = false;
+        if (_categories.isNotEmpty) _categoryId = _categories.first.id;
+        _saved = _Saved(id: id, amount: amount, text: text);
+      });
+      _tearC.value = 0;
+      _printC.forward(from: 0);
+      _revealCategory();
+      _savedTimer?.cancel();
+      _savedTimer = Timer(const Duration(seconds: 4), _dismissSaved);
+      // "₹… left" on the fresh slip counts what was just added.
+      final budgets = await BudgetService.byCategory();
+      if (mounted) setState(() => _budgets = budgets);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// SAVED lands on the slip and stays a moment.
+  Future<void> _stamp() async {
+    setState(() => _stamped = true);
+    await _stampC.forward(from: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 420));
   }
 
   Future<void> _delete() async {
@@ -425,28 +520,25 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
       _amount = s.amount;
     });
     await TransactionStore.remove(s.id);
+    if (mounted) AppToast.info(context, 'Taken out. Change it and save again.');
+    final budgets = await BudgetService.byCategory();
+    if (mounted) setState(() => _budgets = budgets);
   }
 
-  /// Date, then time (the two standard pickers).
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
-    final base = _date ?? now;
-    final day = await showDatePicker(
-      context: context,
-      builder: pickerBuilder,
-      initialDate: base,
-      firstDate: DateTime(now.year - 5),
-      lastDate: now,
-    );
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      builder: pickerBuilder,
-      initialTime: TimeOfDay.fromDateTime(base),
-    );
-    if (!mounted) return;
-    final t = time ?? TimeOfDay.fromDateTime(base);
-    setState(() => _date = DateTime(day.year, day.month, day.day, t.hour, t.minute));
+  /// The when sheet: a strip of days and scroll wheels for the time.
+  Future<void> _pickWhen() async {
+    if (_busy) return;
+    AppHaptics.tap();
+    final pick = await showWhenSheet(context, current: _date, income: _type == 'income');
+    if (pick == null || !mounted) return;
+    setState(() => _date = pick.date);
+  }
+
+  /// Tap on the payment chip: the next way to pay (hold for the full list).
+  void _nextMethod() {
+    AppHaptics.tap();
+    final i = _methods.indexWhere((m) => m.$1 == _method);
+    setState(() => _method = _methods[(i + 1) % _methods.length].$1);
   }
 
   Future<void> _pickMethod() async {
@@ -504,17 +596,120 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
     if (note != null && mounted) setState(() => _note = note);
   }
 
+  /// Scan: a photo of a bill or a payment screenshot fills the slip in place.
   Future<void> _scan() async {
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (_busy || _scanning) return;
+    AppHaptics.tap();
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl)),
+        ),
+        padding: EdgeInsets.fromLTRB(16, 20, 16, 16 + MediaQuery.of(ctx).padding.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Scan a bill', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text('Espere reads the amount, the shop and the time, and fills them in.', style: AppText.rowSub),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: _scanOption(ctx, Icons.photo_camera_rounded, 'Take a photo', 'Of a paper bill', ImageSource.camera)),
+                const SizedBox(width: 10),
+                Expanded(child: _scanOption(ctx, Icons.image_rounded, 'Pick a picture', 'A screenshot of a payment', ImageSource.gallery)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final picked = await ImagePicker().pickImage(source: source, imageQuality: 90, maxWidth: 2400);
     if (picked == null || !mounted) return;
-    final scan = await ReceiptService.recognize(picked.path);
-    if (!mounted) return;
-    if (scan == null) {
-      AppToast.error(context, 'Could not read text from this image.');
-      return;
+    setState(() => _scanning = true);
+    _scanC.repeat();
+    try {
+      final scan = await ReceiptService.recognize(picked.path);
+      if (!mounted) return;
+      if (scan == null) {
+        AppToast.error(context, 'Could not read text from this picture.');
+        return;
+      }
+      final data = ReceiptService.read(scan: scan);
+      if (data.notCompleted) {
+        AppToast.error(context, 'This payment failed or is still pending, so nothing was filled in.');
+        return;
+      }
+      if (data.amount != null && await ReceiptService.probablyAdded(data)) {
+        if (!mounted) return;
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Already added?'),
+            content: Text('A ${data.type} of $_symbol${_trim(data.amount!)} around this time is already in your '
+                'transactions. Fill it in again?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fill in')),
+            ],
+          ),
+        );
+        if (go != true) return;
+      }
+      final prefill = await ReceiptService.prefillFrom(data, sourceText: scan.text);
+      if (!mounted) return;
+      if (prefill.type != _type) await _setType(prefill.type);
+      if (!mounted) return;
+      AppHaptics.confirm();
+      setState(() {
+        if (prefill.amount != null) _amount = _trim(prefill.amount!);
+        if (prefill.date != null) _date = prefill.date;
+        if ((prefill.notes ?? '').trim().isNotEmpty) _note = prefill.notes!.trim();
+        final id = prefill.categoryId;
+        if (id != null && _categories.any((c) => c.id == id)) _categoryId = id;
+        _fromBill = true;
+        if (_saved != null) _dismissSaved();
+      });
+      _revealCategory();
+      AppToast.info(context, prefill.amount == null
+          ? 'Could not find the amount. Type it in.'
+          : 'Filled from the bill. Check and save.');
+    } finally {
+      _scanC.stop();
+      if (mounted) setState(() => _scanning = false);
     }
-    await ReceiptService.openForm(context, scan: scan);
   }
+
+  Widget _scanOption(BuildContext ctx, IconData icon, String title, String sub, ImageSource source) => Semantics(
+        button: true,
+        child: SpringPress(
+          onTap: () => Navigator.pop(ctx, source),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.xl)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+                  child: Icon(icon, size: 20, color: AppColors.dark),
+                ),
+                const SizedBox(height: 12),
+                Text(title, style: AppText.rowTitle),
+                const SizedBox(height: 2),
+                Text(sub, style: AppText.rowSub),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Future<void> _newCategory() async {
     await Navigator.of(context).pushNamed('/categories');
@@ -524,10 +719,29 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
 
   void _close() => Navigator.of(context).pop(_formMode ? false : _addedAny);
 
+
   // ─── UI ─────────────────────────────────────────────────────────────────
+
+  static const double _catItem = 64; // a category's width in the strip
+  static const double _catGap = 6;
+
+  /// Scrolls the category row so the picked one sits in the middle.
+  void _revealCategory({bool animate = true}) {
+    if (!_strip.hasClients) return;
+    final i = _carouselIndex;
+    final view = _strip.position.viewportDimension;
+    final target = (16 + i * (_catItem + _catGap) + _catItem / 2 - view / 2)
+        .clamp(0.0, _strip.position.maxScrollExtent);
+    if (animate) {
+      _strip.animateTo(target, duration: const Duration(milliseconds: 300), curve: AppMotion.easeOut);
+    } else {
+      _strip.jumpTo(target);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).padding.bottom;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -539,11 +753,27 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
           backgroundColor: AppColors.dark,
           body: Stack(
             children: [
-              Column(
-                children: [
-                  SafeArea(bottom: false, child: _top()),
-                  Expanded(child: _sheet()),
-                ],
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    _top(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: _slip(),
+                    ),
+                    const SizedBox(height: 12),
+                    _categoryStrip(),
+                    const SizedBox(height: 10),
+                    _quickAmounts(),
+                    const SizedBox(height: 8),
+                    Expanded(child: _keypad()),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottom),
+                      child: _saveBar(),
+                    ),
+                  ],
+                ),
               ),
               if (_saved != null) _savedBanner(_saved!),
             ],
@@ -556,6 +786,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   Widget _circle(IconData icon, String label, VoidCallback onTap) => Semantics(
         button: true,
         label: label,
+        excludeSemantics: true,
         child: SpringPress(
           onTap: onTap,
           child: Container(
@@ -576,285 +807,417 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
         haptic: HapticKind.none,
         onTap: () => _setType(type),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          duration: const Duration(milliseconds: 200),
+          curve: AppMotion.easeOut,
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on ? AppColors.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(17),
           ),
           child: Text(
             label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? AppColors.dark : AppColors.darkMuted),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on ? AppColors.dark : AppColors.darkMuted),
           ),
         ),
       ),
     );
   }
 
-  Widget _chip(IconData icon, String label, VoidCallback onTap) => SpringPress(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.only(left: 10, right: 12),
-          decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(18)),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 17, color: Colors.white),
-              const SizedBox(width: 5),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 110),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+  Widget _top() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      child: Row(
+        children: [
+          _circle(Icons.close_rounded, 'Close', _close),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(21)),
+            child: Row(children: [_typeButton('expense', 'Expense'), _typeButton('income', 'Income')]),
+          ),
+          const Spacer(),
+          if (_isEdit)
+            _circle(Icons.delete_outline_rounded, 'Delete', _delete)
+          else
+            Semantics(
+              button: true,
+              label: 'Scan a bill',
+              excludeSemantics: true,
+              child: SpringPress(
+                onTap: _scan,
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.only(left: 12, right: 14),
+                  decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(22)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.document_scanner_rounded, size: 19, color: AppColors.accent),
+                      const SizedBox(width: 6),
+                      const Text('Scan', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                    ],
+                  ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ─── The slip ───────────────────────────────────────────────────────────
+
+  Widget _slip() {
+    final tag = _scanning
+        ? 'READING THE BILL…'
+        : _fromBill
+            ? 'FROM A BILL'
+            : _isEdit
+                ? 'EDITING'
+                : widget.prefill != null
+                    ? 'CHECK AND SAVE'
+                    : 'NEW ENTRY';
+    final day = DateFormat('EEE d MMM').format(_date ?? DateTime.now()).toUpperCase();
+    final paper = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          decoration: const BoxDecoration(
+            color: AppColors.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('ESPERE · $tag',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
+                  ),
+                  Text(day, style: _slipLabel),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _amountLine(),
+              const SizedBox(height: 8),
+              const SizedBox(height: 2, child: CustomPaint(painter: _DotsPainter())),
+              _categoryLine(),
+              Container(height: 1, color: KitColors.divider),
+              _whenLine(),
+              const SizedBox(height: 4),
+              _chips(),
             ],
+          ),
+        ),
+        const SizedBox(height: 12, width: double.infinity, child: CustomPaint(painter: _EdgePainter())),
+      ],
+    );
+    return AnimatedBuilder(
+      animation: Listenable.merge([_tearC, _printC]),
+      builder: (context, child) {
+        final tear = AppMotion.easeOut.transform(_tearC.value);
+        final print = AppMotion.easeOut.transform(_printC.value);
+        return Transform.translate(
+          offset: Offset(0, -60 * tear - 18 * (1 - print)),
+          child: Transform.rotate(
+            angle: -0.05 * tear,
+            child: Transform.scale(
+              scale: 0.97 + 0.03 * print,
+              child: FadeTransition(opacity: AlwaysStoppedAnimation((1 - tear) * print), child: child),
+            ),
+          ),
+        );
+      },
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          paper,
+          if (_scanning) Positioned.fill(bottom: 12, child: _scanLine()),
+          if (_stamped)
+            Positioned(
+              right: 16,
+              top: 40,
+              child: AnimatedBuilder(
+                animation: _stampC,
+                builder: (context, child) {
+                  final t = _stampC.value;
+                  final scale = t < 0.6
+                      ? 1.35 - 0.39 * AppMotion.easeOut.transform(t / 0.6)
+                      : 0.96 + 0.04 * AppMotion.easeOut.transform((t - 0.6) / 0.4);
+                  return Transform.rotate(
+                    angle: -0.24,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: FadeTransition(opacity: AlwaysStoppedAnimation((t / 0.4).clamp(0.0, 1.0)), child: child),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    border: Border.all(color: AppColors.dark, width: 3),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: AppShadows.elevated,
+                  ),
+                  child: const Text('SAVED',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2, color: AppColors.dark)),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static const _slipLabel = TextStyle(
+    fontSize: 10,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.2,
+    color: AppColors.mutedLight,
+  );
+
+  Widget _scanLine() => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _scanC,
+          builder: (context, _) {
+            final t = _scanC.value;
+            final y = t < 0.5 ? t * 2 : (1 - t) * 2;
+            return Align(
+              alignment: Alignment(0, -0.9 + 1.8 * AppMotion.easeInOut.transform(y)),
+              child: Container(
+                height: 3,
+                margin: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(2),
+                  boxShadow: [BoxShadow(color: AppColors.accent, blurRadius: 14)],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+
+  Widget _amountLine() {
+    final sign = _type == 'income' ? '+' : '−';
+    return Semantics(
+      liveRegion: true,
+      label: 'Amount $sign$_symbol$_amountLabel',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 66,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text('$sign$_symbol',
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.mutedLight)),
+              const SizedBox(width: 4),
+              Text(
+                _amountLabel,
+                style: TextStyle(
+                  fontSize: 60,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -2.4,
+                  height: 1.05,
+                  color: _amount.isEmpty ? KitColors.track : AppColors.dark,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 4),
+              const _Cursor(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _slipIcon(IconData icon) => Container(
+        width: 28,
+        height: 28,
+        decoration: const BoxDecoration(color: AppColors.categoryFill, shape: BoxShape.circle),
+        child: Icon(icon, size: 15, color: AppColors.categoryInk),
+      );
+
+  Widget _categoryLine() {
+    final cat = _categories.where((c) => c.id == _categoryId).firstOrNull;
+    final line = _type == 'expense' && _categoryId != null ? _budgetLine(_categoryId!) : null;
+    final after = _after(_categoryId);
+    final over = after != null && after.spent > after.limit;
+    return SizedBox(
+      height: 42,
+      child: Row(
+        children: [
+          _slipIcon(cat == null ? Icons.more_horiz_rounded : IconMapper.map(cat.icon)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(cat?.name ?? 'Other',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+          ),
+          if (line != null)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: AppMotion.easeOut,
+              padding: EdgeInsets.symmetric(horizontal: over ? 8 : 0, vertical: over ? 4 : 0),
+              decoration: BoxDecoration(
+                color: over ? AppColors.dark : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: over ? FontWeight.w800 : FontWeight.w600,
+                  color: over ? Colors.white : AppColors.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _whenLine() => Semantics(
+        button: true,
+        label: 'When: ${whenLabel(_date)}. Change',
+        excludeSemantics: true,
+        child: SpringPress(
+          haptic: HapticKind.none,
+          scale: 0.98,
+          onTap: _pickWhen,
+          child: Container(
+            height: 42,
+            color: Colors.transparent,
+            child: Row(
+              children: [
+                _slipIcon(Icons.schedule_rounded),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    whenLabel(_date),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()]),
+                  ),
+                ),
+                const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted)),
+                const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
+              ],
+            ),
           ),
         ),
       );
 
-  Widget _top() {
-    final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
-    final dateLabel = _date == null
-        ? 'Now'
-        : (DateUtils.isSameDay(_date, DateTime.now())
-            ? DateFormat('h:mm a').format(_date!)
-            : DateFormat('d MMM, h:mm a').format(_date!));
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
-      child: Column(
-        children: [
-          Row(
+  Widget _slipChip({
+    required IconData? icon,
+    required String label,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+    VoidCallback? onRemove,
+    String? semantics,
+    bool faint = false,
+  }) {
+    return Semantics(
+      button: true,
+      label: semantics,
+      child: SpringPress(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          height: 32,
+          padding: EdgeInsets.only(left: 10, right: onRemove != null ? 4 : 11),
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _circle(Icons.close_rounded, 'Close', _close),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(22)),
-                child: Row(children: [_typeButton('expense', 'Expense'), _typeButton('income', 'Income')]),
-              ),
-              const Spacer(),
-              if (_isEdit)
-                _circle(Icons.delete_outline_rounded, 'Delete', _delete)
-              else if (_formMode)
-                const SizedBox(width: 44)
-              else
-                _circle(Icons.document_scanner_rounded, 'Scan receipt', _scan),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Semantics(
-            liveRegion: true,
-            label: 'Amount $_symbol$_amountLabel',
-            excludeSemantics: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Text(_symbol, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: AppColors.darkFaint)),
-                  const SizedBox(width: 6),
-                  Text(
-                    _amountLabel,
-                    style: TextStyle(
-                      fontSize: 56,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -2,
-                      height: 1.05,
-                      color: _amount.isEmpty ? const Color(0xFF5E635A) : Colors.white,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  const _Cursor(),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _formMode
-                ? (_isEdit ? 'Change anything, then Save' : 'Check the details, then Save')
-                : (_hasAmount ? 'Swipe to change the category, then Add' : 'Type the amount'),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: _hasAmount ? AppColors.accent : AppColors.darkFaint,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _chip(Icons.schedule_rounded, dateLabel, _pickDate),
-              _chip(method.$3, method.$2, _pickMethod),
-              _chip(Icons.edit_note_rounded, _note.trim().isEmpty ? 'Note' : _note.trim(), _editNote),
-            ],
-          ),
-          _placeBanner(),
-        ],
-      ),
-    );
-  }
-
-  /// "📍 Cyber Hub, Gurugram  ✕" under the chips: the place this expense will be saved
-  /// with. ✕ leaves it out. Nothing shows when "Save where I spend" is off.
-  Widget _placeBanner() {
-    final p = _type == 'expense' ? _place : null;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: AppMotion.easeOut,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        switchInCurve: AppMotion.easeOut,
-        switchOutCurve: AppMotion.easeOut,
-        transitionBuilder: (child, a) => FadeTransition(
-          opacity: a,
-          child: ScaleTransition(scale: Tween(begin: 0.95, end: 1.0).animate(a), child: child),
-        ),
-        child: p == null
-            ? const SizedBox(key: ValueKey('no-place'), width: double.infinity)
-            : Padding(
-                key: const ValueKey('place'),
-                padding: const EdgeInsets.only(top: 10),
-                child: Semantics(
-                  label: 'Saved at ${p.name}',
-                  child: Container(
-                    height: 38,
-                    padding: const EdgeInsets.only(left: 12, right: 5),
-                    decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(19)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.place_rounded, size: 17, color: AppColors.dark),
-                        const SizedBox(width: 5),
-                        Semantics(
-                          button: true,
-                          hint: 'Change the place',
-                          child: SpringPress(
-                            haptic: HapticKind.none,
-                            onTap: _editPlace,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 230),
-                              child: Text(
-                                p.name.isEmpty
-                                    ? (_naming ? 'Finding the name…' : 'Pinned place')
-                                    : p.approximate
-                                        ? 'Near ${p.name}'
-                                        : p.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.dark),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Semantics(
-                          button: true,
-                          label: "Don't save the place",
-                          excludeSemantics: true,
-                          child: SpringPress(
-                            haptic: HapticKind.none,
-                            onTap: _removePlace,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                color: AppColors.dark.withValues(alpha: 0.12),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.close_rounded, size: 16, color: AppColors.dark),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              if (icon != null) ...[
+                Icon(icon, size: 14, color: faint ? AppColors.muted : AppColors.dark),
+                const SizedBox(width: 5),
+              ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 130),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: faint ? AppColors.muted : AppColors.dark),
                 ),
               ),
-      ),
-    );
-  }
-
-  Widget _sheet() {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 12, 22, 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: const Text('Category', style: AppText.section),
-                ),
-                Text(
-                  _categories.isEmpty ? '' : '${_carouselIndex + 1} of ${_categories.length}',
-                  style: AppText.rowSub,
+              if (onRemove != null) ...[
+                const SizedBox(width: 4),
+                Semantics(
+                  button: true,
+                  label: "Don't save the place",
+                  excludeSemantics: true,
+                  child: SpringPress(
+                    haptic: HapticKind.none,
+                    onTap: onRemove,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(color: AppColors.dark.withValues(alpha: 0.08), shape: BoxShape.circle),
+                      child: const Icon(Icons.close_rounded, size: 14, color: AppColors.dark),
+                    ),
+                  ),
                 ),
               ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chips() {
+    final method = _methods.firstWhere((m) => m.$1 == _method, orElse: () => _methods.first);
+    final p = _type == 'expense' ? _place : null;
+    final note = _note.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          _slipChip(
+            icon: method.$3,
+            label: method.$2,
+            semantics: 'Paid with ${method.$2}. Tap for the next, hold for all',
+            onTap: _nextMethod,
+            onLongPress: _pickMethod,
+          ),
+          if (p != null)
+            _slipChip(
+              icon: Icons.place_rounded,
+              label: p.name.isEmpty
+                  ? (_naming ? 'Finding the name…' : 'Pinned place')
+                  : p.approximate
+                      ? 'Near ${p.name}'
+                      : p.name,
+              semantics: 'Saved at ${p.name}. Change the place',
+              onTap: _editPlace,
+              onRemove: _removePlace,
             ),
+          _slipChip(
+            icon: note.isEmpty ? Icons.add_rounded : Icons.edit_note_rounded,
+            label: note.isEmpty ? 'Note' : note,
+            faint: note.isEmpty,
+            onTap: _editNote,
           ),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                // Shrinks on very short screens instead of overflowing.
-                // The carousel fits its cards to the room it gets; it only shrinks as a
-                // whole on very short screens.
-                : LayoutBuilder(
-                    builder: (context, box) => Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: SizedBox(
-                          width: MediaQuery.sizeOf(context).width,
-                          child: CategoryCarousel(
-                            items: _carouselItems,
-                            index: _carouselIndex,
-                            onChanged: _pickIndex,
-                            onNew: _newCategory,
-                            maxHeight: box.maxHeight,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
-          _budgetNote(),
-          _saveBar(),
-          _keypad(),
         ],
       ),
     );
   }
 
-  /// The carousel's cards: the categories (most used first) with their budget left,
-  /// then "New". With no categories yet, "Other".
-  List<CarouselCategory> get _carouselItems => [
-        if (_categories.isEmpty) const CarouselCategory(label: 'Other', icon: Icons.more_horiz_rounded),
-        for (final c in _categories)
-          CarouselCategory(
-            label: c.name,
-            icon: IconMapper.map(c.icon),
-            note: _budgetLine(c.id),
-            used: _type != 'expense' || _budgets[c.id] == null || _budgets[c.id]!.limit <= 0
-                ? null
-                : _budgets[c.id]!.fraction,
-          ),
-        const CarouselCategory(label: 'New', icon: Icons.add_rounded, isNew: true),
-      ];
+  // ─── Under the slip ─────────────────────────────────────────────────────
 
   /// What the category's budget will say after this entry ("₹2,203 left after this"),
   /// or what is left now while no amount is typed. Null without a budget.
@@ -876,97 +1239,261 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
   }
 
   void _pickIndex(int i) {
-    if (i >= _categories.length) return; // "New" (or "Other") card
-    setState(() => _categoryId = _categories[i].id);
+    if (i >= _categories.length || _busy) return;
+    AppHaptics.tap();
+    setState(() {
+      _categoryId = _categories[i].id;
+      if (_saved != null) _dismissSaved();
+    });
+    _revealCategory();
   }
 
   String _moneyShort(double v) =>
       '$_symbol${NumberFormat.decimalPatternDigits(locale: 'en_IN', decimalDigits: 0).format(v.round())}';
 
-  /// Above the Add button: how full the picked category's budget gets with this entry,
-  /// once that reaches 80%.
-  Widget _budgetNote() {
-    final after = _after(_categoryId);
-    if (after == null || after.fraction < 0.8 || !_hasAmount) return const SizedBox.shrink();
-    final over = after.spent > after.limit;
-    final text = over
-        ? 'After this, ${after.name} will be ${_moneyShort(after.spent - after.limit)} over budget'
-        : 'After this, ${after.name} will be ${after.percent}% used · ${_moneyShort(after.left)} left';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.accent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(text,
-                  maxLines: 2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
-            ),
-          ],
+  /// The categories in a row of circles you scroll sideways (most used first), then "New".
+  Widget _categoryStrip() {
+    final count = _categories.length;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Row(
+            children: [
+              const Text('Category', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+              const SizedBox(width: 8),
+              if (count > 0)
+                Text('${_carouselIndex + 1} of $count',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+              const Spacer(),
+              const Icon(Icons.swipe_rounded, size: 15, color: AppColors.darkFaint),
+              const SizedBox(width: 4),
+              const Text('Swipe', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.darkFaint)),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 8),
+        SizedBox(
+          // The circle, then one line of name at the reader's text size.
+          height: 64 + MediaQuery.textScalerOf(context).scale(12) * 1.4,
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+              : ListView.separated(
+                  controller: _strip,
+                  scrollDirection: Axis.horizontal,
+                  physics: const EspereScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: count + 1,
+                  separatorBuilder: (_, __) => const SizedBox(width: _catGap),
+                  itemBuilder: (_, i) => i == count
+                      ? _categoryItem(icon: Icons.add_rounded, label: 'New', on: false, onTap: _newCategory)
+                      : _categoryItem(
+                          icon: IconMapper.map(_categories[i].icon),
+                          label: _categories[i].name,
+                          on: _categories[i].id == _categoryId,
+                          onTap: () => _pickIndex(i),
+                        ),
+                ),
+        ),
+      ],
     );
   }
 
-  Widget _saveBar() {
-    final cat = _categories.where((c) => c.id == _categoryId).firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: FilledButton(
-          onPressed: _commit,
-          child: Text(
-            '${_isEdit ? 'Save' : 'Add'} ${_type == 'income' ? '+' : '−'}$_symbol$_amountLabel'
-            '${cat != null ? ' · ${cat.name}' : ''}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+  Widget _categoryItem({required IconData icon, required String label, required bool on, required VoidCallback onTap}) {
+    return Semantics(
+      button: true,
+      selected: on,
+      label: label,
+      excludeSemantics: true,
+      child: SpringPress(
+        haptic: HapticKind.none,
+        onTap: onTap,
+        child: SizedBox(
+          width: _catItem,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 58,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    curve: AppMotion.easeOut,
+                    width: on ? 58 : 48,
+                    height: on ? 58 : 48,
+                    decoration: BoxDecoration(color: on ? AppColors.accent : AppColors.darkCard, shape: BoxShape.circle),
+                    child: Icon(icon, size: on ? 25 : 21, color: on ? AppColors.dark : Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                  color: on ? Colors.white : AppColors.darkFaint,
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _keypad() {
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
-    return Container(
-      color: AppColors.background,
-      padding: EdgeInsets.fromLTRB(12, 10, 12, 10 + MediaQuery.of(context).padding.bottom),
-      child: GridView.count(
-        crossAxisCount: 3,
-        shrinkWrap: true,
-        // Without this the grid adds the status-bar and gesture-bar insets again, which
-        // left a large gap between the Save button and the keys.
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 2.55,
-        children: [
-          for (final k in keys)
-            Semantics(
-              button: true,
-              label: k == 'back' ? 'Delete digit' : k,
-              excludeSemantics: true,
-              child: SpringPress(
-                haptic: HapticKind.none, // _press gives the key tick
-                scale: 0.92,
-                onTap: () => _press(k),
-                onLongPress: k == 'back' ? () => setState(() => _amount = '') : null,
-                child: Container(
-                  decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(16)),
-                  alignment: Alignment.center,
-                  child: k == 'back'
-                      ? const Icon(Icons.backspace_outlined, size: 24, color: AppColors.dark)
-                      : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: AppColors.dark)),
+  /// "Usual ₹180" (what this category usually costs) and +₹50 / +₹100 / +₹500.
+  Widget _quickAmounts() {
+    final usual = _type == 'expense' && _categoryId != null ? _usual[_categoryId] : null;
+    Widget chip(String label, VoidCallback onTap, {bool outline = false, int flex = 2}) => Expanded(
+          flex: flex,
+          child: Semantics(
+            button: true,
+            child: SpringPress(
+              haptic: HapticKind.none,
+              onTap: () {
+                if (_busy) return;
+                AppHaptics.press();
+                onTap();
+              },
+              child: Container(
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: outline ? Colors.transparent : AppColors.darkCard,
+                  border: outline ? Border.all(color: AppColors.accent, width: 1.5) : null,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: outline ? AppColors.accent : Colors.white,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
+          ),
+        );
+    void add(double v) => setState(() {
+          _amount = _trim(_value + v);
+          if (_saved != null) _dismissSaved();
+        });
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          if (usual != null) ...[
+            chip('Usual ${_moneyShort(usual)}', () => setState(() {
+                  _amount = _trim(usual);
+                  if (_saved != null) _dismissSaved();
+                }), outline: true, flex: 3),
+            const SizedBox(width: 6),
+          ],
+          chip('+${_symbol}50', () => add(50)),
+          const SizedBox(width: 6),
+          chip('+${_symbol}100', () => add(100)),
+          const SizedBox(width: 6),
+          chip('+${_symbol}500', () => add(500)),
         ],
+      ),
+    );
+  }
+
+  Widget _keypad() {
+    const rows = [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      ['.', '0', 'back'],
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          for (final row in rows) ...[
+            if (row != rows.first) const SizedBox(height: 6),
+            Expanded(
+              child: Row(
+                children: [
+                  for (final k in row) ...[
+                    if (k != row.first) const SizedBox(width: 6),
+                    Expanded(child: _key(k)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _key(String k) => Semantics(
+        button: true,
+        label: k == 'back' ? 'Delete digit' : k,
+        excludeSemantics: true,
+        child: SpringPress(
+          haptic: HapticKind.none, // _press gives the key tick
+          scale: 0.92,
+          onTap: _busy ? null : () => _press(k),
+          onLongPress: k == 'back' ? () => setState(() => _amount = '') : null,
+          child: Container(
+            decoration: BoxDecoration(color: KitColors.plateDark, borderRadius: BorderRadius.circular(16)),
+            alignment: Alignment.center,
+            child: k == 'back'
+                ? const Icon(Icons.backspace_outlined, size: 22, color: Colors.white)
+                : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+          ),
+        ),
+      );
+
+  Widget _saveBar() {
+    final cat = _categories.where((c) => c.id == _categoryId).firstOrNull;
+    final ready = _hasAmount || _stamped;
+    final label = _stamped
+        ? 'Saved'
+        : !_hasAmount
+            ? 'Type the amount'
+            : 'Save ${_type == 'income' ? '+' : '−'}$_symbol$_amountLabel'
+                '${cat != null ? ' · ${cat.name}' : ''}';
+    return Semantics(
+      button: true,
+      child: SpringPress(
+        haptic: HapticKind.none,
+        onTap: _formMode ? _commit : _addAndNext,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: AppMotion.easeOut,
+          height: 56,
+          width: double.infinity,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: ready ? AppColors.accent : AppColors.darkCard,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ready ? AppColors.dark : AppColors.darkFaint,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -975,46 +1502,54 @@ class _QuickAddScreenState extends State<QuickAddScreen> {
     return Positioned(
       left: 16,
       right: 16,
-      top: MediaQuery.of(context).padding.top + 236,
+      top: MediaQuery.of(context).padding.top + 62,
       child: Semantics(
         liveRegion: true,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: BoxDecoration(
-            color: AppColors.accent,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-            boxShadow: AppShadows.elevated,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 240),
+          curve: AppMotion.easeOut,
+          builder: (context, t, child) => Transform.translate(
+            offset: Offset(0, -8 * (1 - t)),
+            child: Transform.scale(scale: 0.95 + 0.05 * t, child: child),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(color: AppColors.dark, shape: BoxShape.circle),
-                child: Icon(Icons.check_rounded, size: 20, color: AppColors.accent),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  s.text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.dark),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(AppRadius.xl),
+              boxShadow: AppShadows.elevated,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SpringPress(
-                haptic: HapticKind.none,
-                onTap: _undo,
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(18)),
-                  child: const Text('Undo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    s.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.dark),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                SpringPress(
+                  haptic: HapticKind.none,
+                  onTap: _undo,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: AppColors.dark, borderRadius: BorderRadius.circular(18)),
+                    child: const Text('Undo', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1029,7 +1564,51 @@ class _Saved {
   const _Saved({required this.id, required this.amount, required this.text});
 }
 
-/// Blinking lime caret next to the amount.
+/// The dotted line under the amount, like a till slip.
+class _DotsPainter extends CustomPainter {
+  const _DotsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = KitColors.track;
+    const step = 6.0;
+    for (var x = 1.0; x < size.width; x += step) {
+      canvas.drawCircle(Offset(x, size.height / 2), 1, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotsPainter oldDelegate) => false;
+}
+
+/// The torn-off bottom edge of the slip: paper with half circles bitten out of it.
+class _EdgePainter extends CustomPainter {
+  const _EdgePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const r = 6.0;
+    const step = 16.0;
+    final path = Path()..moveTo(0, 0);
+    path.lineTo(size.width, 0);
+    path.lineTo(size.width, size.height - r);
+    // Scallops from right to left, so the edge ends where the paper started.
+    final n = (size.width / step).ceil();
+    final w = size.width / n;
+    for (var i = n - 1; i >= 0; i--) {
+      final cx = i * w + w / 2;
+      path.lineTo(cx + w / 2, size.height - r);
+      path.arcToPoint(Offset(cx - w / 2, size.height - r), radius: Radius.circular(w / 2), clockwise: true);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = AppColors.card);
+  }
+
+  @override
+  bool shouldRepaint(_EdgePainter oldDelegate) => false;
+}
+
+/// Blinking caret next to the amount.
 class _Cursor extends StatefulWidget {
   const _Cursor();
 
@@ -1053,7 +1632,7 @@ class _CursorState extends State<_Cursor> with SingleTickerProviderStateMixin {
       opacity: _c,
       child: Container(
         width: 3,
-        height: 46,
+        height: 48,
         decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(2)),
       ),
     );

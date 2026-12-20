@@ -117,8 +117,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Optional, off by default: Settings → "Save where I spend" (`Places`, `lib/services/places.dart`,
   prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
   in the background, never auto-tracked.
-- Quick Add gets **only a place banner** (accent pill under the chips, ✕ takes it off); nothing else
-  on that screen changes. The place is read once when adding (`Places.here()`: GPS for up to 8 s,
+- On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the
   smallest named area wins (an area answer's feature name, then `neighbourhood` from an address line,
@@ -162,6 +161,28 @@ the app must look and behave the same everywhere. Read this before touching UI.
   token, and the person's last photo shows while a new one can't be fetched. A photo the user picks
   is put in the cache at once (`AvatarCache.put`).
 
+### Quick Add (live receipt)
+- `lib/screens/quick_add_screen.dart`, picked by the owner from the "Live receipt" prototype. Dark
+  screen; the amount prints on a white paper slip (scalloped bottom edge, `_EdgePainter`; dotted
+  line, `_DotsPainter`) with "ESPERE · NEW ENTRY / FROM A BILL / EDITING / CHECK AND SAVE" and the
+  day on top, then the category line (budget "₹… left after this"; over: an ink pill), the **When**
+  line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and chips: payment (tap for the next, hold
+  for the list), place, note.
+- When sheet (`lib/widgets/when_sheet.dart`): a strip of the last 60 days you swipe (Today,
+  Yesterday, Fri 18…, then "Earlier" for the calendar), one-tap Morning / Lunch / Evening / Night,
+  and three scroll wheels (hour, minutes, am/pm; hour and minutes loop). A time later today is used
+  as now. "Just now" goes back to now.
+- Under the slip: categories in a row of circles that scrolls sideways (most used first, "New" at
+  the end; the picked one is bigger, accent, and scrolls to the middle), "Category · 3 of 11 ·
+  Swipe", then "Usual ₹…" (`UsualAmounts`: median of the latest 20 expenses in that category, at
+  least 3) and +₹50 / +₹100 / +₹500, the dark keypad and the Save button (accent once there is an
+  amount, "Type the amount" before).
+- Save (new entry): stamp "SAVED" on the slip, it tears off upward and a fresh one prints;
+  "Added −₹250 · Food · Undo" for 4 s. ✕ closes. Edit / receipt check: stamp, then close.
+- Scan (top right): Take a photo / Pick a picture → `ReceiptService.recognize` → fills the slip in
+  place ("FROM A BILL", an accent line sweeps the slip while reading); asks "Already added?" first
+  when the same amount is already there.
+
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
   the month; a week's share = daily share × 7. Don't mix the budget, the spending average
@@ -191,7 +212,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   (`AppMotion.move`) to the picked tab, which widens and shows icon + label in a row; the
   others show a muted icon over a small label. One haptic tick when it lands.
 - Picking a category uses `CategoryCarousel` everywhere (most-used first, loops), never a
-  dropdown or grid.
+  dropdown or grid. The one exception is Quick Add (below), which the owner chose as a row of circles.
 - Stacks of cards you swipe through use `SwipeDeck` (`lib/widgets/swipe_deck.dart`), the
   same feel as the Budgets deck (Home Worth knowing uses it).
 - Swipeable decks/carousels (Budgets deck, category carousel, Home Worth knowing) show a

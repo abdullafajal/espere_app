@@ -54,28 +54,11 @@ void main() {
         ]),
       ), size: const Size(320, 300)));
   testWidgets('notifications', (t) => shot(t, 'notifications', const NotificationsScreen(), scaffold: false));
-  testWidgets('date_picker', (t) async {
+  testWidgets('when_sheet', (t) async {
     AppAccent.debugIndex = 4;
     try {
-      await shot(t, 'date_picker', const QuickAddScreen(), scaffold: false, act: (t) async {
-        await t.tap(find.text('Now'));
-        for (var k = 0; k < 8; k++) {
-          await t.pump(const Duration(milliseconds: 100));
-        }
-      });
-    } finally {
-      AppAccent.debugIndex = 0;
-    }
-  });
-  testWidgets('time_picker', (t) async {
-    AppAccent.debugIndex = 4;
-    try {
-      await shot(t, 'time_picker', const QuickAddScreen(), scaffold: false, act: (t) async {
-        await t.tap(find.text('Now'));
-        for (var k = 0; k < 8; k++) {
-          await t.pump(const Duration(milliseconds: 100));
-        }
-        await t.tap(find.text('OK'));
+      await shot(t, 'when_sheet', const QuickAddScreen(), scaffold: false, act: (t) async {
+        await t.tap(find.text('Change'));
         for (var k = 0; k < 8; k++) {
           await t.pump(const Duration(milliseconds: 100));
         }
@@ -126,6 +109,16 @@ void main() {
         for (final k in ['4', '5', '0']) {
           await t.tap(find.text(k).last);
           await t.pump(const Duration(milliseconds: 50));
+        }
+      }));
+  testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
+        for (final k in ['2', '5', '0']) {
+          await t.tap(find.text(k).last);
+          await t.pump(const Duration(milliseconds: 50));
+        }
+        await t.tap(find.textContaining('Save −'));
+        for (var k = 0; k < 6; k++) {
+          await t.pump(const Duration(milliseconds: 100));
         }
       }));
   testWidgets('activity', (t) => shot(t, 'activity', const TransactionListScreen()));
