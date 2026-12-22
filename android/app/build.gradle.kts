@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -17,6 +19,26 @@ val autoTrackEnabled = (project.findProperty("espere.autoTrack") as String?)?.to
 // com.example ids) and they are signed with the private upload key. Website and test APKs keep
 // com.example.espere_app, so phones that installed Espere from the website keep updating.
 val playBuild = (project.findProperty("espere.play") as String?)?.toBoolean() ?: false
+
+// Ads (one banner in Reports) exist only in Play builds that also pass both AdMob ids. The ids and
+// the switch are dart-defines, read here too, so the Dart code and the manifest always agree:
+//   --dart-define=ESPERE_PLAY=true --dart-define=ADMOB_APP_ID=... --dart-define=ADMOB_BANNER_ID=...
+//   --dart-define=ADS_ENABLED=false turns every ad off. Without the ids ads are off too.
+val dartDefines: Map<String, String> =
+    ((project.findProperty("dart-defines") as String?) ?: "")
+        .split(",")
+        .filter { it.isNotBlank() }
+        .map { String(Base64.getDecoder().decode(it)) }
+        .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+if (dartDefines["ESPERE_PLAY"] == "true" && !playBuild) {
+    error("ESPERE_PLAY is only for Google Play builds: pass -P espere.play=true with it.")
+}
+val admobAppId = dartDefines["ADMOB_APP_ID"].orEmpty()
+val adsBuild = playBuild &&
+    dartDefines["ESPERE_PLAY"] == "true" &&
+    dartDefines["ADS_ENABLED"] != "false" &&
+    Regex("ca-app-pub-\\d{16}~\\d{10}").matches(admobAppId) &&
+    Regex("ca-app-pub-\\d{16}/\\d{10}").matches(dartDefines["ADMOB_BANNER_ID"].orEmpty())
 
 android {
     namespace = "com.example.espere_app"
@@ -41,11 +63,16 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Google's official test app id unless this is a Play build with ads.
+        manifestPlaceholders["admobAppId"] =
+            if (adsBuild) admobAppId else "ca-app-pub-3940256099942544~3347511713"
     }
 
     sourceSets {
         if (!autoTrackEnabled) {
             getByName("release").manifest.srcFile("src/sideload/AndroidManifest.xml")
+        } else if (!adsBuild) {
+            getByName("release").manifest.srcFile("src/noads/AndroidManifest.xml")
         }
     }
 

@@ -69,3 +69,8 @@ jobs:
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      # What the ad SDK leaves in the merged manifest: nothing in builds without ads, and no
+      # advertising-id permissions in the Play build with ads (Google's test ids here).
+      - name: Check ads in the manifests
+        run: bash tool/check_ads_manifest.sh

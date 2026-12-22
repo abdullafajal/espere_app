@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release builds without ads (test APKs, and Play builds with no AdMob ids or ads switched off).
+     The website build has the same lines in src/sideload/AndroidManifest.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- No ads in this build: nothing of the ad SDK runs or can be opened. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" tools:node="remove" />
+        <provider
+            android:name="com.google.android.gms.ads.MobileAdsInitProvider"
+            android:authorities="${applicationId}.mobileadsinitprovider"
+            tools:node="remove" />
+        <service android:name="com.google.android.gms.ads.AdService" tools:node="remove" />
+        <activity android:name="com.google.android.gms.ads.AdActivity" tools:node="remove" />
+    </application>
+</manifest>
