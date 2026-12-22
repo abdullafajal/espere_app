@@ -286,6 +286,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
   from `context.packageName` + class (use the namespace). Firebase needs an Android app for each id
   (`google-services_copy.json` holds both).
 
+### Ads
+- One banner, labelled "Ad", at the bottom of Reports, only in Play builds with both AdMob ids
+  (`docs/ADS.md`). Never anywhere else, no other formats, none in the website APK. Non-personalised only, consent
+  (UMP) before the SDK starts, nothing about the person in a request, no space when no ad comes.
+  When this changes, update `docs/PLAY_CONSOLE_ANSWERS.md` and the website's privacy policy too.
+
 ### Login token
 - `AuthService` keeps the token in flutter_secure_storage (Android Keystore), never in plain
   SharedPreferences. Older installs' `auth_token` pref is moved on start (`AuthService.migrate()` in

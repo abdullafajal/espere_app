@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -26,7 +28,7 @@ val dartDefines: Map<String, String> =
     ((project.findProperty("dart-defines") as String?) ?: "")
         .split(",")
         .filter { it.isNotBlank() }
-        .map { String(java.util.Base64.getDecoder().decode(it)) }
+        .map { String(Base64.getDecoder().decode(it)) }
         .associate { it.substringBefore("=") to it.substringAfter("=", "") }
 if (dartDefines["ESPERE_PLAY"] == "true" && !playBuild) {
     error("ESPERE_PLAY is only for Google Play builds: pass -P espere.play=true with it.")
