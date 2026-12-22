@@ -46,7 +46,9 @@ object AppIcon {
     }
 
     private fun component(context: Context, name: String) =
-        ComponentName(context.packageName, "${context.packageName}.Icon$name")
+        // The aliases are named after the code's package, which differs from the installed id
+        // on Play builds (in.espere.app).
+        ComponentName(context.packageName, "com.example.espere_app.Icon$name")
 
     fun current(context: Context): String {
         val pm = context.packageManager
