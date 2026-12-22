@@ -286,6 +286,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
   from `context.packageName` + class (use the namespace). Firebase needs an Android app for each id
   (`google-services_copy.json` holds both).
 
+### Block and report
+- ⋮ menus on Friends rows, friend requests, group invitations and group settings' members use
+  `safetyMenuItems` / `handleSafetyMenu` (`lib/widgets/safety_sheets.dart`: block sheet, report sheet with
+  the server's reasons, optional note, "Also block"). Settings → Security → **Blocked people** unblocks.
+- Rules are on the server (montra `split_expense/safety.py`): a block works both ways for friend requests,
+  group invites, reminders and search. It never changes a shared group, its expenses or its balances, and
+  the blocked person is never told. Any new way to contact someone must check `contact_error` there.
+
 ### Login token
 - `AuthService` keeps the token in flutter_secure_storage (Android Keystore), never in plain
   SharedPreferences. Older installs' `auth_token` pref is moved on start (`AuthService.migrate()` in
