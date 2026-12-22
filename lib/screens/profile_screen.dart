@@ -22,6 +22,7 @@ import '../utils/pickers.dart';
 import '../utils/avatar_cache.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
+import '../services/ads.dart';
 import '../services/auth_service.dart';
 import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
@@ -60,6 +61,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _shredderAnimation = true;
   bool _homeLocked = false;
   bool _placesOn = false;
+
+  /// Google asks for a way to change ad choices here (only in some countries, only on Play).
+  bool _adChoices = false;
   bool _budgetAlerts = true;
   bool _autoTrackOn = false;
   bool _autoTrackAvailable = false;
@@ -87,6 +91,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
     Places.isOn().then((on) {
       if (mounted) setState(() => _placesOn = on);
+    });
+    Ads.instance.privacyChoicesRequired().then((need) {
+      if (mounted && need) setState(() => _adChoices = true);
     });
   }
 
@@ -1241,6 +1248,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               hint: 'Deleted 30 days after you ask. Sign in before then to keep it',
                               onTap: _deleteAccount,
                             ),
+                            if (_adChoices)
+                              _row(
+                                icon: Icons.tune_rounded,
+                                label: 'Privacy choices',
+                                hint: 'Change what you agreed to for ads',
+                                onTap: () {
+                                  AppHaptics.tap();
+                                  Ads.instance.showPrivacyChoices();
+                                },
+                              ),
                           ]),
                           const SizedBox(height: 16),
                           SizedBox(

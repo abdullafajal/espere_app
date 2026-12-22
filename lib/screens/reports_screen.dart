@@ -11,6 +11,7 @@ import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
 import '../utils/icon_mapper.dart';
+import '../widgets/reports_ad.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -65,6 +66,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ? const Center(child: CircularProgressIndicator(color: AppColors.dark))
                       : RefreshIndicator(onRefresh: _handleRefresh, color: AppColors.dark, child: _buildContent()),
             ),
+            // Play build only; no space when there is no ad.
+            const ReportsAd(),
           ],
         ),
       ),

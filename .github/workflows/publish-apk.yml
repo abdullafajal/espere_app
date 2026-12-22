@@ -78,6 +78,9 @@ jobs:
           COUNT=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" | grep -c BIND_NOTIFICATION_LISTENER_SERVICE || true)
           echo "listener entries: $COUNT"
           [ "$COUNT" = "0" ]
+          ADS=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" | grep -cE 'gms\.ads\.(APPLICATION_ID|MobileAdsInitProvider|AdActivity|AdService)|AD_ID|ADSERVICES' || true)
+          echo "ad entries: $ADS"
+          [ "$ADS" = "0" ]
           "$AAPT2" dump badging "$APK" | head -1
 
       - name: Commit to espere-pages

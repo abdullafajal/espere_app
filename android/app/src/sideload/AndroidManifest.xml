@@ -10,5 +10,13 @@
         <service
             android:name=".autocapture.PaymentNotificationListener"
             tools:node="remove" />
+        <!-- No ads in this build: nothing of the ad SDK runs or can be opened. -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" tools:node="remove" />
+        <provider
+            android:name="com.google.android.gms.ads.MobileAdsInitProvider"
+            android:authorities="${applicationId}.mobileadsinitprovider"
+            tools:node="remove" />
+        <service android:name="com.google.android.gms.ads.AdService" tools:node="remove" />
+        <activity android:name="com.google.android.gms.ads.AdActivity" tools:node="remove" />
     </application>
 </manifest>

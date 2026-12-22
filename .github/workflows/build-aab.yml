@@ -80,8 +80,19 @@ jobs:
         run: flutter test
 
       # Full app (auto-track included): Play Store installs are not blocked by Play Protect.
+      # Ads: repository *variables* (not secrets; the ids are public in every app). Without
+      # ADMOB_APP_ID and ADMOB_BANNER_ID, or with ADS_ENABLED=false, the bundle has no ads.
       - name: Build app bundle
-        run: flutter build appbundle --release -P espere.play=true
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID }}
+          ADS_ENABLED: ${{ vars.ADS_ENABLED || 'true' }}
+        run: |
+          flutter build appbundle --release -P espere.play=true \
+            --dart-define=ESPERE_PLAY=true \
+            --dart-define=ADS_ENABLED="$ADS_ENABLED" \
+            --dart-define=ADMOB_APP_ID="$ADMOB_APP_ID" \
+            --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID"
 
       - uses: actions/upload-artifact@v4
         with:

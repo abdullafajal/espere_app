@@ -10,6 +10,7 @@ import 'package:espere_app/screens/notifications_screen.dart';
 import 'package:espere_app/screens/group_invite_screen.dart';
 import 'package:espere_app/widgets/bottom_nav_bar.dart';
 import 'package:espere_app/screens/quick_add_screen.dart';
+import 'package:espere_app/services/ads.dart';
 import 'package:espere_app/screens/profile_screen.dart';
 import 'package:espere_app/services/places.dart';
 import 'package:espere_app/screens/transaction_list_screen.dart';
@@ -328,6 +329,19 @@ void main() {
         await t.enterText(find.byType(TextField).last, 'DELETE');
         await t.pump(const Duration(milliseconds: 300));
       }));
+  testWidgets('reports_ad', (t) async {
+    // Where the one ad goes, with a stand-in for Google's banner.
+    Ads.instance = Ads(
+      config: const AdsConfig(enabled: true, playBuild: true, debug: true, appId: '', unitId: ''),
+      backend: _PreviewAds(),
+      online: () => true,
+    );
+    try {
+      await shot(t, 'reports_ad', const ReportsScreen(), scaffold: false);
+    } finally {
+      Ads.instance = Ads();
+    }
+  });
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {
           await t.tap(find.text(k).last);
@@ -841,4 +855,28 @@ Map<String, Object> _nearLimitPrefs() {
       ..['cache_transactions'] = jsonEncode({'transactions': txns, 'currency_symbol': '₹'})
       ..['cache_budgets'] = jsonEncode({'budgets': bs, 'overall': {'amount': '20000.00'}, 'currency_symbol': '₹'});
   return prefs;
+}
+
+class _PreviewAds implements AdsBackend {
+  @override
+  Future<void> updateConsent() async {}
+  @override
+  Future<void> askConsentIfNeeded() async {}
+  @override
+  Future<bool> canRequestAds() async => true;
+  @override
+  Future<bool> privacyChoicesRequired() async => false;
+  @override
+  Future<void> showPrivacyChoices() async {}
+  @override
+  Future<void> start() async {}
+  @override
+  Future<LoadedBanner?> loadBanner(String unitId) async => LoadedBanner(
+        child: const ColoredBox(
+          color: Color(0xFFD9DBD3),
+          child: Center(child: Text('Test banner 320 x 50')),
+        ),
+        size: const Size(320, 50),
+        dispose: () {},
+      );
 }
