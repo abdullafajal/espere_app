@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../utils/app_toast.dart';
 import '../theme/app_theme.dart';
 import '../widgets/espere_input.dart';
+import '../widgets/legal_links.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/sync_service.dart';
@@ -340,6 +341,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    const LegalLinks(),
                   ],
                 ),
               ),

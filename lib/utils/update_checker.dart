@@ -4,12 +4,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../widgets/app_update_dialog.dart';
 
+/// Tells website installs about a newer APK. Installs from Google Play get updates only from
+/// Play (its rules don't allow anything else), so there this does nothing at all.
 class UpdateChecker {
+  static const playPackage = 'in.espere.app';
+
   static const String _skippedVersionKey = 'skipped_update_version_code';
 
   static Future<void> check(BuildContext context) async {
     try {
       final packageInfo = await PackageInfo.fromPlatform();
+      if (packageInfo.packageName == playPackage) return;
       final currentBuildNumber = int.tryParse(packageInfo.buildNumber) ?? 0;
 
       final result = await ApiService.checkAppVersion();

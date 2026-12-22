@@ -280,6 +280,10 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Play builds: the "Build Play bundle" workflow (`.github/workflows/build-aab.yml`) makes the .aab,
   signed with the private upload key from repository secrets (`-P espere.play=true`). Never commit
   that key; `ci-test.keystore` is only for test and website APKs.
+- Play installs (`in.espere.app`) never show the update dialog or an APK link (`UpdateChecker` stops at
+  the package name, even for a required update); only website installs do.
+- Privacy Policy and Terms (`lib/widgets/legal_links.dart`) are in Settings → About and under the login
+  and register forms. Keep them there: Play checks.
 - App id: Play builds are `in.espere.app` (Play doesn't take `com.example`); website and test APKs
   stay `com.example.espere_app` so website installs keep updating. The code's package (namespace,
   Kotlin, channel names, icon aliases) stays `com.example.espere_app`: never build a component name
