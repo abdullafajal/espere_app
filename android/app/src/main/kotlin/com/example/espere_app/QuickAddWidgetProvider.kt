@@ -442,8 +442,9 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
 
             val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-            val token = flutterPrefs.getString("flutter.auth_token", null) ?: return
-            if (token.isEmpty()) return
+            // The token is kept encrypted (SecureToken); without it the entry stays queued and the
+            // app sends it when it next opens.
+            val token = com.example.espere_app.auth.SecureToken.read(context) ?: return
 
             val baseUrl = flutterPrefs.getString("flutter.base_url", "https://montra.pythonanywhere.com") ?: "https://montra.pythonanywhere.com"
 

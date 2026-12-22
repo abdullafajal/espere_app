@@ -286,6 +286,15 @@ the app must look and behave the same everywhere. Read this before touching UI.
   from `context.packageName` + class (use the namespace). Firebase needs an Android app for each id
   (`google-services_copy.json` holds both).
 
+### Login token
+- `AuthService` keeps the token in flutter_secure_storage (Android Keystore), never in plain
+  SharedPreferences. Older installs' `auth_token` pref is moved on start (`AuthService.migrate()` in
+  `main`, and again from `getToken`); the old copy is deleted only after the new one reads back.
+  Read/write failures never crash: they read as signed out (or fall back to the old copy).
+- Native code can't read flutter_secure_storage: the reminders read the plain `logged_in` flag, and
+  the Quick Add widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
+  key, written through the `secure_token` channel). All of these files are left out of backups.
+
 ## Checks before every push
 1. `flutter analyze` — no errors.
 2. `flutter test` — all pass (unit tests in `test/`).

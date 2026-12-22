@@ -153,7 +153,10 @@ object DailyReminder {
     fun fire(context: Context, slot: String, reschedule: Boolean = true) {
         try {
             val p = prefs(context)
-            val loggedIn = !p.getString("flutter.auth_token", null).isNullOrEmpty()
+            // The token itself is in secure storage; Flutter keeps this plain yes/no next to it.
+            // (Older installs that haven't opened the app since still have the old plain token.)
+            val loggedIn = p.getBoolean("flutter.logged_in", false) ||
+                !p.getString("flutter.auth_token", null).isNullOrEmpty()
             if (loggedIn && minutesFor(context, slot) >= 0 || !reschedule) {
                 val (title, body) = message(context, slot)
                 addToInbox(context, title, body, slot)

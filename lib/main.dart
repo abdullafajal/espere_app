@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'services/auth_service.dart';
 import 'services/home_layout_sync.dart';
 import 'theme/motion.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,10 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // The login token moved to secure storage: bring an older install's token across first,
+  // before anything asks for it, so nobody is logged out.
+  await AuthService.migrate();
 
   // Initialize connectivity monitoring
   await ConnectivityService.init();
