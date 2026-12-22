@@ -7,19 +7,67 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1057401697979:android:PLACEHOLDER",
+        "mobilesdk_app_id": "1:1057401697979:android:d705740bf15155a2b6db9e",
         "android_client_info": {
           "package_name": "com.example.espere_app"
         }
       },
+      "oauth_client": [
+        {
+          "client_id": "1057401697979-2l3eenp68ajvi43p6tprc2cd96l6kdc3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.espere_app",
+            "certificate_hash": "cbf4d4f2adeddffeec5816893d8012a9b922f313"
+          }
+        },
+        {
+          "client_id": "1057401697979-6vf6j5fu21ufaiqqh5tfj36l4na40a89.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyAtqLpDR6tOvGDVDAqWNxgGE08AcX9jskg"
+          "current_key": "AIzaSyD1ssufYWsppx2JRJAxR6sDFSO2sBpBXcU"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1057401697979-6vf6j5fu21ufaiqqh5tfj36l4na40a89.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1057401697979:android:7a74647f1f33dd67b6db9e",
+        "android_client_info": {
+          "package_name": "in.espere.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1057401697979-6vf6j5fu21ufaiqqh5tfj36l4na40a89.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD1ssufYWsppx2JRJAxR6sDFSO2sBpBXcU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1057401697979-6vf6j5fu21ufaiqqh5tfj36l4na40a89.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
