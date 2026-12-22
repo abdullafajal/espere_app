@@ -50,6 +50,12 @@ android {
     // -P espere.ciSigning=false to sign with the local debug key instead.
     // The key is in the repository: never use it as the Play Store upload key.
     val ciSigning = (project.findProperty("espere.ciSigning") as String?)?.toBoolean() ?: true
+    // Google Play builds (`flutter build appbundle -P espere.play=true`) are signed with the
+    // private upload key instead. It never lives in the repository: the "Build Play bundle"
+    // workflow writes it from the UPLOAD_KEYSTORE_BASE64 secret, with its passwords from
+    // UPLOAD_STORE_PASSWORD / UPLOAD_KEY_PASSWORD / UPLOAD_KEY_ALIAS (env variables here).
+    val playSigning = (project.findProperty("espere.play") as String?)?.toBoolean() ?: false
+    val uploadStore = System.getenv("UPLOAD_KEYSTORE_PATH")
     signingConfigs {
         create("ciTest") {
             storeFile = file("ci-test.keystore")
@@ -57,13 +63,25 @@ android {
             keyAlias = "ci-test"
             keyPassword = "espere-ci-test"
         }
+        if (playSigning) {
+            create("upload") {
+                storeFile = file(uploadStore ?: error("UPLOAD_KEYSTORE_PATH is not set (Play build)."))
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName(if (ciSigning) "ciTest" else "debug")
+            signingConfig = signingConfigs.getByName(
+                when {
+                    playSigning -> "upload"
+                    ciSigning -> "ciTest"
+                    else -> "debug"
+                }
+            )
         }
     }
 }

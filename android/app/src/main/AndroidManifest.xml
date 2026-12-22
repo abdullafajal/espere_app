@@ -1,20 +1,21 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"/>
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29"/>
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission
         android:name="android.permission.VIBRATE"/>
     <!-- Daily reminders that run on the phone (morning / night, set in Settings) -->
+    <!-- No storage permissions: exports are shared from the app's own folder, photos come from
+         the system photo picker. Removed even if a plugin asks for them (Play restricts these). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
-    <!-- Reminders at the exact minute. USE_EXACT_ALARM is granted at install on Android 13+,
-         so nobody has to turn on "Alarms & reminders". SCHEDULE_EXACT_ALARM covers Android 12. -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <!-- Reminders at the exact minute when the person allows "Alarms & reminders" (Settings →
+         Allow on-time reminders); otherwise they come a little late. USE_EXACT_ALARM is only for
+         alarm-clock and calendar apps on Google Play, so it is not used. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <!-- "Save where I spend": the place of an expense, read once while adding it (never in the background). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>

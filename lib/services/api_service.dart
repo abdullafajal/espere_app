@@ -1320,6 +1320,24 @@ class ApiService {
     }
   }
 
+  /// Asks the server to delete the account: signed out everywhere, deleted 30 days later
+  /// unless the person signs in again before then. Data: `delete_on` (ISO date).
+  static Future<ApiResult<Map<String, dynamic>>> deleteAccount() async {
+    try {
+      final url = await _url('/api/account/delete/');
+      final response = await _Http.post(
+        Uri.parse(url),
+        headers: await _headers(),
+        body: jsonEncode({'confirm': 'DELETE'}),
+      );
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) return ApiResult(data: Map<String, dynamic>.from(data as Map));
+      return ApiResult(error: (data is Map ? data['error'] : null) ?? 'Could not delete the account.');
+    } catch (e) {
+      return ApiResult(error: 'You need the internet to delete your account.');
+    }
+  }
+
   /// Logout — notify backend and clear local token
   static Future<void> logout() async {
     try {
