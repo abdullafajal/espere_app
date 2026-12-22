@@ -28,6 +28,8 @@ import 'package:espere_app/widgets/spend_map.dart';
 import 'package:espere_app/screens/blocked_people_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:espere_app/screens/login_screen.dart';
+import 'package:espere_app/screens/register_screen.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -348,6 +350,11 @@ void main() {
           jsonEncode({'blocked': (friends['friends'] as List).take(2).toList()}), 200))));
   testWidgets('safety_settings', (t) => shot(t, 'safety_settings', const ProfileScreen(), scaffold: false,
       act: (t) => t.scrollUntilVisible(find.text('Delete account'), 300)));
+  testWidgets('legal_settings', (t) => shot(t, 'legal_settings', const ProfileScreen(), scaffold: false,
+      act: (t) => t.scrollUntilVisible(find.text('Log out'), 300)));
+  testWidgets('legal_login', (t) => shot(t, 'legal_login', const LoginScreen(), scaffold: false));
+  testWidgets('legal_register', (t) => shot(t, 'legal_register', const RegisterScreen(), scaffold: false,
+      act: (t) => t.scrollUntilVisible(find.text('Terms'), 300, scrollable: find.byType(Scrollable).first)));
   testWidgets('delete_account', (t) => shot(t, 'delete_account', const ProfileScreen(), scaffold: false, act: (t) async {
         await t.scrollUntilVisible(find.text('Delete account'), 300);
         await t.tap(find.text('Delete account'));

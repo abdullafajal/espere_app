@@ -36,6 +36,7 @@ import '../services/places.dart';
 import '../widgets/spend_map.dart';
 import '../services/app_icon_service.dart';
 import '../widgets/espere_input.dart';
+import '../widgets/legal_links.dart';
 import '../utils/app_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1253,6 +1254,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               label: 'Delete account',
                               hint: 'Deleted 30 days after you ask. Sign in before then to keep it',
                               onTap: _deleteAccount,
+                            ),
+                          ]),
+                          _group('About', [
+                            _row(
+                              icon: Icons.privacy_tip_rounded,
+                              label: 'Privacy Policy',
+                              hint: 'What Espere saves and who can see it',
+                              onTap: () => openLegalPage(context, privacyPolicyUrl),
+                            ),
+                            _row(
+                              icon: Icons.description_rounded,
+                              label: 'Terms',
+                              hint: 'The rules for using Espere',
+                              onTap: () => openLegalPage(context, termsUrl),
                             ),
                           ]),
                           const SizedBox(height: 16),
