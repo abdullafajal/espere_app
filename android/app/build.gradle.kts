@@ -13,6 +13,11 @@ plugins {
 // Play Store builds, debug and `flutter run` keep the feature (default: true).
 val autoTrackEnabled = (project.findProperty("espere.autoTrack") as String?)?.toBoolean() ?: true
 
+// Google Play builds (`-P espere.play=true`): the app id is in.espere.app (Play does not take
+// com.example ids) and they are signed with the private upload key. Website and test APKs keep
+// com.example.espere_app, so phones that installed Espere from the website keep updating.
+val playBuild = (project.findProperty("espere.play") as String?)?.toBoolean() ?: false
+
 android {
     namespace = "com.example.espere_app"
     compileSdk = flutter.compileSdkVersion
@@ -28,8 +33,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.espere_app"
+        // The code's package (namespace) stays com.example.espere_app; only the id people install changes.
+        applicationId = if (playBuild) "in.espere.app" else "com.example.espere_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -54,7 +59,7 @@ android {
     // private upload key instead. It never lives in the repository: the "Build Play bundle"
     // workflow writes it from the UPLOAD_KEYSTORE_BASE64 secret, with its passwords from
     // UPLOAD_STORE_PASSWORD / UPLOAD_KEY_PASSWORD / UPLOAD_KEY_ALIAS (env variables here).
-    val playSigning = (project.findProperty("espere.play") as String?)?.toBoolean() ?: false
+    val playSigning = playBuild
     val uploadStore = System.getenv("UPLOAD_KEYSTORE_PATH")
     signingConfigs {
         create("ciTest") {
