@@ -35,16 +35,44 @@ jobs:
             cp android/app/google-services_copy.json android/app/google-services.json
           fi
 
+      # Spaces and line breaks picked up while pasting the secrets are dropped, then the key is
+      # opened once, so a wrong secret says which one instead of failing 8 minutes later.
       - name: Upload key
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: |
-          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
-            echo "::error::Add the UPLOAD_KEYSTORE_BASE64 secret (Settings → Secrets and variables → Actions)."
+          for v in UPLOAD_KEYSTORE_BASE64 UPLOAD_STORE_PASSWORD UPLOAD_KEY_ALIAS UPLOAD_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then
+              echo "::error::The $v secret is missing (Settings → Secrets and variables → Actions)."
+              exit 1
+            fi
+          done
+          clean() { printf '%s' "$1" | tr -d ' \r\n\t'; }
+          if ! clean "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks" 2>/dev/null; then
+            echo "::error::UPLOAD_KEYSTORE_BASE64 is not valid base64: paste the whole text of upload.jks.base64 again."
             exit 1
           fi
-          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-          echo "UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          echo "Keystore: $(stat -c %s "$RUNNER_TEMP/upload.jks") bytes (the right one is 2664)."
+          STORE=$(clean "$UPLOAD_STORE_PASSWORD"); ALIAS=$(clean "$UPLOAD_KEY_ALIAS"); KEYPW=$(clean "$UPLOAD_KEY_PASSWORD")
+          echo "::add-mask::$STORE"; echo "::add-mask::$KEYPW"
+          if ! keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE" > /dev/null 2>&1; then
+            echo "::error::The keystore does not open: UPLOAD_STORE_PASSWORD is wrong, or UPLOAD_KEYSTORE_BASE64 was pasted only in part (size above should be 2664)."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$STORE" -alias "$ALIAS" > /dev/null 2>&1; then
+            echo "::error::No key named '$ALIAS' in the keystore: UPLOAD_KEY_ALIAS should be: upload"
+            exit 1
+          fi
+          {
+            echo "UPLOAD_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks"
+            echo "UPLOAD_STORE_PASSWORD=$STORE"
+            echo "UPLOAD_KEY_ALIAS=$ALIAS"
+            echo "UPLOAD_KEY_PASSWORD=$KEYPW"
+          } >> "$GITHUB_ENV"
+          echo "Upload key opens fine."
 
       - run: flutter pub get
 
@@ -53,10 +81,6 @@ jobs:
 
       # Full app (auto-track included): Play Store installs are not blocked by Play Protect.
       - name: Build app bundle
-        env:
-          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
-          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: flutter build appbundle --release -P espere.play=true
 
       - uses: actions/upload-artifact@v4
