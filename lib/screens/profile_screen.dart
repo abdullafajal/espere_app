@@ -23,6 +23,7 @@ import '../utils/avatar_cache.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
+import 'blocked_people_screen.dart';
 import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
@@ -1234,6 +1235,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               label: 'Change password',
                               hint: _user?.email,
                               onTap: _showChangePasswordDialog,
+                            ),
+                            _row(
+                              icon: Icons.block_rounded,
+                              label: 'Blocked people',
+                              hint: 'See who you blocked, or unblock them',
+                              onTap: () {
+                                AppHaptics.tap();
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const BlockedPeopleScreen()),
+                                );
+                              },
                             ),
                             _row(
                               icon: Icons.person_remove_rounded,

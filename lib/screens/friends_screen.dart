@@ -12,6 +12,8 @@ import '../services/api_service.dart';
 import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/safety_sheets.dart';
+import '../widgets/spring_menu.dart';
 import '../widgets/user_avatar.dart';
 import 'split_group_detail_screen.dart';
 import '../widgets/icon_color_picker.dart';
@@ -103,6 +105,18 @@ class FriendsScreenState extends State<FriendsScreen> with SingleTickerProviderS
       AppToast.error(context, res.error ?? 'Failed to remove friend.');
       _loadData(); // Refresh to restore UI
     }
+  }
+
+  Future<void> _friendSafety(GlobalKey<ThanosSnapWidgetState> snapKey, String picked, Map<String, dynamic> f) async {
+    final person = Person.of(f);
+    if (person == null || !await handleSafetyMenu(context, picked, person) || !mounted) return;
+    await snapKey.currentState?.startSnap();
+    if (!mounted) return;
+    setState(() {
+      _friends.removeWhere((x) => x['id'] == person.id);
+      _selectedFriendIds.remove(person.id);
+    });
+    _loadData();
   }
 
   void _inviteFriend() {
@@ -626,6 +640,7 @@ class FriendsScreenState extends State<FriendsScreen> with SingleTickerProviderS
                         _selectedFriendIds.remove(fid);
                     });
                   },
+                  onSafety: (v) => _friendSafety(snapKey, v, f),
                   onRemove: () {
                     _removeFriend(snapKey, fid, f['display_name'] ?? f['username'] ?? 'Friend');
                   },
@@ -709,6 +724,12 @@ class FriendsScreenState extends State<FriendsScreen> with SingleTickerProviderS
     );
   }
 
+  /// Report or block from the requests sheet: it closes first, since its list is out of date after.
+  Future<void> _safetyFromRequests(String picked, Person person, {int? groupId}) async {
+    Navigator.pop(context);
+    if (await handleSafetyMenu(context, picked, person, groupId: groupId)) _loadData();
+  }
+
   Widget _buildInviteCard(Map<String, dynamic> inv, bool isReceived) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -745,6 +766,13 @@ class FriendsScreenState extends State<FriendsScreen> with SingleTickerProviderS
                   ],
                 ),
               ),
+              if (inv['invited_by_id'] is int)
+                SpringMenuButton<String>(
+                  tooltip: 'Report or block ${inv['invited_by']}',
+                  items: safetyMenuItems(),
+                  onSelected: (v) => _safetyFromRequests(
+                      v, Person(inv['invited_by_id'] as int, '${inv['invited_by']}'), groupId: inv['group_id'] as int?),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -800,6 +828,12 @@ class FriendsScreenState extends State<FriendsScreen> with SingleTickerProviderS
             ),
           ),
           if (isReceived) ...[
+            if (Person.of(u) case final p?)
+              SpringMenuButton<String>(
+                tooltip: 'Report or block ${p.name}',
+                items: safetyMenuItems(),
+                onSelected: (v) => _safetyFromRequests(v, p),
+              ),
             IconButton(
               onPressed: () => _handleFriendAction(req['id'], 'reject'),
               icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20),
@@ -824,12 +858,14 @@ class _FriendTile extends StatefulWidget {
   final bool isSelected;
   final ValueChanged<bool> onSelectChanged;
   final VoidCallback onRemove;
+  final ValueChanged<String> onSafety;
 
   const _FriendTile({
     required this.friendData,
     required this.isSelected,
     required this.onSelectChanged,
     required this.onRemove,
+    required this.onSafety,
   });
 
   @override
@@ -845,7 +881,7 @@ class _FriendTileState extends State<_FriendTile> {
     Widget card = GestureDetector(
       onTap: () => widget.onSelectChanged(!widget.isSelected),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
         decoration: const BoxDecoration(color: AppColors.card),
         child: Row(
           children: [
@@ -876,6 +912,11 @@ class _FriendTileState extends State<_FriendTile> {
               ),
               alignment: Alignment.center,
               child: widget.isSelected ? Icon(Icons.check_rounded, size: 18, color: AppColors.accent) : null,
+            ),
+            SpringMenuButton<String>(
+              tooltip: 'Options for ${f['display_name'] ?? f['username']}',
+              items: safetyMenuItems(),
+              onSelected: widget.onSafety,
             ),
           ],
         ),

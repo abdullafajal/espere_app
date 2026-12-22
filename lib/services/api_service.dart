@@ -1267,6 +1267,70 @@ class ApiService {
     }
   }
 
+  /// People you blocked.
+  static Future<ApiResult<List<Map<String, dynamic>>>> getBlockedUsers() async {
+    try {
+      final url = await _url('/api/split/blocks/');
+      final response = await _Http.get(Uri.parse(url), headers: await _headers());
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return ApiResult(data: List<Map<String, dynamic>>.from(data['blocked']));
+      }
+      return ApiResult(error: data['error'] ?? 'Could not load the list.');
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
+  static Future<ApiResult<void>> blockUser(int userId) async {
+    try {
+      final url = await _url('/api/split/blocks/');
+      final response = await _Http.post(
+        Uri.parse(url),
+        headers: await _headers(),
+        body: jsonEncode({'user_id': userId}),
+      );
+      if (response.statusCode == 200) return ApiResult(data: null);
+      return ApiResult(error: jsonDecode(response.body)['error'] ?? 'Could not block.');
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
+  static Future<ApiResult<void>> unblockUser(int userId) async {
+    try {
+      final url = await _url('/api/split/blocks/$userId/');
+      final response = await _Http.delete(Uri.parse(url), headers: await _headers());
+      if (response.statusCode == 200) return ApiResult(data: null);
+      return ApiResult(error: jsonDecode(response.body)['error'] ?? 'Could not unblock.');
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
+  /// Report someone; [reason] is one of the server's codes. [block] also blocks them.
+  static Future<ApiResult<void>> reportUser(int userId,
+      {required String reason, String note = '', int? groupId, bool block = false}) async {
+    try {
+      final url = await _url('/api/split/reports/');
+      final response = await _Http.post(
+        Uri.parse(url),
+        headers: await _headers(),
+        body: jsonEncode({
+          'user_id': userId,
+          'reason': reason,
+          'note': note,
+          if (groupId != null) 'group_id': groupId,
+          'block': block,
+        }),
+      );
+      if (response.statusCode == 201) return ApiResult(data: null);
+      return ApiResult(error: jsonDecode(response.body)['error'] ?? 'Could not send the report.');
+    } catch (e) {
+      return ApiResult(error: 'Connection error.');
+    }
+  }
+
   /// Get pending group invitations
   static Future<ApiResult<List<Map<String, dynamic>>>> getGroupInvitations() async {
     try {

@@ -25,6 +25,9 @@ import 'package:espere_app/services/home_layout.dart';
 import 'package:espere_app/widgets/home_customise.dart';
 import 'package:espere_app/widgets/home_tiles.dart';
 import 'package:espere_app/widgets/spend_map.dart';
+import 'package:espere_app/screens/blocked_people_screen.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'preview_harness.dart';
 
 void main() {
@@ -319,6 +322,32 @@ void main() {
         // Held while editing, the card is picked up and moved up past the cards above it.
         expect(t.getCenter(find.text('Recent').first).dy, lessThan(from.dy - 200));
       }));
+  Future<void> open(WidgetTester t, String who, String item) async {
+    await t.tap(find.byTooltip('Options for $who'));
+    await t.pumpAndSettle();
+    if (item.isEmpty) return;
+    await t.tap(find.text(item));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('safety_menu', (t) => shot(t, 'safety_menu', FriendsScreen(onBack: () {}), scaffold: false,
+      act: (t) => open(t, 'Talib', '')));
+  testWidgets('safety_block', (t) => shot(t, 'safety_block', FriendsScreen(onBack: () {}), scaffold: false,
+      act: (t) => open(t, 'Talib', 'Block')));
+  testWidgets('safety_report', (t) => shot(t, 'safety_report', FriendsScreen(onBack: () {}), scaffold: false,
+          act: (t) async {
+        await open(t, 'Talib', 'Report');
+        await t.tap(find.text('Scam or fraud'));
+        await t.pumpAndSettle();
+      }));
+  testWidgets('safety_report_small', (t) => shot(t, 'safety_report_small', FriendsScreen(onBack: () {}),
+      scaffold: false, size: const Size(320, 568), textScale: 1.3, act: (t) => open(t, 'Talib', 'Report')));
+  testWidgets('safety_blocked', (t) => http.runWithClient(
+      () => shot(t, 'safety_blocked', const BlockedPeopleScreen(), scaffold: false),
+      () => MockClient((_) async => http.Response(
+          jsonEncode({'blocked': (friends['friends'] as List).take(2).toList()}), 200))));
+  testWidgets('safety_settings', (t) => shot(t, 'safety_settings', const ProfileScreen(), scaffold: false,
+      act: (t) => t.scrollUntilVisible(find.text('Delete account'), 300)));
   testWidgets('delete_account', (t) => shot(t, 'delete_account', const ProfileScreen(), scaffold: false, act: (t) async {
         await t.scrollUntilVisible(find.text('Delete account'), 300);
         await t.tap(find.text('Delete account'));

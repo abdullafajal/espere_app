@@ -17,6 +17,8 @@ import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
 import '../widgets/thanos_snap_widget.dart';
+import '../widgets/safety_sheets.dart';
+import '../widgets/spring_menu.dart';
 import '../widgets/user_avatar.dart';
 import 'split_group_detail_screen.dart';
 import 'friends_screen.dart';
@@ -128,6 +130,12 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
     }
   }
 
+  /// Report or block from the requests sheet: it closes first, since its list is out of date after.
+  Future<void> _safetyFromRequests(String picked, Person person, {int? groupId}) async {
+    Navigator.pop(context);
+    if (await handleSafetyMenu(context, picked, person, groupId: groupId)) _loadGroups();
+  }
+
   Widget _buildInviteCard(Map<String, dynamic> inv, bool isReceived) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -164,6 +172,13 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
                   ],
                 ),
               ),
+              if (inv['invited_by_id'] is int)
+                SpringMenuButton<String>(
+                  tooltip: 'Report or block ${inv['invited_by']}',
+                  items: safetyMenuItems(),
+                  onSelected: (v) => _safetyFromRequests(
+                      v, Person(inv['invited_by_id'] as int, '${inv['invited_by']}'), groupId: inv['group_id'] as int?),
+                ),
             ],
           ),
           const SizedBox(height: 16),
@@ -219,6 +234,12 @@ class SplitGroupsScreenState extends State<SplitGroupsScreen> {
             ),
           ),
           if (isReceived) ...[
+            if (Person.of(u) case final p?)
+              SpringMenuButton<String>(
+                tooltip: 'Report or block ${p.name}',
+                items: safetyMenuItems(),
+                onSelected: (v) => _safetyFromRequests(v, p),
+              ),
             IconButton(
               onPressed: () => _handleFriendAction(req['id'], 'reject'),
               icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20),

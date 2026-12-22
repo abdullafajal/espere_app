@@ -5,6 +5,7 @@ import '../theme/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
+import '../widgets/safety_sheets.dart';
 import '../widgets/spring_menu.dart';
 import '../widgets/spring_tabs.dart';
 import 'group_invite_screen.dart';
@@ -1235,9 +1236,12 @@ class _S extends State<SplitGroupDetailScreen> with SingleTickerProviderStateMix
                         : me
                         ? (b > 0 ? 'Gets back ${_money(b)}' : 'Owes ${_money(b.abs())}')
                         : (b > 0 ? 'Gets back ${_money(b)}' : 'Owes ${_money(b.abs())}');
+                final blocked = m['is_blocked'] == true;
+                final person = me ? null : Person.of(m);
                 final items = <SpringMenuItem<String>>[
-                  if (!me && b < -0.009) const SpringMenuItem('remind', Icons.notifications_rounded, 'Remind'),
+                  if (!me && !blocked && b < -0.009) const SpringMenuItem('remind', Icons.notifications_rounded, 'Remind'),
                   if (me) const SpringMenuItem('leave', Icons.logout_rounded, 'Leave group', destructive: true),
+                  if (person != null) ...safetyMenuItems(blocked: blocked),
                   if (!me && _isOwner)
                     const SpringMenuItem('remove', Icons.person_remove_rounded, 'Remove', destructive: true),
                 ];
@@ -1247,7 +1251,7 @@ class _S extends State<SplitGroupDetailScreen> with SingleTickerProviderStateMix
                   child: rowShell(
                     _face(m['id'], _nameOf(m), size: 38),
                     me ? 'You' : _nameOf(m),
-                    '${admin ? 'Admin · ' : ''}$money',
+                    '${blocked ? 'Blocked · ' : ''}${admin ? 'Admin · ' : ''}$money',
                     items.isEmpty
                         ? null
                         : SpringMenuButton<String>(
@@ -1255,6 +1259,7 @@ class _S extends State<SplitGroupDetailScreen> with SingleTickerProviderStateMix
                           items: items,
                           onSelected: (v) {
                             if (v == 'leave') _leaveGroup();
+                            if (person != null) _safety(v, person, blocked);
                             if (v == 'remind') _remind(m['id'], b.abs().toStringAsFixed(2));
                             if (v == 'remove') {
                               if (b.abs() >= 0.01) {
@@ -2066,6 +2071,11 @@ class _S extends State<SplitGroupDetailScreen> with SingleTickerProviderStateMix
         ],
       ),
     );
+  }
+
+  /// Report, block or unblock a member. The group and its balances stay as they are.
+  Future<void> _safety(String picked, Person person, bool blocked) async {
+    if (await handleSafetyMenu(context, picked, person, groupId: widget.groupId, blocked: blocked)) _load();
   }
 
   void _removeMember(Map<String, dynamic> member) async {
