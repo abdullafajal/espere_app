@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: keep auto-tracking data out of backups. -->
+<!-- Android 11 and older: keep auto-tracking data and the login token out of backups. -->
 <full-backup-content>
     <exclude domain="database" path="espere_auto.db" />
     <exclude domain="database" path="espere_auto.db-journal" />
     <exclude domain="database" path="espere_auto.db-wal" />
     <exclude domain="database" path="espere_auto.db-shm" />
     <exclude domain="sharedpref" path="auto_capture_config.xml" />
+    <!-- The login token (flutter_secure_storage and the widget's encrypted copy): its Keystore
+         key never leaves the phone, so a backup of it could not be read anyway. -->
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="espere_secure_token.xml" />
 </full-backup-content>
