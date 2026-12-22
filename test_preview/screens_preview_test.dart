@@ -10,6 +10,7 @@ import 'package:espere_app/screens/notifications_screen.dart';
 import 'package:espere_app/screens/group_invite_screen.dart';
 import 'package:espere_app/widgets/bottom_nav_bar.dart';
 import 'package:espere_app/screens/quick_add_screen.dart';
+import 'package:espere_app/screens/profile_screen.dart';
 import 'package:espere_app/services/places.dart';
 import 'package:espere_app/screens/transaction_list_screen.dart';
 import 'package:espere_app/services/receipt_service.dart';
@@ -317,6 +318,15 @@ void main() {
         }
         // Held while editing, the card is picked up and moved up past the cards above it.
         expect(t.getCenter(find.text('Recent').first).dy, lessThan(from.dy - 200));
+      }));
+  testWidgets('delete_account', (t) => shot(t, 'delete_account', const ProfileScreen(), scaffold: false, act: (t) async {
+        await t.scrollUntilVisible(find.text('Delete account'), 300);
+        await t.tap(find.text('Delete account'));
+        for (var k = 0; k < 6; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await t.enterText(find.byType(TextField).last, 'DELETE');
+        await t.pump(const Duration(milliseconds: 300));
       }));
   testWidgets('quick_add_saved', (t) => shot(t, 'quick_add_saved', const QuickAddScreen(), scaffold: false, act: (t) async {
         for (final k in ['2', '5', '0']) {

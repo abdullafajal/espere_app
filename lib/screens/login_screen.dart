@@ -59,12 +59,20 @@ class _LoginScreenState extends State<LoginScreen> {
       await SyncService.syncAll();
       if (!mounted) return;
       setState(() => _isLoading = false);
+      _welcomeBack(result.data);
       Navigator.pushReplacementNamed(context, '/home');
     } else {
       setState(() {
         _isLoading = false;
       });
       AppToast.error(context, result.error ?? 'Login failed');
+    }
+  }
+
+  /// Signed in within 30 days of asking to delete the account: the server cancelled it.
+  void _welcomeBack(Map<String, dynamic>? data) {
+    if (data?['deletion_cancelled'] == true) {
+      AppToast.success(context, 'Welcome back. Your account will not be deleted.');
     }
   }
 
@@ -115,6 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
         
         if (!mounted) return;
         setState(() => _isLoading = false);
+        _welcomeBack(data);
         Navigator.pushReplacementNamed(context, '/home');
       } else {
         setState(() {

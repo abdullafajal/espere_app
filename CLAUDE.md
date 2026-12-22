@@ -268,6 +268,19 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Any `TextStyle` used outside the theme (in `AnimatedDefaultTextStyle`, `TextPainter`,
   canvas text) must set `fontFamily: AppTheme.fontFamily`, or it falls back to another font.
 
+### Account and Google Play
+- Settings → Security → **Delete account** (`showDeleteAccountSheet`): says what goes, type DELETE,
+  `POST /api/account/delete/`. The server signs out every phone and deletes everything 30 days later
+  (montra `accounts/deletion.py`); signing in before then cancels it (the login answer has
+  `deletion_cancelled`, the app says "Welcome back. Your account will not be deleted."). The web page
+  for Play is espere.in/delete-account.html.
+- No storage permissions (exports are shared from the app's folder; photos via the picker) and no
+  `USE_EXACT_ALARM` (Play allows it only for alarm and calendar apps): reminders are exact only after
+  "Allow on-time reminders" (`SCHEDULE_EXACT_ALARM`).
+- Play builds: the "Build Play bundle" workflow (`.github/workflows/build-aab.yml`) makes the .aab,
+  signed with the private upload key from repository secrets (`-P espere.play=true`). Never commit
+  that key; `ci-test.keystore` is only for test and website APKs.
+
 ## Checks before every push
 1. `flutter analyze` — no errors.
 2. `flutter test` — all pass (unit tests in `test/`).

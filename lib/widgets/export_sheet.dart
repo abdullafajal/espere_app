@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../utils/app_toast.dart';
@@ -79,33 +78,11 @@ class _ExportSheetState extends State<ExportSheet> {
 
     if (result.isSuccess && result.data != null) {
       try {
-        String? finalPath;
+        // Saved in the app's own folder (no storage permission needed), then handed to the share
+        // sheet, where people can save it to Files / Drive or send it on.
         final fileName = 'espere_transactions_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.csv';
-        
-        if (Platform.isAndroid) {
-          var status = await Permission.storage.request();
-          
-          // On Android 11+ (SDK 30+), storage permission often returns denied even if we can write to app-specific dirs.
-          // To write to public /Download, we try MANAGE_EXTERNAL_STORAGE as a fallback.
-          if (status.isDenied) {
-            status = await Permission.manageExternalStorage.request();
-          }
-
-          if (status.isGranted) {
-            final dirs = await getExternalStorageDirectories(type: StorageDirectory.downloads);
-            if (dirs != null && dirs.isNotEmpty) {
-              finalPath = '${dirs.first.path}/$fileName';
-            } else {
-              // Direct path attempt if dirs is empty
-              finalPath = '/storage/emulated/0/Download/$fileName';
-            }
-          }
-        }
-        
-        if (finalPath == null) {
-          final directory = await getApplicationDocumentsDirectory();
-          finalPath = '${directory.path}/$fileName';
-        }
+        final directory = await getApplicationDocumentsDirectory();
+        final finalPath = '${directory.path}/$fileName';
 
         final file = File(finalPath);
         await file.writeAsString(result.data!);

@@ -5,7 +5,9 @@ library;
 import 'dart:io';
 
 import '../widgets/ui_kit.dart';
+import '../widgets/delete_account_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../services/home_layout.dart';
 import '../services/home_layout_sync.dart';
 import 'package:share_plus/share_plus.dart';
@@ -233,6 +235,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // The next person to log in gets their own Home from the server.
     await HomeLayout.clear();
     if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
+  }
+
+  /// Delete account: asks, then signs out here (the server already signed out every phone).
+  Future<void> _deleteAccount() async {
+    AppHaptics.tap();
+    final when = await showDeleteAccountSheet(context);
+    if (when == null || !mounted) return;
+    await AutoExpenseService.turnOffAndDeleteLocalData();
+    await AuthService.clearToken();
+    await CacheService.clearAll();
+    await HomeLayout.clear();
+    if (!mounted) return;
+    AppToast.info(
+      context,
+      'Your account will be deleted on ${DateFormat('d MMMM').format(when)}. Sign in before then to keep it.',
+    );
     Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
   }
 
@@ -1215,6 +1234,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               label: 'Change password',
                               hint: _user?.email,
                               onTap: _showChangePasswordDialog,
+                            ),
+                            _row(
+                              icon: Icons.person_remove_rounded,
+                              label: 'Delete account',
+                              hint: 'Deleted 30 days after you ask. Sign in before then to keep it',
+                              onTap: _deleteAccount,
                             ),
                           ]),
                           const SizedBox(height: 16),
