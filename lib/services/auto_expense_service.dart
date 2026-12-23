@@ -5,6 +5,9 @@
 /// SyncService.queueOperation). High-confidence payments are added; low-confidence ones go
 /// to the Review list. Off by default; enabled only after the Prominent Disclosure and the
 /// system Notification-access permission.
+///
+/// Every entry added this way carries an "Auto" tag until the person has looked at it on the
+/// "Added for you" screen ([entries], [markChecked]). Kept on this phone only.
 library;
 
 import 'dart:async';
@@ -12,6 +15,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/transaction.dart';
 import 'auto_capture_channel.dart';
 import 'auto_capture_store.dart';
 import 'auto_category_rules.dart';
@@ -44,7 +48,36 @@ class AutoTrackSettings {
 class ReviewItem {
   final String id;
   final AutoTxn txn;
-  const ReviewItem(this.id, this.txn);
+
+  /// An entry added by hand that looks like the same payment.
+  final TransactionModel? twin;
+  const ReviewItem(this.id, this.txn, {this.twin});
+}
+
+/// An entry Espere added by itself.
+class AutoEntry {
+  final TransactionModel txn;
+  final String? source;
+  final bool checked;
+
+  /// An entry added by hand that looks like the same payment.
+  final TransactionModel? twin;
+  const AutoEntry(this.txn, {this.source, this.checked = false, this.twin});
+}
+
+/// What the "Added for you" screen and Home's pill show.
+class AutoEntries {
+  /// Waiting for a look, newest first.
+  final List<AutoEntry> toCheck;
+
+  /// Payments Espere was not sure about: not added yet.
+  final List<ReviewItem> unsure;
+
+  /// Already looked at, newest first.
+  final List<AutoEntry> checked;
+  const AutoEntries({this.toCheck = const [], this.unsure = const [], this.checked = const []});
+
+  int get waiting => toCheck.length + unsure.length;
 }
 
 class AutoExpenseService {
@@ -76,11 +109,29 @@ class AutoExpenseService {
 
   static bool get isSupported => AutoCaptureChannel.isSupported;
 
+  /// Ids of the entries that carry the "Auto" tag: added by Espere, not checked yet.
+  static final ValueNotifier<Set<int>> tagged = ValueNotifier(const {});
+
+  /// The tags first (the lists listen to them), then everyone who shows the entries.
+  static Future<void> _changed() async {
+    await entries();
+    _changes.add(null);
+  }
+
+  @visibleForTesting
+  static void debugUse(AutoCaptureStore? store) {
+    _store = store;
+    _engine = store == null ? null : AutoDedupEngine(store, _sink);
+    _available = store == null ? null : true;
+    tagged.value = const {};
+  }
+
   static bool? _available;
 
   /// Android build that includes the notification listener. Website (sideloaded) APKs do not,
   /// because Play Protect blocks installing them otherwise; the feature is hidden there.
   static Future<bool> isAvailable() async {
+    if (_available != null) return _available!; // also set by debugUse, off Android
     if (!isSupported) return false;
     return _available ??= await AutoCaptureChannel.isAvailable();
   }
@@ -99,6 +150,17 @@ class AutoExpenseService {
     } else {
       await _pushConfig(enabled: false);
     }
+    await entries();
+  }
+
+  /// A payment came while the app was closed: Android started a small, invisible part of
+  /// Espere (see AutoCaptureBackground.kt) that adds it on the phone and stops again. Sending
+  /// it to the account waits until the app is open.
+  static Future<void> runInBackground() async {
+    if (!await isAvailable()) return;
+    SyncService.paused = true;
+    await drain();
+    await WidgetService.refreshAllWidgets();
   }
 
   /// The saved on/off state, read fresh from disk.
@@ -224,7 +286,7 @@ class AutoExpenseService {
     _eventsSub = null;
     final store = await _storeIfUsed();
     await store?.clearAll();
-    _changes.add(null);
+    await _changed();
   }
 
   static Future<AutoCaptureStore?> _storeIfUsed() async {
@@ -307,7 +369,7 @@ class AutoExpenseService {
 
     await AutoCaptureChannel.ackEvents(acked);
     if (added) _afterInsert();
-    if (added || reviewChanged) _changes.add(null);
+    if (added || reviewChanged) await _changed();
   }
 
   static void _afterInsert() {
@@ -348,12 +410,120 @@ class AutoExpenseService {
 
   /// The user edited an entry: if it was auto-tracked, remember its category for the payee.
   static Future<void> learnFromEdit({required int? txnId, required int? categoryId}) async {
-    if (txnId == null || categoryId == null) return;
+    if (txnId == null) return;
     final store = await _storeIfUsed();
     if (store == null) return;
+    // Changing an entry is looking at it.
+    if (tagged.value.contains(txnId)) await markChecked([txnId]);
+    if (categoryId == null) return;
     final payee = await store.payeeForTxn(txnId);
     if (payee == null || payee.isEmpty) return;
     await store.rememberCategory(payee, categoryId);
+  }
+
+  // ─── Entries to check ─────────────────────────────────────────────────────
+
+  /// Everything Espere added in the last 60 days, and what it was not sure about. Also
+  /// brings the "Auto" tags up to date.
+  static Future<AutoEntries> entries() async {
+    final store = await _storeIfUsed();
+    if (store == null) {
+      if (tagged.value.isNotEmpty) tagged.value = const {};
+      return const AutoEntries();
+    }
+    final rows = await store.entries();
+    final txns = <int, TransactionModel>{};
+    for (final t in await _sink.cachedTransactions()) {
+      final m = TransactionModel.fromJson(t);
+      txns[m.id] = m;
+    }
+    final autoIds = {for (final r in rows) r.txnId};
+    final free = <TransactionModel>[];
+    if (rows.any((r) => !r.checked && !r.twinOk) || (await store.reviews()).isNotEmpty) {
+      final linked = await store.linkedManualIds();
+      free.addAll(txns.values.where((t) => !autoIds.contains(t.id) && !linked.contains(t.id)));
+    }
+    // A hand-added entry can be the double of one payment only.
+    TransactionModel? twinOf(double amount, String type, DateTime time) {
+      final t = _nearest(free, amount, type, time);
+      if (t != null) free.remove(t);
+      return t;
+    }
+
+    final toCheck = <AutoEntry>[], checked = <AutoEntry>[];
+    for (final r in rows) {
+      final t = txns[SyncService.transactionIdRemap[r.txnId] ?? r.txnId];
+      if (t == null) continue;
+      if (r.checked) {
+        checked.add(AutoEntry(t, source: r.source, checked: true));
+      } else {
+        toCheck.add(AutoEntry(t,
+            source: r.source,
+            twin: r.twinOk ? null : twinOf(double.tryParse(t.amount) ?? 0, t.type, t.date)));
+      }
+    }
+    int byDate(AutoEntry a, AutoEntry b) => b.txn.date.compareTo(a.txn.date);
+    toCheck.sort(byDate);
+    checked.sort(byDate);
+    final unsure = [
+      for (final m in await store.reviews())
+        () {
+          final txn = AutoTxn.fromJson(m);
+          return ReviewItem(m['review_id'] as String, txn, twin: twinOf(txn.amount, txn.type, txn.time));
+        }(),
+    ];
+    final ids = {for (final e in toCheck) e.txn.id};
+    // A screen can still hold an entry's temporary id for a moment after it synced.
+    SyncService.transactionIdRemap.forEach((from, to) {
+      if (ids.contains(to)) ids.add(from);
+    });
+    if (!setEquals(ids, tagged.value)) tagged.value = ids;
+    return AutoEntries(toCheck: toCheck, unsure: unsure, checked: checked);
+  }
+
+  static TransactionModel? _nearest(
+      Iterable<TransactionModel> txns, double amount, String type, DateTime time) {
+    TransactionModel? best;
+    Duration? gap;
+    for (final t in txns) {
+      if (t.type != type || ((double.tryParse(t.amount) ?? -1) - amount).abs() > 0.005) continue;
+      final d = t.date.difference(time).abs();
+      if (d > AutoDedupEngine.doubleWindow || (gap != null && d >= gap)) continue;
+      best = t;
+      gap = d;
+    }
+    return best;
+  }
+
+  /// The person is about to add [amount] by hand: the payment Espere already added that
+  /// looks the same (same amount and kind, within two hours), if any.
+  static Future<AutoEntry?> findDouble({required double amount, required String type, DateTime? when}) async {
+    final all = await entries();
+    final list = [...all.toCheck, ...all.checked];
+    final t = _nearest(list.map((e) => e.txn), amount, type, when ?? DateTime.now());
+    return t == null ? null : list.firstWhere((e) => identical(e.txn, t));
+  }
+
+  /// Looked at: the "Auto" tag goes away.
+  static Future<void> markChecked(Iterable<int> txnIds) async {
+    final store = await _storeIfUsed();
+    if (store == null) return;
+    await store.markChecked([for (final id in txnIds) SyncService.transactionIdRemap[id] ?? id]);
+    await _changed();
+  }
+
+  /// The id an entry has now, from the temporary one it was added with (the notification only
+  /// knows that one, and the app may have been closed since it synced).
+  static Future<int> currentId(int localId) async =>
+      SyncService.transactionIdRemap[localId] ??
+      (await (await _storeIfUsed())?.txnIdOf(localId)) ??
+      localId;
+
+  /// "Different payment": don't ask about this one again.
+  static Future<void> notADouble(int txnId) async {
+    final store = await _storeIfUsed();
+    await store?.setTwinOk(SyncService.transactionIdRemap[txnId] ?? txnId);
+    await _changed();
   }
 
   // ─── Review list ──────────────────────────────────────────────────────────
@@ -375,13 +545,13 @@ class AutoExpenseService {
       await _store?.rememberCategory(txn.payee!, categoryId);
     }
     _afterInsert();
-    _changes.add(null);
+    await _changed();
   }
 
   static Future<void> discardReview(ReviewItem item) async {
     final engine = await _getEngine();
     await engine.discardReview(item.id);
-    _changes.add(null);
+    await _changed();
   }
 
   static Future<List<Map<String, dynamic>>> categoriesFor(String type) async =>
@@ -393,11 +563,13 @@ class AutoExpenseService {
     if (_removingOwnEntry) return; // the engine already marked it
     if (await _storeIfUsed() == null) return;
     await (await _getEngine()).markDeleted(id);
+    if (tagged.value.contains(id)) tagged.value = {...tagged.value}..remove(id);
   }
 
   static Future<void> onTransactionIdChanged(int oldId, int newId) async {
     if (await _storeIfUsed() == null) return;
     await (await _getEngine()).remap(oldId, newId);
+    if (tagged.value.contains(oldId)) tagged.value = {...tagged.value, newId};
   }
 }
 
@@ -490,6 +662,7 @@ class _AppSink implements AutoTxnSink {
       await AutoCaptureChannel.showAddedNotification(
         title: '$symbol$amount $verb',
         body: '${txn.payee ?? txn.sourceApp} · Tap to edit',
+        entryId: txn.localId,
       );
     }
   }

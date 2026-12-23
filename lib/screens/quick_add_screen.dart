@@ -31,6 +31,9 @@ import '../utils/icon_mapper.dart';
 import '../services/budget_service.dart';
 import '../widgets/keep_more_cards.dart';
 import '../widgets/ui_kit.dart';
+import '../services/auto_expense_service.dart';
+import '../widgets/auto_entries.dart';
+import '../widgets/slip_paint.dart';
 import '../widgets/when_sheet.dart';
 import '../widgets/added_flight.dart';
 import 'package:flutter/rendering.dart';
@@ -45,7 +48,11 @@ class QuickAddScreen extends StatefulWidget {
   /// Values read from a receipt, to check and save.
   final TransactionPrefill? prefill;
 
-  const QuickAddScreen({super.key, this.type = 'expense', this.editId, this.prefill});
+  /// After saving an edit the slip flies back onto its row; off where there is no row
+  /// (the "Added for you" screen).
+  final bool flight;
+
+  const QuickAddScreen({super.key, this.type = 'expense', this.editId, this.prefill, this.flight = true});
 
   /// Opens Quick add full screen. Resolves to true when something was added.
   static Future<bool> open(BuildContext context, {String type = 'expense'}) async {
@@ -54,9 +61,9 @@ class QuickAddScreen extends StatefulWidget {
   }
 
   /// Opens the transaction [id] for editing. Resolves to true when it was saved or deleted.
-  static Future<bool> edit(BuildContext context, int id) async {
+  static Future<bool> edit(BuildContext context, int id, {bool flight = true}) async {
     final saved = await Navigator.of(context).push<bool>(
-      _QuickAddRoute((_) => QuickAddScreen(editId: id)),
+      _QuickAddRoute((_) => QuickAddScreen(editId: id, flight: flight)),
     );
     return saved == true;
   }
@@ -109,6 +116,12 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   bool get _isEdit => widget.editId != null;
   TransactionModel? _old;
   int? _categoryId;
+
+  /// The person picked the category (it did not just start on the most used one).
+  bool _categoryPicked = false;
+
+  /// Editing an entry Espere added by itself that was not checked yet.
+  bool _autoAdded = false;
 
   /// Where this expense is being added ("Save where I spend"), shown as a banner under the
   /// chips. [_placeTouched]: the person took it off (or an edit changed it).
@@ -188,6 +201,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       final p = widget.prefill;
       if (old != null) {
         _old = old;
+        _autoAdded = AutoExpenseService.tagged.value.contains(old.id);
         _amount = _trim(double.tryParse(old.amount) ?? 0);
         _date = old.date.toLocal();
         _method = old.paymentMethod;
@@ -464,7 +478,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       await _stamp(hold: const Duration(milliseconds: 300));
       if (!mounted) return;
       // The slip flies back onto its row (Home / Activity), then the changed words dust in.
-      final from = _slipRect();
+      final from = widget.flight ? _slipRect() : null;
       if (from != null) {
         AddedFlight.start(
           context,
@@ -492,6 +506,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       AppToast.info(context, 'Type the amount first');
       return;
     }
+    _busy = true;
+    final same = await askIfDouble(context, amount: _value, type: _type, when: _date, symbol: _symbol);
+    _busy = false;
+    if (!mounted || same.cancelled) return;
+    if (same.keep != null) return _keepOne(same.keep!);
     if (_type == 'expense') {
       _busy = true;
       final go = await confirmSpendAfterDone(context, amount: _value, symbol: _symbol, date: _date);
@@ -530,6 +549,38 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       }
       final route = ModalRoute.of(context);
       if (route is _QuickAddRoute) route.fadeOut = true;
+      Navigator.of(context).pop(true);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// "Same payment, keep one": what was typed here goes onto the entry Espere already added.
+  Future<void> _keepOne(TransactionModel entry) async {
+    _busy = true;
+    AppHaptics.confirm();
+    try {
+      final note = _note.trim();
+      final picked = _categoryPicked ? _categories.where((c) => c.id == _categoryId).firstOrNull : null;
+      final category = picked ?? (entry.category.id == 0 ? null : entry.category);
+      final place = _type == 'expense' && _place != null && !entry.hasPlace ? _place!.toJson() : null;
+      if (note.isNotEmpty || picked != null || place != null) {
+        await TransactionStore.update(
+          old: entry,
+          amount: double.tryParse(entry.amount) ?? _value,
+          type: entry.type,
+          category: category,
+          date: entry.date,
+          paymentMethod: entry.paymentMethod,
+          notes: note.isNotEmpty ? note : entry.notes,
+          place: place,
+        );
+      }
+      await AutoExpenseService.markChecked([entry.id]);
+      if (!mounted) return;
+      await _stamp(hold: const Duration(milliseconds: 300));
+      if (!mounted) return;
+      AppToast.success(context, 'Kept as one entry');
       Navigator.of(context).pop(true);
     } finally {
       _busy = false;
@@ -995,7 +1046,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         : _fromBill
             ? 'FROM A BILL'
             : _isEdit
-                ? 'EDITING'
+                ? (_autoAdded ? 'ADDED FOR YOU' : 'EDITING')
                 : widget.prefill != null
                     ? 'CHECK AND SAVE'
                     : 'NEW ENTRY';
@@ -1062,7 +1113,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
               const SizedBox(height: 8),
-              const SizedBox(height: 2, child: CustomPaint(painter: _DotsPainter())),
+              const SizedBox(height: 2, child: CustomPaint(painter: SlipDots())),
               _categoryLine(),
               Container(height: 1, color: AppColors.darkCard),
               _whenLine(),
@@ -1071,7 +1122,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             ],
           ),
         ),
-        const SizedBox(height: 12, width: double.infinity, child: CustomPaint(painter: _EdgePainter())),
+        const SizedBox(height: 12, width: double.infinity, child: CustomPaint(painter: SlipEdge())),
       ],
     );
     return AnimatedBuilder(
@@ -1099,33 +1150,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             Positioned(
               right: 16,
               top: 40,
-              child: AnimatedBuilder(
-                animation: _stampC,
-                builder: (context, child) {
-                  final t = _stampC.value;
-                  final scale = t < 0.6
-                      ? 1.35 - 0.39 * AppMotion.easeOut.transform(t / 0.6)
-                      : 0.96 + 0.04 * AppMotion.easeOut.transform((t - 0.6) / 0.4);
-                  return Transform.rotate(
-                    angle: -0.24,
-                    child: Transform.scale(
-                      scale: scale,
-                      child: FadeTransition(opacity: AlwaysStoppedAnimation((t / 0.4).clamp(0.0, 1.0)), child: child),
-                    ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent,
-                    border: Border.all(color: AppColors.dark, width: 3),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: AppShadows.elevated,
-                  ),
-                  child: const Text('SAVED',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 2, color: AppColors.dark)),
-                ),
-              ),
+              child: SlipStamp('SAVED', animation: _stampC),
             ),
         ],
       ),
@@ -1529,6 +1554,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     AppHaptics.tap();
     setState(() {
       _categoryId = _categories[i].id;
+      _categoryPicked = true;
       if (_saved != null) _dismissSaved();
     });
     _revealCategory();
@@ -1782,50 +1808,6 @@ class _Saved {
   final String amount;
   final String text;
   const _Saved({required this.id, required this.amount, required this.text});
-}
-
-/// The dotted line under the amount, like a till slip.
-class _DotsPainter extends CustomPainter {
-  const _DotsPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = AppColors.darkCardRaised;
-    const step = 6.0;
-    for (var x = 1.0; x < size.width; x += step) {
-      canvas.drawCircle(Offset(x, size.height / 2), 1, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DotsPainter oldDelegate) => false;
-}
-
-/// The torn-off bottom edge of the slip: paper with half circles bitten out of it.
-class _EdgePainter extends CustomPainter {
-  const _EdgePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const r = 6.0;
-    const step = 16.0;
-    final path = Path()..moveTo(0, 0);
-    path.lineTo(size.width, 0);
-    path.lineTo(size.width, size.height - r);
-    // Scallops from right to left, so the edge ends where the paper started.
-    final n = (size.width / step).ceil();
-    final w = size.width / n;
-    for (var i = n - 1; i >= 0; i--) {
-      final cx = i * w + w / 2;
-      path.lineTo(cx + w / 2, size.height - r);
-      path.arcToPoint(Offset(cx - w / 2, size.height - r), radius: Radius.circular(w / 2), clockwise: true);
-    }
-    path.close();
-    canvas.drawPath(path, Paint()..color = AppColors.dark);
-  }
-
-  @override
-  bool shouldRepaint(_EdgePainter oldDelegate) => false;
 }
 
 /// Blinking caret next to the amount.

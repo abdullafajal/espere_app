@@ -14,8 +14,8 @@ UPI and bank payment notifications.
 | Prominent Disclosure before the permission | `lib/widgets/auto_track_disclosure.dart` is shown first. Android's Notification-access screen opens **only** after the user taps **Allow**. |
 | Minimal data | Allow-listed packages only. Other apps are dropped before their content is read. For SMS apps, only bank/UPI sender IDs (e.g. `VM-HDFCBK`) are read. WhatsApp chat messages are dropped. Ongoing, group-summary and progress notifications are ignored. |
 | On-device processing | Parsing happens in `lib/services/notification_parser.dart` on the phone. Raw text is never uploaded, never logged, and never stored outside the short-lived encrypted queue. |
-| What is synced | Only the parsed transaction (amount, type, category, date, payee as the note, payment method), through the existing SyncService queue. Auto entries look exactly like manual ones: no badge, and the note is just the payee name (never the reference number). |
-| Encryption at rest | The pending-event queue is AES-256-GCM encrypted with an Android Keystore key, kept in `noBackupFilesDir`, deleted as soon as Dart acknowledges each event, and auto-deleted after 24 h. |
+| What is synced | Only the parsed transaction (amount, type, category, date, payee as the note, payment method), through the existing SyncService queue. The "Auto" tag (entry not checked yet) stays on the phone and is not synced; the note is just the payee name (never the reference number). |
+| Encryption at rest | The pending-event queue is AES-256-GCM encrypted with an Android Keystore key, kept in `noBackupFilesDir`, deleted as soon as Dart acknowledges each event, and auto-deleted after 7 days. |
 | Backups | `espere_auto.db` (fingerprints, review list, payee categories) and `auto_capture_config.xml` are excluded in `res/xml/data_extraction_rules.xml` (Android 12+) and `res/xml/backup_rules.xml` (Android 11 and older). |
 | User control | Profile → Auto-track payments: per-app toggles, "Expenses only" / "Expenses + Income", and **Turn off & delete local data**, which wipes the queue, fingerprints, the Review list and remembered categories. Logout does the same. |
 
@@ -92,7 +92,8 @@ Record on a real device (30–60 s):
 ```
 NotificationListenerService (Kotlin)
   allow-list → SMS sender / WhatsApp filters → amount pre-check
-  → encrypted queue (≤24 h) ──EventChannel "new"──▶ AutoExpenseService.drain() (Dart)
+  → encrypted queue (≤7 days) ──▶ AutoExpenseService.drain() (Dart): in the open app (EventChannel
+    "new"), or in a short run without a screen when the app is closed (AutoCaptureBackground.kt)
       NotificationParser → AutoDedupEngine (sqflite, SHA-256 fingerprints, single async lock)
         HIGH (amount + type + ref, or 2 sources agree) → cache + SyncService.queueOperation
         LOW → Review list (user confirms or discards with one tap)

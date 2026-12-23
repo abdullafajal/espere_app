@@ -24,14 +24,32 @@ import 'services/connectivity_service.dart';
 import 'services/places.dart';
 import 'services/sync_service.dart';
 import 'services/deep_link_service.dart';
+import 'services/auto_capture_channel.dart';
 import 'services/auto_expense_service.dart';
 import 'services/receipt_service.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Started by Android without any screen when a payment notification arrives while the app is
+/// closed (AutoCaptureBackground.kt): adds the payment on the phone, then stops.
+@pragma('vm:entry-point')
+Future<void> autoCaptureBackground() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await AutoExpenseService.runInBackground();
+  } catch (e) {
+    debugPrint('[AutoCapture] background run failed: ${e.runtimeType}');
+  } finally {
+    await AutoCaptureChannel.backgroundDone();
+  }
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Opened while a payment is being added in the background: let that finish first.
+  await AutoCaptureChannel.waitForBackground();
 
   // The login token moved to secure storage: bring an older install's token across first,
   // before anything asks for it, so nobody is logged out.

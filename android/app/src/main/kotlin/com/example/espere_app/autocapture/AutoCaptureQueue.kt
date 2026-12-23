@@ -18,13 +18,13 @@ import javax.crypto.spec.GCMParameterSpec
  * - Kept in memory plus one encrypted, app-private file in noBackupFilesDir (never backed up).
  * - Encryption: AES-256-GCM with a non-exportable key in the Android Keystore (the same
  *   scheme androidx EncryptedFile uses; that library is deprecated, so it is done directly).
- * - Each event is deleted as soon as Dart acknowledges it; anything older than 24 hours is
+ * - Each event is deleted as soon as Dart acknowledges it; anything older than 7 days is
  *   dropped on every read/write. Raw text is never logged.
  */
 object AutoCaptureQueue {
     private const val KEY_ALIAS = "espere_auto_capture_v1"
     private const val MAX_EVENTS = 200
-    private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+    private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     private const val GCM_IV_BYTES = 12
     private const val GCM_TAG_BITS = 128
 
@@ -50,7 +50,7 @@ object AutoCaptureQueue {
     @Synchronized
     fun pending(context: Context): List<JSONObject> {
         val list = load(context)
-        save(context, list) // persists the 24h pruning
+        save(context, list) // persists the pruning by age
         return list.toList()
     }
 

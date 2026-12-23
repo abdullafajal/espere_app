@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../models/transaction.dart';
 import '../utils/icon_mapper.dart';
+import 'auto_entries.dart';
 import 'espere_swipe_action.dart';
 import 'morph_text.dart';
 import 'spring_menu.dart';
@@ -90,7 +91,15 @@ class TransactionTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MorphText(title, id: t.id, style: AppText.rowTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: MorphText(title,
+                              id: t.id, style: AppText.rowTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        AutoTag(t.id),
+                      ],
+                    ),
                     const SizedBox(height: 2),
                     MorphText(sub, id: t.id, style: AppText.rowSub, maxLines: 1, overflow: TextOverflow.ellipsis),
                     if (showPlace && t.hasPlace && t.place.trim().isNotEmpty) ...[

@@ -11,6 +11,11 @@ class AppNavigation {
   /// Set by [openTab]; consumed (and reset) by HomeScreen.
   static final ValueNotifier<int?> requestedTab = ValueNotifier<int?>(null);
 
+  /// An entry to open for editing (tap on "₹10 added to Food"); consumed by HomeScreen.
+  static final ValueNotifier<int?> requestedEntry = ValueNotifier<int?>(null);
+
+  static void openEntry(int id) => requestedEntry.value = id;
+
   static void openTab(int index) => requestedTab.value = index;
 
   /// Whether the floating nav bar is showing (it hides while scrolling down). Lists use

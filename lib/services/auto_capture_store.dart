@@ -110,6 +110,35 @@ class FingerprintRow {
       };
 }
 
+/// One entry Espere added by itself: has the person checked it yet?
+class AutoEntryRow {
+  final int txnId;
+
+  /// The app the payment came from ("Google Pay"), when known.
+  final String? source;
+  final int addedAt;
+  final bool checked;
+
+  /// The person said it is not the same payment as one they added by hand.
+  final bool twinOk;
+
+  const AutoEntryRow({
+    required this.txnId,
+    required this.addedAt,
+    this.source,
+    this.checked = false,
+    this.twinOk = false,
+  });
+
+  factory AutoEntryRow.fromMap(Map<String, Object?> m) => AutoEntryRow(
+        txnId: m['txn_id'] as int,
+        source: m['source'] as String?,
+        addedAt: m['added_at'] as int,
+        checked: m['checked'] == 1,
+        twinOk: m['twin_ok'] == 1,
+      );
+}
+
 class AutoCaptureStore {
   static const dbName = 'espere_auto.db';
 
@@ -124,11 +153,22 @@ class AutoCaptureStore {
     final p = path ?? '${await f.getDatabasesPath()}/$dbName';
     final db = await f.openDatabase(p,
         options: OpenDatabaseOptions(
-          version: 2,
+          version: 3,
           onCreate: (db, _) => _create(db),
           onUpgrade: (db, oldVersion, _) async {
             if (oldVersion < 2) {
               await db.execute('ALTER TABLE processed_fingerprints ADD COLUMN payee TEXT');
+            }
+            if (oldVersion < 3) {
+              await _createEntries(db);
+              // Entries added before there was a list to check: only the last few days are
+              // new, older ones count as checked (nobody wants 60 days of homework).
+              final cutoff = DateTime.now().subtract(const Duration(days: 3)).millisecondsSinceEpoch;
+              await db.execute('''
+                INSERT OR IGNORE INTO auto_entries (txn_id, source, added_at, checked, twin_ok)
+                SELECT txn_local_id, NULL, created_at, CASE WHEN created_at < $cutoff THEN 1 ELSE 0 END, 0
+                FROM processed_fingerprints
+                WHERE status = '${FpStatus.added}' AND amount_cents IS NOT NULL AND txn_local_id IS NOT NULL''');
             }
           },
         ));
@@ -164,7 +204,53 @@ class AutoCaptureStore {
         category_id INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )''');
+    await _createEntries(db);
   }
+
+  static Future<void> _createEntries(Database db) => db.execute('''
+      CREATE TABLE IF NOT EXISTS auto_entries (
+        txn_id INTEGER PRIMARY KEY,
+        source TEXT,
+        added_at INTEGER NOT NULL,
+        checked INTEGER NOT NULL DEFAULT 0,
+        twin_ok INTEGER NOT NULL DEFAULT 0
+      )''');
+
+  // ─── Entries added by Espere (the Auto tag, the list to check) ─────────────
+
+  Future<void> putEntry(AutoEntryRow e, {DatabaseExecutor? tx}) => (tx ?? db).insert(
+      'auto_entries',
+      {
+        'txn_id': e.txnId,
+        'source': e.source,
+        'added_at': e.addedAt,
+        'checked': e.checked ? 1 : 0,
+        'twin_ok': e.twinOk ? 1 : 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<List<AutoEntryRow>> entries() async =>
+      (await db.query('auto_entries', orderBy: 'added_at DESC')).map(AutoEntryRow.fromMap).toList();
+
+  Future<void> markChecked(Iterable<int> txnIds) async {
+    final batch = db.batch();
+    for (final id in txnIds) {
+      batch.update('auto_entries', {'checked': 1}, where: 'txn_id = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> setTwinOk(int txnId) =>
+      db.update('auto_entries', {'twin_ok': 1}, where: 'txn_id = ?', whereArgs: [txnId]);
+
+  /// Hand-added entries already matched to a payment (so not a double of another one).
+  Future<Set<int>> linkedManualIds() async => {
+        for (final r in await db.query('processed_fingerprints',
+            columns: ['txn_local_id'],
+            where: 'status = ? AND amount_cents IS NOT NULL AND txn_local_id IS NOT NULL',
+            whereArgs: [FpStatus.merged]))
+          r['txn_local_id'] as int,
+      };
 
   // ─── Fingerprints ─────────────────────────────────────────────────────────
 
@@ -203,9 +289,13 @@ class AutoCaptureStore {
           .map(FingerprintRow.fromMap)
           .toList();
 
-  Future<void> setStatusForTxn(int txnLocalId, String status, {DatabaseExecutor? tx}) =>
-      (tx ?? db).update('processed_fingerprints', {'status': status, 'payload': null},
-          where: 'txn_local_id = ?', whereArgs: [txnLocalId]);
+  Future<void> setStatusForTxn(int txnLocalId, String status, {DatabaseExecutor? tx}) async {
+    await (tx ?? db).update('processed_fingerprints', {'status': status, 'payload': null},
+        where: 'txn_local_id = ?', whereArgs: [txnLocalId]);
+    if (status == FpStatus.dismissed) {
+      await (tx ?? db).delete('auto_entries', where: 'txn_id = ?', whereArgs: [txnLocalId]);
+    }
+  }
 
   Future<void> setStatusForReview(String reviewId, String status,
           {int? txnLocalId, DatabaseExecutor? tx}) =>
@@ -219,6 +309,9 @@ class AutoCaptureStore {
           where: 'review_id = ?',
           whereArgs: [reviewId]);
 
+  /// Today's id of the entry that was added as [localId].
+  Future<int?> txnIdOf(int localId) async => (await get(sha256Hex('pay|$localId')))?.txnLocalId;
+
   /// Payee recorded for an auto entry, if any.
   Future<String?> payeeForTxn(int txnLocalId) async {
     final rows = await db.query('processed_fingerprints',
@@ -229,15 +322,19 @@ class AutoCaptureStore {
     return rows.isEmpty ? null : rows.first['payee'] as String?;
   }
 
-  Future<void> remapTxn(int oldId, int newId) => db.update(
-      'processed_fingerprints', {'txn_local_id': newId},
-      where: 'txn_local_id = ?', whereArgs: [oldId]);
+  Future<void> remapTxn(int oldId, int newId) async {
+    await db.update('processed_fingerprints', {'txn_local_id': newId},
+        where: 'txn_local_id = ?', whereArgs: [oldId]);
+    await db.update('auto_entries', {'txn_id': newId},
+        where: 'txn_id = ?', whereArgs: [oldId], conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   Future<int> prune(Duration maxAge, {DateTime? now}) async {
     final cutoff = (now ?? DateTime.now()).subtract(maxAge).millisecondsSinceEpoch;
     final n = await db.delete('processed_fingerprints',
         where: 'created_at < ? AND status != ?', whereArgs: [cutoff, FpStatus.adding]);
     await db.delete('pending_review', where: 'created_at < ?', whereArgs: [cutoff]);
+    await db.delete('auto_entries', where: 'added_at < ?', whereArgs: [cutoff]);
     return n;
   }
 
@@ -288,6 +385,7 @@ class AutoCaptureStore {
       await tx.delete('processed_fingerprints');
       await tx.delete('pending_review');
       await tx.delete('payee_categories');
+      await tx.delete('auto_entries');
     });
   }
 }

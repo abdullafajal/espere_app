@@ -11,6 +11,17 @@ class DeepLinkService {
   static final _appLinks = AppLinks();
   static StreamSubscription? _linkSubscription;
 
+  /// Completes when the splash screen has moved on to Home or Login. A link opened before that
+  /// (cold start) waits: the splash replaces whatever is on top of it.
+  static final Completer<void> _started = Completer<void>();
+  static void appStarted() {
+    if (!_started.isCompleted) _started.complete();
+  }
+
+  static Uri? _last;
+  static DateTime _lastAt = DateTime(2000);
+  static bool _lastInitial = false;
+
   static void init(GlobalKey<NavigatorState> navigatorKey) {
     // 1. Handle links when app is in background/foreground
     _linkSubscription = _appLinks.uriLinkStream.listen((uri) {
@@ -20,7 +31,7 @@ class DeepLinkService {
     // 2. Handle link when app is closed (initial link)
     _appLinks.getInitialLink().then((uri) {
       if (uri != null) {
-        _handleUri(uri, navigatorKey);
+        _handleUri(uri, navigatorKey, initial: true);
       }
     });
   }
@@ -29,8 +40,16 @@ class DeepLinkService {
     _linkSubscription?.cancel();
   }
 
-  static Future<void> _handleUri(Uri uri, GlobalKey<NavigatorState> navigatorKey) async {
-    debugPrint('[DeepLink] Handling URI: $uri');
+  static Future<void> _handleUri(Uri uri, GlobalKey<NavigatorState> navigatorKey, {bool initial = false}) async {
+    // The link that started the app arrives twice, once from the stream and once from getInitialLink.
+    // The same link tapped again comes from the stream both times and is handled.
+    final now = DateTime.now();
+    if (uri == _last && initial != _lastInitial && now.difference(_lastAt).inMilliseconds < 3000) return;
+    _last = uri;
+    _lastAt = now;
+    _lastInitial = initial;
+    debugPrint('[DeepLink] Handling ${uri.path}');
+    await _started.future;
     
     final path = uri.path;
     
@@ -70,6 +89,10 @@ class DeepLinkService {
     } else if (path.startsWith('/transaction/add')) {
       final type = uri.queryParameters['type'];
       navigatorKey.currentState?.pushNamed('/transaction/add', arguments: type);
+    } else if (path.startsWith('/transactions/edit/')) {
+      // "₹10 added to Food · Tap to edit": straight to that entry.
+      final id = int.tryParse(uri.pathSegments.last);
+      if (id != null && await AuthService.isAuthenticated()) AppNavigation.openEntry(id);
     } else if (path == '/transactions' || path.startsWith('/transactions/')) {
       // Opened from the home-screen widget's list button: show the transaction list.
       navigatorKey.currentState?.popUntil((route) => route.isFirst);

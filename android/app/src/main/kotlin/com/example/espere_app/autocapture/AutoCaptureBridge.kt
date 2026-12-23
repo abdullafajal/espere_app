@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -23,7 +21,7 @@ import io.flutter.plugin.common.MethodChannel
  *
  * MethodChannel "com.example.espere_app/auto_capture":
  *   isPermissionGranted, openPermissionSettings, getPendingEvents, ackEvents, clearAll,
- *   setConfig, getSources, showAddedNotification
+ *   setConfig, getSources, showAddedNotification, waitForBackground, backgroundDone
  * EventChannel "com.example.espere_app/auto_capture_events":
  *   emits "new" when an event was queued (Dart then calls getPendingEvents).
  */
@@ -32,17 +30,25 @@ object AutoCaptureBridge {
     private const val EVENT_CHANNEL = "com.example.espere_app/auto_capture_events"
     private const val NOTIF_CHANNEL_ID = "auto_capture"
 
-    private val main = Handler(Looper.getMainLooper())
     private var sink: EventChannel.EventSink? = null
 
+    /** Main thread only. */
     fun notifyNewEvents() {
-        main.post { sink?.success("new") }
+        sink?.success("new")
     }
 
-    fun register(context: Context, messenger: BinaryMessenger, activityProvider: () -> android.app.Activity?) {
+    /**
+     * [background]: this is the short run without a screen (AutoCaptureBackground), not the app.
+     */
+    fun register(
+        context: Context,
+        messenger: BinaryMessenger,
+        background: Boolean = false,
+        activityProvider: () -> android.app.Activity?
+    ) {
         val app = context.applicationContext
 
-        EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(object : EventChannel.StreamHandler {
+        if (!background) EventChannel(messenger, EVENT_CHANNEL).setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                 sink = events
             }
@@ -61,21 +67,15 @@ object AutoCaptureBridge {
                         openPermissionSettings(activityProvider() ?: app)
                         result.success(null)
                     }
-                    "getPendingEvents" -> result.success(
-                        AutoCaptureQueue.pending(app).map { e ->
-                            mapOf(
-                                "id" to e.optString("id"),
-                                "key" to e.optString("key"),
-                                "packageName" to e.optString("packageName"),
-                                "group" to e.optString("group"),
-                                "label" to e.optString("label"),
-                                "title" to e.optString("title"),
-                                "text" to e.optString("text"),
-                                "bigText" to e.optString("bigText"),
-                                "postTime" to e.optLong("postTime")
-                            )
-                        }
-                    )
+                    // The app never reads the queue while the background run is on it.
+                    "getPendingEvents" ->
+                        if (background) result.success(pendingEvents(app))
+                        else AutoCaptureBackground.whenIdle { result.success(pendingEvents(app)) }
+                    "waitForBackground" -> AutoCaptureBackground.whenIdle { result.success(null) }
+                    "backgroundDone" -> {
+                        result.success(null)
+                        if (background) AutoCaptureBackground.finished(app)
+                    }
                     "ackEvents" -> {
                         AutoCaptureQueue.ack(app, call.argument<List<String>>("ids") ?: emptyList())
                         result.success(null)
@@ -99,7 +99,8 @@ object AutoCaptureBridge {
                         showAddedNotification(
                             app,
                             call.argument<String>("title") ?: "",
-                            call.argument<String>("body") ?: ""
+                            call.argument<String>("body") ?: "",
+                            (call.argument<Number>("entryId"))?.toLong()
                         )
                         result.success(null)
                     }
@@ -109,6 +110,20 @@ object AutoCaptureBridge {
                 result.error("AUTO_CAPTURE", e.javaClass.simpleName, null)
             }
         }
+    }
+
+    private fun pendingEvents(app: Context) = AutoCaptureQueue.pending(app).map { e ->
+        mapOf(
+            "id" to e.optString("id"),
+            "key" to e.optString("key"),
+            "packageName" to e.optString("packageName"),
+            "group" to e.optString("group"),
+            "label" to e.optString("label"),
+            "title" to e.optString("title"),
+            "text" to e.optString("text"),
+            "bigText" to e.optString("bigText"),
+            "postTime" to e.optLong("postTime")
+        )
     }
 
     /** False in website (sideloaded) builds, where the listener is removed from the manifest. */
@@ -144,8 +159,8 @@ object AutoCaptureBridge {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(flags))
     }
 
-    /** "₹250 added to Food" - tap opens the Transactions tab. */
-    private fun showAddedNotification(context: Context, title: String, body: String) {
+    /** "₹250 added to Food" - tap opens that entry for editing. */
+    private fun showAddedNotification(context: Context, title: String, body: String, entryId: Long?) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -154,10 +169,11 @@ object AutoCaptureBridge {
             ).apply { description = "Shows when a payment was added automatically" }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val open = Intent(Intent.ACTION_VIEW, Uri.parse("https://espere.in/transactions")).apply {
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse("https://espere.in/transactions" + (if (entryId != null) "/edit/$entryId" else ""))).apply {
             setPackage(context.packageName)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
+        // The link differs per entry, so each notification keeps its own (same link = same intent).
         val pi = PendingIntent.getActivity(
             context, 2001, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

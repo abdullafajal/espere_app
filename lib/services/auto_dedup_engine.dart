@@ -7,6 +7,8 @@
 ///  c. No/new ref: same amount + type (+ compatible account last-4) within ±3 min = same
 ///     payment: fill in missing fields, never insert a second one.
 ///  d. A manual entry with the same amount + type within ±10 min: skip and link to it.
+///     (The other way round, a manual entry after an automatic one, is asked about when it is
+///     saved: AutoExpenseService.findDouble, within ±2 h.)
 ///  e. Dismissed (user-deleted) payments are never recreated.
 ///  f. A refund / reversal carrying the reference of an auto entry removes that entry
 ///     (a failed payment that was debited and then reversed leaves no expense behind).
@@ -156,6 +158,9 @@ enum AutoOutcome {
 class AutoDedupEngine {
   static const crossSourceWindow = Duration(minutes: 3);
   static const manualWindow = Duration(minutes: 10);
+  /// How far apart an automatic and a hand-added entry of the same amount can be and still
+  /// be asked about as the same payment.
+  static const doubleWindow = Duration(hours: 2);
   static const retention = Duration(days: 60);
 
   final AutoCaptureStore store;
@@ -244,6 +249,16 @@ class AutoDedupEngine {
           await _link(linkHashes, FpStatus.dismissed, match.txnLocalId, nowMs);
           return AutoOutcome.dismissed;
         case FpStatus.review:
+          // Added by hand while it waited here: link it, never add a second one.
+          final byHand = await _findManualEntry(r);
+          if (byHand != null) {
+            await store.db.transaction((tx) async {
+              await store.setStatusForReview(match.reviewId!, FpStatus.merged, txnLocalId: byHand, tx: tx);
+              await store.deleteReview(match.reviewId!, tx: tx);
+            });
+            await _link(linkHashes, FpStatus.merged, byHand, nowMs);
+            return AutoOutcome.linkedToManual;
+          }
           // Two sources agree → confident enough to add.
           final pending = await store.getReview(match.reviewId!);
           final base = pending == null
@@ -324,7 +339,8 @@ class AutoDedupEngine {
 
   /// Phase 1: fingerprints (+ payload) committed as "adding"; phase 2: cache + sync queue;
   /// phase 3: "added". A crash between phases is completed by [recover].
-  Future<void> _insertNew(AutoTxn txn, List<String> hashes, int nowMs, {String? fromReviewId}) async {
+  Future<void> _insertNew(AutoTxn txn, List<String> hashes, int nowMs,
+      {String? fromReviewId, bool checked = false}) async {
     await store.db.transaction((tx) async {
       await store.put(
           FingerprintRow(
@@ -339,6 +355,9 @@ class AutoDedupEngine {
             payload: _encode(txn),
             payee: txn.payee,
           ),
+          tx: tx);
+      await store.putEntry(
+          AutoEntryRow(txnId: txn.localId, source: txn.sourceApp, addedAt: nowMs, checked: checked),
           tx: tx);
       for (final h in hashes) {
         await store.put(
@@ -408,7 +427,7 @@ class AutoDedupEngine {
         if (data == null) return null;
         final base = AutoTxn.fromJson(data);
         final txn = base.copyWith(localId: _newLocalId(), categoryId: categoryId ?? base.categoryId);
-        await _insertNew(txn, const [], _now().millisecondsSinceEpoch, fromReviewId: reviewId);
+        await _insertNew(txn, const [], _now().millisecondsSinceEpoch, fromReviewId: reviewId, checked: true);
         return txn;
       });
 
