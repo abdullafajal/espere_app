@@ -13,4 +13,8 @@
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="espere_secure_token.xml" />
+    <!-- The copy of entries, budgets and groups kept for offline use, and the widgets' numbers.
+         They come back from the server after signing in. -->
+    <exclude domain="sharedpref" path="FlutterSharedPreferences.xml" />
+    <exclude domain="sharedpref" path="HomeWidgetPreferences.xml" />
 </full-backup-content>

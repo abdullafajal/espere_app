@@ -88,6 +88,21 @@ class WidgetService {
     }
   }
 
+  /// Takes the person's numbers off the home-screen widgets (logout, account deleted).
+  static Future<void> clear() async {
+    try {
+      for (final key in const [
+        'total_balance', 'total_income', 'total_expense', 'total_savings', 'cached_categories_json',
+        'widget_total_spend', 'widget_total_income', 'widget_today_spend', 'widget_avg_daily',
+      ]) {
+        await HomeWidget.saveWidgetData<String>(key, null);
+      }
+      await refreshAllWidgets();
+    } catch (e) {
+      debugPrint('[Widget] Clear failed: $e');
+    }
+  }
+
   /// Refreshes all widgets on the home screen
   static Future<void> refreshAllWidgets() async {
     try {

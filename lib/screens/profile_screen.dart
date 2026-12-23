@@ -234,6 +234,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await AutoExpenseService.turnOffAndDeleteLocalData();
     await ApiService.logout();
     await CacheService.clearAll();
+    await WidgetService.clear();
     // The next person to log in gets their own Home from the server.
     await HomeLayout.clear();
     if (!mounted) return;
@@ -248,6 +249,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await AutoExpenseService.turnOffAndDeleteLocalData();
     await AuthService.clearToken();
     await CacheService.clearAll();
+    await WidgetService.clear();
     await HomeLayout.clear();
     if (!mounted) return;
     AppToast.info(

@@ -307,6 +307,13 @@ the app must look and behave the same everywhere. Read this before touching UI.
   the Quick Add widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
   key, written through the `secure_token` channel). All of these files are left out of backups.
 
+### Private data on the phone
+- Logging out (or deleting the account) removes everything personal: `CacheService.clearAll` (every
+  `cache_` key except waiting invites, the sync queue, failed items, place names, Keep more) and
+  `WidgetService.clear`. A new personal key must start with `cache_` or be added to `_isPersonal`.
+- The offline copy (`FlutterSharedPreferences.xml`) and the widgets' numbers stay out of Google
+  backups (`backup_rules.xml`, `data_extraction_rules.xml`).
+
 ## Checks before every push
 1. `flutter analyze` — no errors.
 2. `flutter test` — all pass (unit tests in `test/`).
