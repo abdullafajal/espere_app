@@ -92,6 +92,15 @@ class SyncService {
     }
   }
 
+  /// Saves an answer from the server, unless something changed on the phone while it was on its
+  /// way: then it is already old, and the next pull (after that change is sent) brings the right one.
+  static Future<bool> _saveUnlessChanged(String entity, Future<void> Function() save) =>
+      CacheService.locked(() async {
+        if (await hasPending(entity)) return false;
+        await save();
+        return true;
+      });
+
   static Future<void> _pullDashboard() async {
     // Totals depend on transactions; keep the local (optimistic) numbers
     // until every queued change reached the server.
@@ -99,7 +108,7 @@ class SyncService {
     final res = await ApiService.getDashboard();
     if (res.isSuccess && res.data != null) {
       final d = res.data!;
-      await CacheService.cacheDashboard(d.toJson());
+      if (!await _saveUnlessChanged('transaction', () => CacheService.cacheDashboard(d.toJson()))) return;
       WidgetService.updateDashboard(
         totalBalance: double.tryParse(d.totalBalance.replaceAll(',', '')) ?? 0,
         totalIncome: double.tryParse(d.monthlyIncome.replaceAll(',', '')) ?? 0,
@@ -131,7 +140,7 @@ class SyncService {
     final res = await ApiService.getTransactions(showAll: true);
     if (res.isSuccess && res.data != null) {
       final txnsJson = (res.data!['transactions'] as List).map((t) => (t as TransactionModel).toJson()).toList();
-      await CacheService.cacheTransactions({
+      await _saveUnlessChanged('transaction', () => CacheService.cacheTransactions({
         'transactions': txnsJson,
         'currency_symbol': res.data!['currency_symbol'],
         'total': res.data!['total'],
@@ -140,7 +149,7 @@ class SyncService {
         'total_income': res.data!['total_income'],
         'today_spend': res.data!['today_spend'],
         'avg_daily': res.data!['avg_daily'],
-      });
+      }));
     }
   }
 
@@ -148,7 +157,7 @@ class SyncService {
     if (await hasPending('budget') || await hasPending('budget_overall')) return;
     final res = await ApiService.getBudgets();
     if (res.isSuccess && res.data != null) {
-      await CacheService.cacheBudgets(res.data!);
+      await _saveUnlessChanged('budget', () => CacheService.cacheBudgets(res.data!));
     }
   }
 
@@ -164,7 +173,7 @@ class SyncService {
     if (await hasPending('transaction')) return;
     final res = await ApiService.getReports();
     if (res.isSuccess && res.data != null) {
-      await CacheService.cacheReports(res.data!);
+      await _saveUnlessChanged('transaction', () => CacheService.cacheReports(res.data!));
     }
   }
 
@@ -215,7 +224,7 @@ class SyncService {
     var needsRetry = false;
 
     for (int i = 0; i < queue.length; i++) {
-      final op = queue[i];
+      var op = queue[i];
 
       if (op['source'] == 'widget') {
         final created = DateTime.tryParse(op['createdAt']?.toString() ?? '');
@@ -226,6 +235,11 @@ class SyncService {
       }
 
       try {
+        // The queue may have changed since the list above was read (edited, deleted, sent by
+        // the widget): always send what is saved now.
+        final now = await _claim(op['id'] as String);
+        if (now == null) continue;
+        op = now;
         final action = op['action'] as String;
         final entity = op['entity'] as String;
         final data = op['data'] as Map<String, dynamic>?;
@@ -306,7 +320,10 @@ class SyncService {
           break;
         }
 
-        if (success) {
+        if (success && entity == 'transaction' && action == 'create' && resultData != null && entityId != null) {
+          await _created(opId, entityId, resultData as TransactionModel);
+          debugPrint('[SyncService] ✓ Synced: $action $entity $entityId');
+        } else if (success) {
           await CacheService.removeFromSyncQueue(opId);
           debugPrint('[SyncService] ✓ Synced: $action $entity ${entityId ?? ""}');
 
@@ -315,43 +332,7 @@ class SyncService {
           // before the sync queue is fully processed.
           if (resultData != null) {
             if (entity == 'transaction') {
-              if (action == 'create' || action == 'update') {
-                var txnJson = (resultData as TransactionModel).toJson();
-                // If the entry was edited again while this request was on its way, the
-                // server's answer is already out of date: keep the newer local values
-                // (only take the server id) until that edit is sent too. Otherwise the
-                // list briefly jumped back to the old amount.
-                final later = (await CacheService.getSyncQueue()).any((o) =>
-                    o['entity'] == 'transaction' &&
-                    (o['entityId']?.toString() == entityId?.toString() ||
-                        o['entityId']?.toString() == txnJson['id'].toString()));
-                if (later) {
-                  final cached = await CacheService.getCachedTransactions();
-                  final local = ((cached?['transactions'] as List?) ?? const [])
-                      .whereType<Map>()
-                      .where((t) => t['id']?.toString() == entityId?.toString())
-                      .firstOrNull;
-                  if (local != null) {
-                    txnJson = {...Map<String, dynamic>.from(local), 'id': txnJson['id']};
-                  }
-                }
-                await CacheService.updateTransactionInCache(
-                  txnJson['id'], 
-                  txnJson, 
-                  oldId: action == 'create' ? entityId : null
-                );
-                await CacheService.updateTransactionInDashboardCache(
-                  txnJson['id'], 
-                  txnJson, 
-                  oldId: action == 'create' ? entityId : null
-                );
-                if (action == 'create' && entityId != null && txnJson['id'] != entityId) {
-                  transactionIdRemap[entityId] = txnJson['id'] as int;
-                  try {
-                    await onTransactionIdChanged?.call(entityId, txnJson['id'] as int);
-                  } catch (_) {}
-                }
-              }
+              await CacheService.locked(() => _takeAnswer(resultData as TransactionModel, entityId));
             } else if (entity == 'category') {
               if (action == 'create' || action == 'update') {
                 final catJson = (resultData as CategoryModel).toJson();
@@ -397,7 +378,7 @@ class SyncService {
             // 2. Update local loop queue so subsequent items have the real ID
             for (int j = i + 1; j < queue.length; j++) {
               final nextOp = queue[j];
-              if (nextOp['entity'] == 'transaction' && nextOp['action'] == 'create') {
+              if (nextOp['entity'] == 'transaction') {
                 final nextData = nextOp['data'] as Map<String, dynamic>?;
                 if (nextData != null && nextData['category_id']?.toString() == oldId?.toString()) {
                   nextData['category_id'] = newId;
@@ -416,20 +397,6 @@ class SyncService {
               final nextOp = queue[j];
               if ((nextOp['entity'] == 'saving_add_money' || nextOp['entity'] == 'saving') && 
                   nextOp['entityId']?.toString() == oldId?.toString()) {
-                nextOp['entityId'] = newId;
-              }
-            }
-          } else if (entity == 'transaction' && action == 'create' && resultData != null) {
-            final oldId = entityId;
-            final newId = resultData.id as int;
-            
-            // 1. Update Storage
-            await _remapTransactionIdsInQueue(oldId, newId);
-            
-            // 2. Update local loop queue so subsequent items have the real ID
-            for (int j = i + 1; j < queue.length; j++) {
-              final nextOp = queue[j];
-              if (nextOp['entityId']?.toString() == oldId?.toString()) {
                 nextOp['entityId'] = newId;
               }
             }
@@ -455,6 +422,8 @@ class SyncService {
       } catch (e) {
         debugPrint('[SyncService] Error processing op: $e');
         await _markFailed(op);
+      } finally {
+        _inFlight = null;
       }
     }
     if (needsRetry) {
@@ -464,6 +433,68 @@ class SyncService {
       _retryTimer?.cancel();
       _retryTimer = null;
     }
+  }
+
+  /// The operation being sent right now: changes made meanwhile are queued after it.
+  static String? _inFlight;
+
+  /// Takes an operation from the queue to send it, as it is saved now (null: it is gone).
+  ///
+  /// It is marked as sent before it goes out. If no answer comes back, the server may have it
+  /// all the same, so from then on it is only repeated as it was (see [queueOperation]). A new
+  /// transaction carries `local_id`, by which the server knows a repeat and never saves it twice.
+  static Future<Map<String, dynamic>?> _claim(String opId) => CacheService.locked(() async {
+        final queue = await CacheService.getSyncQueue();
+        final op = queue.where((o) => o['id'] == opId).firstOrNull;
+        if (op == null) return null;
+        _inFlight = opId;
+        if (op['entity'] == 'transaction' && op['action'] == 'create') {
+          final data = Map<String, dynamic>.from((op['data'] as Map?) ?? const {});
+          data['local_id'] ??= '${op['entityId'] ?? 'new'}-$opId';
+          op['data'] = data;
+          op['sent'] = true;
+          await CacheService.saveSyncQueue(queue);
+        }
+        return op;
+      });
+
+  /// The server has the new entry: in one step it gets its real id everywhere on the phone.
+  static Future<void> _created(String opId, int tempId, TransactionModel saved) async {
+    await CacheService.locked(() async {
+      transactionIdRemap[tempId] = saved.id;
+      final queue = await CacheService.getSyncQueue()
+        ..removeWhere((o) => o['id'] == opId);
+      for (final o in queue) {
+        if (o['entity'] == 'transaction' && o['entityId'] == tempId) o['entityId'] = saved.id;
+      }
+      await CacheService.saveSyncQueue(queue);
+      await _takeAnswer(saved, tempId);
+    });
+    if (saved.id == tempId) return;
+    // Outside the lock: this one waits for the auto-track store.
+    try {
+      await onTransactionIdChanged?.call(tempId, saved.id);
+    } catch (_) {}
+  }
+
+  /// Puts the server's version of an entry in the saved lists. If it was changed again while the
+  /// request was on its way, the newer values on the phone stay (only the id is taken) until
+  /// that change is sent too; if it was deleted meanwhile, nothing is put back.
+  static Future<void> _takeAnswer(TransactionModel saved, int? oldId) async {
+    var txnJson = saved.toJson();
+    final find = oldId ?? saved.id;
+    final later = (await CacheService.getSyncQueue()).any((o) =>
+        o['entity'] == 'transaction' && o['id'] != _inFlight && (o['entityId'] == find || o['entityId'] == saved.id));
+    if (later) {
+      final cached = await CacheService.getCachedTransactions();
+      final local = ((cached?['transactions'] as List?) ?? const [])
+          .whereType<Map>()
+          .where((t) => t['id'] == find)
+          .firstOrNull;
+      if (local != null) txnJson = {...Map<String, dynamic>.from(local), 'id': saved.id};
+    }
+    await CacheService.updateTransactionInCache(saved.id, txnJson, oldId: find);
+    await CacheService.updateTransactionInDashboardCache(saved.id, txnJson, oldId: find);
   }
 
   // ─── Retry with backoff (slow / flaky connections) ───────────────────
@@ -493,15 +524,15 @@ class SyncService {
   }
 
   /// Replace temporary category IDs with real IDs in the sync queue.
-  static Future<void> _remapIdsInQueue(int? oldId, int newId) async {
+  static Future<void> _remapIdsInQueue(int? oldId, int newId) => CacheService.locked(() async {
     if (oldId == null) return;
     final queue = await CacheService.getSyncQueue();
     bool changed = false;
 
     for (final op in queue) {
-      if (op['entity'] == 'transaction' && op['action'] == 'create') {
+      if (op['entity'] == 'transaction') {
         final data = op['data'] as Map<String, dynamic>?;
-        if (data != null && data['category_id']?.toString() == oldId?.toString()) {
+        if (data != null && data['category_id']?.toString() == oldId.toString()) {
           data['category_id'] = newId;
           changed = true;
           debugPrint('[SyncService] Remapped category ID $oldId to $newId in queued transaction');
@@ -512,10 +543,10 @@ class SyncService {
     if (changed) {
       await CacheService.saveSyncQueue(queue);
     }
-  }
+  });
 
   /// Replace temporary saving IDs with real IDs in the sync queue.
-  static Future<void> _remapSavingIdsInQueue(int? oldId, int newId) async {
+  static Future<void> _remapSavingIdsInQueue(int? oldId, int newId) => CacheService.locked(() async {
     if (oldId == null) return;
     final queue = await CacheService.getSyncQueue();
     bool changed = false;
@@ -532,29 +563,10 @@ class SyncService {
     if (changed) {
       await CacheService.saveSyncQueue(queue);
     }
-  }
-
-  /// Replace temporary transaction IDs with real IDs in the sync queue.
-  static Future<void> _remapTransactionIdsInQueue(int? oldId, int newId) async {
-    if (oldId == null) return;
-    final queue = await CacheService.getSyncQueue();
-    bool changed = false;
-
-    for (final op in queue) {
-      if (op['entityId']?.toString() == oldId.toString()) {
-        op['entityId'] = newId;
-        changed = true;
-        debugPrint('[SyncService] Remapped transaction ID $oldId to $newId in queued operation');
-      }
-    }
-
-    if (changed) {
-      await CacheService.saveSyncQueue(queue);
-    }
-  }
+  });
 
   /// Replace temporary budget IDs with real IDs in the sync queue.
-  static Future<void> _remapBudgetIdsInQueue(int? oldId, int newId) async {
+  static Future<void> _remapBudgetIdsInQueue(int? oldId, int newId) => CacheService.locked(() async {
     if (oldId == null) return;
     final queue = await CacheService.getSyncQueue();
     bool changed = false;
@@ -570,7 +582,7 @@ class SyncService {
     if (changed) {
       await CacheService.saveSyncQueue(queue);
     }
-  }
+  });
 
   // ─── Entity Sync Handlers ────────────────────────────────────────────
 
@@ -655,7 +667,7 @@ class SyncService {
   /// Count a failed attempt for an operation that failed for an unexpected
   /// (non-network) reason. After several attempts it is set aside in the
   /// failed-items store - kept, never deleted - so it can't block forever.
-  static Future<void> _markFailed(Map<String, dynamic> op) async {
+  static Future<void> _markFailed(Map<String, dynamic> op) => CacheService.locked(() async {
     if (!ConnectivityService.isOnline) return; // network drop, not a bad request
     try {
       final queue = await CacheService.getSyncQueue();
@@ -671,6 +683,16 @@ class SyncService {
       }
       await CacheService.saveSyncQueue(queue);
     } catch (_) {}
+  });
+
+  /// Tells auto-track that an entry is being deleted, so its payment never comes back. Must run
+  /// outside [CacheService.locked].
+  static Future<void> beforeDelete(int id) async {
+    try {
+      await onTransactionDeleted?.call(id);
+      final now = transactionIdRemap[id];
+      if (now != null && now != id) await onTransactionDeleted?.call(now);
+    } catch (_) {}
   }
 
   /// Queue a pending operation for later sync.
@@ -678,59 +700,75 @@ class SyncService {
   /// Offline-created items (temp ids) that are edited or deleted before they
   /// ever reached the server are merged / cancelled locally instead of being
   /// sent as an update/delete for an id the server has never seen.
+  ///
+  /// Inside [CacheService.locked], a transaction's delete needs [beforeDelete] first and
+  /// [deleteAnnounced].
   static Future<void> queueOperation({
     required String action,
     required String entity,
     Map<String, dynamic>? data,
     int? entityId,
+    bool deleteAnnounced = false,
   }) async {
     // Something the user changed: let the edit animation show it.
     if (action == 'update') EditAnimation.arm();
-    if (entity == 'transaction' && action == 'delete' && entityId != null) {
-      try {
-        await onTransactionDeleted?.call(entityId);
-      } catch (_) {}
+    if (entity == 'transaction' && action == 'delete' && entityId != null && !deleteAnnounced) {
+      await beforeDelete(entityId);
     }
-    if (_isTempId(entityId) && !_processing && (action == 'delete' || action == 'update')) {
-      final queue = await CacheService.getSyncQueue();
-      final createIdx = queue.indexWhere((o) =>
-          o['entity'] == entity && o['action'] == 'create' && o['entityId']?.toString() == entityId.toString());
-      if (createIdx >= 0) {
+    final queued = await CacheService.locked(() => _enqueue(action, entity, data, entityId));
+    if (!queued) return;
+
+    // Sync quietly in the background; if the connection is offline or slow the
+    // operation just stays queued and is retried automatically.
+    if (ConnectivityService.isOnline) {
+      CacheService.outsideLock(() => Future.delayed(const Duration(seconds: 1), syncAll));
+    }
+  }
+
+  static int _lastOpId = 0;
+
+  /// False when nothing new had to be queued (merged into a waiting create, or cancelled it).
+  static Future<bool> _enqueue(String action, String entity, Map<String, dynamic>? data, int? entityId) async {
+    // The entry may have got its real id a moment ago.
+    if (entity == 'transaction') entityId = transactionIdRemap[entityId] ?? entityId;
+    final queue = await CacheService.getSyncQueue();
+    if (_isTempId(entityId) && (action == 'delete' || action == 'update')) {
+      final create = queue
+          .where((o) => o['entity'] == entity && o['action'] == 'create' && o['entityId']?.toString() == entityId.toString())
+          .firstOrNull;
+      // Once sent, the server may already have it: a change or delete must follow it.
+      if (create != null && create['id'] != _inFlight && create['sent'] != true) {
         if (action == 'delete') {
           queue.removeWhere((o) =>
               o['entityId']?.toString() == entityId.toString() &&
               (o['entity'] == entity || (entity == 'saving' && o['entity'] == 'saving_add_money')));
           await CacheService.saveSyncQueue(queue);
           debugPrint('[SyncService] Cancelled offline-created $entity $entityId (deleted before sync)');
-          return;
+          return false;
         }
         if (data != null) {
-          final createData = Map<String, dynamic>.from((queue[createIdx]['data'] as Map?) ?? {});
-          createData.addAll(data);
-          queue[createIdx]['data'] = createData;
+          create['data'] = {...Map<String, dynamic>.from((create['data'] as Map?) ?? const {}), ...data};
           await CacheService.saveSyncQueue(queue);
           debugPrint('[SyncService] Merged update into queued create of $entity $entityId');
-          return;
+          return false;
         }
       }
     }
 
-    final op = {
-      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+    var id = DateTime.now().microsecondsSinceEpoch;
+    if (id <= _lastOpId) id = _lastOpId + 1;
+    _lastOpId = id;
+    queue.add({
+      'id': '$id',
       'action': action,
       'entity': entity,
       'data': data,
       'entityId': entityId,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
-    };
-    await CacheService.addToSyncQueue(op);
+    });
+    await CacheService.saveSyncQueue(queue);
     debugPrint('[SyncService] Queued: $action $entity ${entityId ?? "new"}');
-
-    // Sync quietly in the background; if the connection is offline or slow the
-    // operation just stays queued and is retried automatically.
-    if (ConnectivityService.isOnline) {
-      Future.delayed(const Duration(seconds: 1), syncAll);
-    }
+    return true;
   }
 
   /// Get the count of pending operations.

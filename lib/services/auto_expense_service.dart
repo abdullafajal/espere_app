@@ -13,6 +13,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/transaction.dart';
@@ -23,7 +24,9 @@ import 'auto_dedup_engine.dart';
 import 'cache_service.dart';
 import 'connectivity_service.dart';
 import 'notification_parser.dart';
+import 'places.dart';
 import 'sync_service.dart';
+import 'transaction_store.dart';
 import 'widget_service.dart';
 
 class AutoTrackSettings {
@@ -186,6 +189,7 @@ class AutoExpenseService {
       _eventsSub ??= AutoCaptureChannel.newEvents.listen((_) => drain());
     }
     await drain();
+    unawaited(addPlaces());
   }
 
   static Future<AutoDedupEngine> _getEngine() async {
@@ -203,6 +207,7 @@ class AutoExpenseService {
     final recovered = await engine.recover();
     if (recovered > 0) _afterInsert();
     await drain();
+    unawaited(addPlaces());
   }
 
   /// Sends the on/off state and disabled sources to the native listener. Callers pass the
@@ -370,11 +375,84 @@ class AutoExpenseService {
     await AutoCaptureChannel.ackEvents(acked);
     if (added) _afterInsert();
     if (added || reviewChanged) await _changed();
+    if (added) unawaited(addPlaces());
   }
 
   static void _afterInsert() {
     WidgetService.refreshAllWidgets();
     if (ConnectivityService.isOnline) SyncService.syncAll();
+  }
+
+  // ─── Places ───────────────────────────────────────────────────────────────
+
+  /// How long after a payment the phone still counts as being where it was made.
+  static const placeWindow = Duration(minutes: 10);
+  static const _kPlaced = 'cache_auto_placed';
+  static bool _placing = false;
+
+  /// Whether [t] can still get the place it was paid at: an automatic expense from the last few
+  /// minutes that never had one (taken off by hand counts as had).
+  static Future<bool> wantsPlace(TransactionModel t) async {
+    if (!t.isExpense || t.hasPlace) return false;
+    final age = DateTime.now().difference(t.date);
+    if (age > placeWindow || age < const Duration(minutes: -1)) return false;
+    final store = await _storeIfUsed();
+    if (store == null) return false;
+    final id = SyncService.transactionIdRemap[t.id] ?? t.id;
+    if (!(await store.entries()).any((e) => e.txnId == id || e.txnId == t.id)) return false;
+    final prefs = await SharedPreferences.getInstance();
+    return !(prefs.getStringList(_kPlaced) ?? const []).contains(_placeKey(t));
+  }
+
+  /// The payment itself, not its id (that changes when it reaches the server).
+  static String _placeKey(TransactionModel t) => '${t.date.millisecondsSinceEpoch}';
+
+  /// The place of [t] is settled (saved, or taken off by hand): never look for it again.
+  static Future<void> placeSettled(TransactionModel t) async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_kPlaced) ?? const <String>[];
+    final key = _placeKey(t);
+    if (list.contains(key)) return;
+    await prefs.setStringList(_kPlaced, [key, ...list.take(49)]);
+  }
+
+  /// "Save where I spend" for automatic entries: when Espere is opened within [placeWindow] of
+  /// a payment, the place is read once and saved with it. Only with the app on screen: never
+  /// in the background, and never for older payments (the phone may be elsewhere by now).
+  static Future<void> addPlaces() async {
+    if (_placing || SyncService.paused) return;
+    // Null only while the app is starting.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    _placing = true;
+    try {
+      final recent = await _wantPlaces();
+      if (recent.isEmpty || !await Places.canLocate()) return;
+      final fix = await Places.here();
+      if (fix == null) return;
+      var any = false;
+      // Asked again: it may have been edited, deleted or settled while GPS was looking.
+      for (final t in await _wantPlaces()) {
+        if (!recent.any((r) => _placeKey(r) == _placeKey(t))) continue;
+        if (await TransactionStore.addPlace(t.id, fix)) {
+          await placeSettled(t);
+          any = true;
+        }
+      }
+      if (any) await _changed();
+    } catch (e) {
+      debugPrint('[AutoExpense] place failed: ${e.runtimeType}');
+    } finally {
+      _placing = false;
+    }
+  }
+
+  static Future<List<TransactionModel>> _wantPlaces() async {
+    final all = await entries();
+    return [
+      for (final e in [...all.toCheck, ...all.checked])
+        if (await wantsPlace(e.txn)) e.txn,
+    ];
   }
 
   // ─── Categories ───────────────────────────────────────────────────────────
@@ -469,7 +547,10 @@ class AutoExpenseService {
       for (final m in await store.reviews())
         () {
           final txn = AutoTxn.fromJson(m);
-          return ReviewItem(m['review_id'] as String, txn, twin: twinOf(txn.amount, txn.type, txn.time));
+          return ReviewItem(m['review_id'] as String, txn,
+              twin: twinOf(txn.amount, txn.type, txn.time) ??
+                  _nearest(txns.values.where((t) => autoIds.contains(t.id)), txn.amount, txn.type, txn.time,
+                      within: AutoDedupEngine.manualWindow));
         }(),
     ];
     final ids = {for (final e in toCheck) e.txn.id};
@@ -482,13 +563,14 @@ class AutoExpenseService {
   }
 
   static TransactionModel? _nearest(
-      Iterable<TransactionModel> txns, double amount, String type, DateTime time) {
+      Iterable<TransactionModel> txns, double amount, String type, DateTime time,
+      {Duration within = AutoDedupEngine.doubleWindow}) {
     TransactionModel? best;
     Duration? gap;
     for (final t in txns) {
       if (t.type != type || ((double.tryParse(t.amount) ?? -1) - amount).abs() > 0.005) continue;
       final d = t.date.difference(time).abs();
-      if (d > AutoDedupEngine.doubleWindow || (gap != null && d >= gap)) continue;
+      if (d > within || (gap != null && d >= gap)) continue;
       best = t;
       gap = d;
     }
@@ -508,7 +590,9 @@ class AutoExpenseService {
   static Future<void> markChecked(Iterable<int> txnIds) async {
     final store = await _storeIfUsed();
     if (store == null) return;
-    await store.markChecked([for (final id in txnIds) SyncService.transactionIdRemap[id] ?? id]);
+    await store.lock.run(() => store.markChecked({
+          for (final id in txnIds) ...[id, SyncService.transactionIdRemap[id] ?? id],
+        }));
     await _changed();
   }
 
@@ -546,6 +630,7 @@ class AutoExpenseService {
     }
     _afterInsert();
     await _changed();
+    unawaited(addPlaces());
   }
 
   static Future<void> discardReview(ReviewItem item) async {
@@ -617,6 +702,9 @@ class _AppSink implements AutoTxnSink {
         'date': txn.time.toUtc().toIso8601String(),
         'payment_method': txn.paymentMethod,
         'notes': txn.notes,
+        // The same for this payment wherever it is read (two copies of Espere on one phone, a
+        // repeat after a lost answer), so the server saves it once.
+        'local_id': 'auto-${sha256Hex('${txn.type}|${(txn.amount * 100).round()}|${txn.time.millisecondsSinceEpoch}').substring(0, 40)}',
       };
 
   @override
@@ -634,24 +722,26 @@ class _AppSink implements AutoTxnSink {
     };
 
     // Each step checks first, so a retry after a crash never writes twice.
-    if (!(await cachedTransactions()).any((t) => t['id'] == txn.localId)) {
-      await CacheService.addTransactionToCache(fullTxnJson);
-      await CacheService.updateDashboardOptimistically(txn.type, txn.amount, fullTxnJson);
-      if (txn.type == 'expense' && txn.categoryId != null) {
-        await CacheService.updateBudgetOptimistically(txn.categoryId!, txn.amount);
+    await CacheService.locked(() async {
+      if (!(await cachedTransactions()).any((t) => t['id'] == txn.localId)) {
+        await CacheService.addTransactionToCache(fullTxnJson);
+        await CacheService.updateDashboardOptimistically(txn.type, txn.amount, fullTxnJson);
+        if (txn.type == 'expense' && txn.categoryId != null) {
+          await CacheService.updateBudgetOptimistically(txn.categoryId!, txn.amount);
+        }
       }
-    }
-    final queue = await CacheService.getSyncQueue();
-    final queued = queue.any((op) =>
-        op['entity'] == 'transaction' && op['action'] == 'create' && op['entityId'] == txn.localId);
-    if (!queued) {
-      await SyncService.queueOperation(
-        action: 'create',
-        entity: 'transaction',
-        data: _apiData(txn),
-        entityId: txn.localId,
-      );
-    }
+      final queue = await CacheService.getSyncQueue();
+      final queued = queue.any((op) =>
+          op['entity'] == 'transaction' && op['action'] == 'create' && op['entityId'] == txn.localId);
+      if (!queued) {
+        await SyncService.queueOperation(
+          action: 'create',
+          entity: 'transaction',
+          data: _apiData(txn),
+          entityId: txn.localId,
+        );
+      }
+    });
 
     if (notifyOnInsert) {
       final symbol = (await CacheService.getCachedCategories())?['currency_symbol'] ?? '₹';
@@ -669,56 +759,26 @@ class _AppSink implements AutoTxnSink {
 
   @override
   Future<void> fillMissing(int localId, AutoTxn from) async {
-    final list = await cachedTransactions();
-    final idx = list.indexWhere((t) => t['id'] == localId);
-    if (idx < 0 || from.payee == null) return;
-    final t = Map<String, dynamic>.from(list[idx]);
-    if ((t['notes'] ?? '').toString().trim().isNotEmpty) return; // nothing missing
-    t['notes'] = from.payee;
-    await CacheService.updateTransactionInCache(localId, t);
-    await SyncService.queueOperation(
-      action: 'update',
-      entity: 'transaction',
-      entityId: localId,
-      data: {
-        'amount': t['amount'],
-        'type': t['type'],
-        'category_id': (t['category'] as Map?)?['id'],
-        'date': t['date'],
-        'payment_method': t['payment_method'],
-        'notes': t['notes'],
-      },
-    );
+    if (from.payee == null) return;
+    await CacheService.locked(() async {
+      final id = SyncService.transactionIdRemap[localId] ?? localId;
+      final now = (await cachedTransactions()).where((t) => t['id'] == id).firstOrNull;
+      // Gone, or it has a note already (perhaps the person's own): nothing to fill in.
+      if (now == null || (now['notes'] ?? '').toString().trim().isNotEmpty) return;
+      final t = {...now, 'notes': from.payee};
+      await CacheService.updateTransactionInCache(id, t);
+      await CacheService.updateTransactionInDashboardCache(id, t);
+      // Only the note: anything else may have been changed by hand.
+      await SyncService.queueOperation(
+          action: 'update', entity: 'transaction', entityId: id, data: {'notes': from.payee});
+    });
   }
 
-  /// Same steps as deleting a transaction from the list screen.
   @override
   Future<void> remove(int localId) async {
-    final cached = await CacheService.getCachedTransactions();
-    final list = List<Map<String, dynamic>>.from(cached?['transactions'] ?? const []);
-    final idx = list.indexWhere((t) => t['id'] == localId);
-    if (idx >= 0) {
-      final t = list[idx];
-      final amount = double.tryParse(t['amount'].toString()) ?? 0.0;
-      final category = t['category'] as Map?;
-      await CacheService.reverseDashboardImpact(
-        (t['type'] ?? 'expense').toString(),
-        amount,
-        localId,
-        categoryName: category?['name']?.toString(),
-      );
-      if (t['type'] == 'expense' && category?['id'] is int) {
-        await CacheService.updateBudgetOptimistically(category!['id'] as int, amount, isDelete: true);
-      }
-      list.removeAt(idx);
-      await CacheService.cacheTransactions(
-        {'transactions': list, 'currency_symbol': cached?['currency_symbol']},
-        preserveUnsynced: false,
-      );
-    }
     AutoExpenseService._removingOwnEntry = true;
     try {
-      await SyncService.queueOperation(action: 'delete', entity: 'transaction', entityId: localId);
+      await TransactionStore.remove(localId);
     } finally {
       AutoExpenseService._removingOwnEntry = false;
     }

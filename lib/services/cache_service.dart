@@ -1,4 +1,5 @@
 /// Cache service — JSON read/write for offline-first data using SharedPreferences.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,14 +23,44 @@ class CacheService {
 
   // ─── Generic Helpers ─────────────────────────────────────────────────
 
-  /// Write raw JSON map to cache
-  static Future<void> _write(String key, Map<String, dynamic> data) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, jsonEncode(data));
+  // ─── One change at a time ────────────────────────────────────────────
+
+  /// Done when the last one in line is finished; null while nobody is changing anything.
+  static Future<void>? _lockTail;
+
+  /// Runs [action] with nobody else reading or changing the saved copy (lists, totals and the
+  /// sync queue). Every change here is "read, change, write back": two at once would write
+  /// back an old copy, which brought sent entries back into the queue and lost edits.
+  ///
+  /// Can be nested. Never wait for the network or for AutoCaptureStore.lock inside.
+  static Future<T> locked<T>(Future<T> Function() action) async {
+    final held = Zone.current[#cacheLock];
+    if (held is _LockToken && held.active) return action();
+    final before = _lockTail;
+    final done = Completer<void>();
+    final mine = _lockTail = done.future;
+    if (before != null) await before;
+    final token = _LockToken();
+    try {
+      return await runZoned(action, zoneValues: {#cacheLock: token});
+    } finally {
+      token.active = false;
+      if (identical(_lockTail, mine)) _lockTail = null;
+      done.complete();
+    }
   }
 
+  /// For work started inside [locked] that goes on after it (timers).
+  static void outsideLock(void Function() action) => runZoned(action, zoneValues: {#cacheLock: null});
+
+  /// Write raw JSON map to cache
+  static Future<void> _write(String key, Map<String, dynamic> data) => locked(() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, jsonEncode(data));
+  });
+
   /// Read raw JSON map from cache (reloads from disk first to pick up native widget writes)
-  static Future<Map<String, dynamic>?> _read(String key) async {
+  static Future<Map<String, dynamic>?> _read(String key) => locked(() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final raw = prefs.getString(key);
@@ -39,7 +70,7 @@ class CacheService {
     } catch (_) {
       return null;
     }
-  }
+  });
 
   /// Reload preferences from disk to ensure in-memory cache reflects external native writes
   static Future<void> reload() async {
@@ -55,16 +86,14 @@ class CacheService {
 
   // ─── Dashboard ───────────────────────────────────────────────────────
 
-  static Future<Map<String, dynamic>> cacheDashboard(Map<String, dynamic> data, {bool preserveUnsynced = true}) async {
+  static Future<Map<String, dynamic>> cacheDashboard(Map<String, dynamic> data, {bool preserveUnsynced = true}) => locked(() async {
     final current = await getCachedDashboard();
     if (current != null && preserveUnsynced) {
       final oldTxns = List<Map<String, dynamic>>.from(current['recent_transactions'] ?? []);
       final newTxns = List<Map<String, dynamic>>.from(data['recent_transactions'] ?? []);
 
-      final unsynced = oldTxns.where((t) {
-        final id = t['id'];
-        return id is int && id > 1000000000000;
-      }).toList();
+      final waiting = await _waitingCreates();
+      final unsynced = oldTxns.where((t) => waiting.contains(t['id'])).toList();
 
       // Check for pending deletes in sync queue
       final syncQueue = await getSyncQueue();
@@ -77,23 +106,7 @@ class CacheService {
       newTxns.removeWhere((t) => pendingDeletes.contains(t['id']));
 
       for (var item in unsynced) {
-        // Smart De-duplication:
-        bool exists = newTxns.any((t) {
-          if (t['id'].toString() == item['id'].toString()) return true;
-          
-          double amt1 = double.tryParse(t['amount'].toString()) ?? 0.0;
-          double amt2 = double.tryParse(item['amount'].toString()) ?? 0.0;
-          bool amountMatch = (amt1 - amt2).abs() < 0.01;
-          
-          bool categoryMatch = t['category']?['name'] == item['category']?['name'];
-          
-          DateTime d1 = DateTime.tryParse(t['date'].toString()) ?? DateTime(2000);
-          DateTime d2 = DateTime.tryParse(item['date'].toString()) ?? DateTime(2001);
-          bool dateMatch = d1.toUtc().difference(d2.toUtc()).inMinutes.abs() <= 2;
-          
-          return amountMatch && categoryMatch && dateMatch;
-        });
-
+        final exists = newTxns.any((t) => t['id'] == item['id']);
         if (!exists) {
           newTxns.insert(0, item);
           // Apply optimistic impact to fresh API data to keep charts consistent
@@ -104,7 +117,7 @@ class CacheService {
     }
     await _write(_dashboardKey, data);
     return data;
-  }
+  });
 
   /// Internal helper to apply a transaction's impact to a dashboard data map
   static void _applyTransactionImpact(Map<String, dynamic> cached, Map<String, dynamic> txnJson) {
@@ -219,20 +232,26 @@ class CacheService {
     return await _read(_dashboardKey);
   }
 
+  /// Temporary ids of transactions still on their way to the server (or refused by it, which
+  /// are kept so nothing is lost silently).
+  static Future<Set<int>> _waitingCreates() async => {
+        for (final op in [...await getSyncQueue(), ...await getFailedItems()])
+          if (op['entity'] == 'transaction' && op['action'] == 'create' && op['entityId'] is int)
+            op['entityId'] as int,
+      };
+
   // ─── Transactions ────────────────────────────────────────────────────
 
-  static Future<void> cacheTransactions(Map<String, dynamic> data, {bool preserveUnsynced = true}) async {
+  static Future<void> cacheTransactions(Map<String, dynamic> data, {bool preserveUnsynced = true}) => locked(() async {
     final current = await getCachedTransactions();
     if (current != null && preserveUnsynced) {
       final oldList = List<Map<String, dynamic>>.from(current['transactions'] ?? []);
       final newList = List<Map<String, dynamic>>.from(data['transactions'] ?? []);
       
-      // Preserving entries with temporary IDs (DateTime.now().millisecondsSinceEpoch)
-      // These are > 1,000,000,000,000
-      final unsynced = oldList.where((t) {
-        final id = t['id'];
-        return id is int && id > 1000000000000;
-      }).toList();
+      // Entries the server does not have yet stay. Any other temporary id is a left-over of an
+      // entry that already has its real id: keeping it would show the entry twice.
+      final waiting = await _waitingCreates();
+      final unsynced = oldList.where((t) => waiting.contains(t['id'])).toList();
 
       // Check for pending deletes in sync queue
       final syncQueue = await getSyncQueue();
@@ -245,28 +264,7 @@ class CacheService {
       newList.removeWhere((t) => pendingDeletes.contains(t['id']));
 
       for (var item in unsynced) {
-        // Smart De-duplication:
-        // Check if an item with the same ID exists, OR if a very similar item 
-        // (same amount, category, and time) exists (handles temp -> real ID transition)
-        bool exists = newList.any((t) {
-          if (t['id'].toString() == item['id'].toString()) return true;
-          
-          // Compare amounts
-          double amt1 = double.tryParse(t['amount'].toString()) ?? 0;
-          double amt2 = double.tryParse(item['amount'].toString()) ?? 0;
-          bool amountMatch = (amt1 - amt2).abs() < 0.01;
-          
-          // Compare categories
-          bool categoryMatch = t['category']?['name'] == item['category']?['name'];
-          
-          // Compare dates properly as DateTime objects (handles timezone differences)
-          DateTime d1 = DateTime.tryParse(t['date'].toString()) ?? DateTime(2000);
-          DateTime d2 = DateTime.tryParse(item['date'].toString()) ?? DateTime(2001);
-          bool dateMatch = d1.toUtc().difference(d2.toUtc()).inMinutes.abs() <= 2;
-          
-          return amountMatch && categoryMatch && dateMatch;
-        });
-
+        final exists = newList.any((t) => t['id'] == item['id']);
         if (!exists) {
           newList.insert(0, item);
         }
@@ -274,7 +272,7 @@ class CacheService {
       data['transactions'] = newList;
     }
     await _write(_transactionsKey, data);
-  }
+  });
 
   static Future<Map<String, dynamic>?> getCachedTransactions() async {
     return await _read(_transactionsKey);
@@ -282,7 +280,7 @@ class CacheService {
 
   // ─── Categories ──────────────────────────────────────────────────────
 
-  static Future<void> cacheCategories(Map<String, dynamic> data, {bool preserveUnsynced = true}) async {
+  static Future<void> cacheCategories(Map<String, dynamic> data, {bool preserveUnsynced = true}) => locked(() async {
     final current = await getCachedCategories();
     if (current != null && preserveUnsynced) {
       final oldList = List<Map<String, dynamic>>.from(current['categories'] ?? []);
@@ -301,7 +299,7 @@ class CacheService {
       data['categories'] = newList;
     }
     await _write(_categoriesKey, data);
-  }
+  });
 
   static Future<Map<String, dynamic>?> getCachedCategories() async {
     return await _read(_categoriesKey);
@@ -309,7 +307,7 @@ class CacheService {
 
   // ─── Budgets ─────────────────────────────────────────────────────────
 
-  static Future<void> cacheBudgets(Map<String, dynamic> data, {bool preserveUnsynced = true}) async {
+  static Future<void> cacheBudgets(Map<String, dynamic> data, {bool preserveUnsynced = true}) => locked(() async {
     final current = await getCachedBudgets();
     if (current != null && preserveUnsynced) {
       final oldList = List<Map<String, dynamic>>.from(current['budgets'] ?? []);
@@ -348,7 +346,7 @@ class CacheService {
       data['budgets'] = newList;
     }
     await _write(_budgetsKey, data);
-  }
+  });
 
   static Future<Map<String, dynamic>?> getCachedBudgets() async {
     return await _read(_budgetsKey);
@@ -443,7 +441,7 @@ class CacheService {
   // ─── Optimistic Updates ──────────────────────────────────────────────
 
   /// Add a transaction to the local cache immediately (offline-first)
-  static Future<void> addTransactionToCache(Map<String, dynamic> txnJson) async {
+  static Future<void> addTransactionToCache(Map<String, dynamic> txnJson) => locked(() async {
     final cached = await getCachedTransactions();
     if (cached == null) return;
     final list = List<Map<String, dynamic>>.from(cached['transactions'] ?? []);
@@ -452,11 +450,25 @@ class CacheService {
       'transactions': list,
       'currency_symbol': cached['currency_symbol'],
     }, preserveUnsynced: false);
-  }
+  });
+
+  /// Takes a transaction out of the saved list and gives it back (null: it was not there).
+  static Future<Map<String, dynamic>?> removeTransactionFromCache(int id) => locked(() async {
+        final cached = await getCachedTransactions();
+        final list = List<Map<String, dynamic>>.from(cached?['transactions'] ?? const []);
+        final idx = list.indexWhere((t) => t['id'] == id);
+        if (idx < 0) return null;
+        final gone = list.removeAt(idx);
+        await cacheTransactions(
+          {'transactions': list, 'currency_symbol': cached?['currency_symbol']},
+          preserveUnsynced: false,
+        );
+        return gone;
+      });
 
   /// Update an existing transaction in the local cache
   static Future<void> updateTransactionInCache(
-      int id, Map<String, dynamic> txnJson, {int? oldId}) async {
+      int id, Map<String, dynamic> txnJson, {int? oldId}) => locked(() async {
     final cached = await getCachedTransactions();
     if (cached == null) return;
     var list = List<Map<String, dynamic>>.from(cached['transactions'] ?? []);
@@ -474,10 +486,10 @@ class CacheService {
         'currency_symbol': cached['currency_symbol'],
       }, preserveUnsynced: false);
     }
-  }
+  });
 
   /// Add a category to the local cache immediately
-  static Future<void> addCategoryToCache(Map<String, dynamic> catJson) async {
+  static Future<void> addCategoryToCache(Map<String, dynamic> catJson) => locked(() async {
     final cached = await getCachedCategories();
     if (cached == null) return;
     final list = List<Map<String, dynamic>>.from(cached['categories'] ?? []);
@@ -486,10 +498,10 @@ class CacheService {
       'categories': list,
       'currency_symbol': cached['currency_symbol'],
     }, preserveUnsynced: false);
-  }
+  });
 
   /// Update an existing category in the local cache immediately
-  static Future<void> updateCategoryInCache(int id, Map<String, dynamic> catJson, {int? oldId}) async {
+  static Future<void> updateCategoryInCache(int id, Map<String, dynamic> catJson, {int? oldId}) => locked(() async {
     final cached = await getCachedCategories();
     if (cached == null) return;
     final list = List<Map<String, dynamic>>.from(cached['categories'] ?? []);
@@ -504,10 +516,10 @@ class CacheService {
         'currency_symbol': cached['currency_symbol'],
       }, preserveUnsynced: false);
     }
-  }
+  });
 
   /// Add a budget to the local cache immediately
-  static Future<void> addBudgetToCache(Map<String, dynamic> budgetJson) async {
+  static Future<void> addBudgetToCache(Map<String, dynamic> budgetJson) => locked(() async {
     final cached = await getCachedBudgets();
     if (cached == null) return;
     final list = List<Map<String, dynamic>>.from(cached['budgets'] ?? []);
@@ -516,7 +528,7 @@ class CacheService {
       'budgets': list,
       'currency_symbol': cached['currency_symbol'],
     }, preserveUnsynced: false);
-  }
+  });
 
   /// Remove a budget from the local cache immediately without merging
   static Future<void> removeBudgetFromCache(int id) async {
@@ -529,7 +541,7 @@ class CacheService {
   }
 
   /// Update an existing budget in the local cache immediately
-  static Future<void> updateBudgetInCache(int id, Map<String, dynamic> budgetJson, {int? oldId}) async {
+  static Future<void> updateBudgetInCache(int id, Map<String, dynamic> budgetJson, {int? oldId}) => locked(() async {
     final cached = await getCachedBudgets();
     if (cached == null) return;
     final list = List<Map<String, dynamic>>.from(cached['budgets'] ?? []);
@@ -547,7 +559,7 @@ class CacheService {
         'currency_symbol': cached['currency_symbol'],
       }, preserveUnsynced: false);
     }
-  }
+  });
 
   /// Add a saving goal to the local cache immediately
   static Future<void> addSavingToCache(Map<String, dynamic> goalJson) async {
@@ -564,7 +576,7 @@ class CacheService {
 
   /// Update dashboard totals and recent transactions optimistically
   static Future<void> updateDashboardOptimistically(
-      String type, double amount, Map<String, dynamic> txnJson) async {
+      String type, double amount, Map<String, dynamic> txnJson) => locked(() async {
     final cached = await getCachedDashboard();
     if (cached == null) return;
 
@@ -580,11 +592,11 @@ class CacheService {
     cached['recent_transactions'] = recent;
 
     await _write(_dashboardKey, cached);
-  }
+  });
 
   /// Update a transaction in the dashboard's recent transactions list (sync transition)
   static Future<void> updateTransactionInDashboardCache(
-      int id, Map<String, dynamic> txnJson, {int? oldId}) async {
+      int id, Map<String, dynamic> txnJson, {int? oldId}) => locked(() async {
     final cached = await getCachedDashboard();
     if (cached == null) return;
     
@@ -602,11 +614,11 @@ class CacheService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('cache_dashboard', jsonEncode(cached));
     }
-  }
+  });
 
   /// Update budget spent amount optimistically
   static Future<void> updateBudgetOptimistically(int categoryId, double amount,
-      {bool isDelete = false}) async {
+      {bool isDelete = false}) => locked(() async {
     final cached = await getCachedBudgets();
     if (cached == null) return;
 
@@ -640,12 +652,12 @@ class CacheService {
         'currency_symbol': cached['currency_symbol'],
       }, preserveUnsynced: false);
     }
-  }
+  });
 
   /// Reverse a transaction's impact on dashboard totals (used when deleting offline)
   static Future<void> reverseDashboardImpact(
       String type, double amount, int txnId,
-      {String? categoryName}) async {
+      {String? categoryName}) => locked(() async {
     final cached = await getCachedDashboard();
     if (cached == null) return;
 
@@ -770,7 +782,7 @@ class CacheService {
     }
 
     await cacheDashboard(cached, preserveUnsynced: false);
-  }
+  });
 
 
   /// Update an existing saving goal in cache
@@ -878,7 +890,7 @@ class CacheService {
   // ─── Synchronization & Offline Queue ──────────────────────────────────────────────────────
 
   /// Get pending sync operations
-  static Future<List<Map<String, dynamic>>> getSyncQueue() async {
+  static Future<List<Map<String, dynamic>>> getSyncQueue() => locked(() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final raw = prefs.getString(_syncQueueKey);
@@ -888,31 +900,31 @@ class CacheService {
     } catch (_) {
       return [];
     }
-  }
+  });
 
   /// Add an operation to the sync queue
-  static Future<void> addToSyncQueue(Map<String, dynamic> operation) async {
+  static Future<void> addToSyncQueue(Map<String, dynamic> operation) => locked(() async {
     final queue = await getSyncQueue();
     queue.add(operation);
     await saveSyncQueue(queue);
-  }
+  });
 
   /// Save the entire sync queue (overwrites)
-  static Future<void> saveSyncQueue(List<Map<String, dynamic>> queue) async {
+  static Future<void> saveSyncQueue(List<Map<String, dynamic>> queue) => locked(() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_syncQueueKey, jsonEncode(queue));
-  }
+  });
 
   /// Remove a processed operation from queue by its id
-  static Future<void> removeFromSyncQueue(String operationId) async {
+  static Future<void> removeFromSyncQueue(String operationId) => locked(() async {
     final queue = await getSyncQueue();
     queue.removeWhere((op) => op['id'] == operationId);
     await saveSyncQueue(queue);
-  }
+  });
 
   /// Operations the server definitively rejected. They are never deleted
   /// automatically, so no user data is ever silently lost.
-  static Future<List<Map<String, dynamic>>> getFailedItems() async {
+  static Future<List<Map<String, dynamic>>> getFailedItems() => locked(() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_deadLetterKey);
     if (raw == null) return [];
@@ -921,15 +933,15 @@ class CacheService {
     } catch (_) {
       return [];
     }
-  }
+  });
 
-  static Future<void> addToFailedItems(Map<String, dynamic> op, String reason) async {
+  static Future<void> addToFailedItems(Map<String, dynamic> op, String reason) => locked(() async {
     final list = await getFailedItems();
     list.add({...op, 'failedAt': DateTime.now().toUtc().toIso8601String(), 'reason': reason});
     if (list.length > 500) list.removeRange(0, list.length - 500);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_deadLetterKey, jsonEncode(list));
-  }
+  });
 
   // ─── Split Optimistic Updates ────────────────────────────────────────
 
@@ -1022,4 +1034,8 @@ class CacheService {
     await prefs.remove(_pendingGroupInviteKey);
     await prefs.remove(_pendingGroupInviteRefKey);
   }
+}
+
+class _LockToken {
+  bool active = true;
 }

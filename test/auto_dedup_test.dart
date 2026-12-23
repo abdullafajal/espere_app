@@ -149,6 +149,18 @@ void main() {
     expect(sink.inserted, isEmpty);
   });
 
+  test('a bank SMS some minutes late waits for the person, a third report adds nothing', () async {
+    final gpay = parse('gpay', 'Google Pay', 'You paid ₹250 to Swiggy. UPI Ref No. 431234567890');
+    final sms = parse('sms', 'SMS', 'A/C X1234 debited by Rs 250.00 on 16Nov26 at SWIGGY. Avl Bal Rs 900.00',
+        title: 'AD-SBIINB', at: t0.add(const Duration(minutes: 6)));
+    final bankApp = parse('banks', 'HDFC Bank', 'Rs.250.00 debited from A/c **1234 to SWIGGY',
+        title: 'Money Sent!', at: t0.add(const Duration(minutes: 7)));
+    expect(await feed(gpay, key: 'gpay#1'), AutoOutcome.added);
+    expect(await feed(sms, key: 'sms#1'), AutoOutcome.review);
+    expect(await feed(bankApp, key: 'hdfc#1'), AutoOutcome.duplicate);
+    expect(sink.inserted.length, 1);
+  });
+
   test('a crash after the write lands produces no duplicate', () async {
     final r = parse('gpay', 'Google Pay', 'You paid ₹250 to Swiggy. UPI Ref No. 431234567890');
     sink.crashAfterWrite = true;

@@ -17,8 +17,8 @@ import '../widgets/espere_header.dart';
 import '../models/transaction.dart';
 import '../models/category.dart';
 import '../services/cache_service.dart';
-import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
+import '../services/transaction_store.dart';
 import '../services/widget_service.dart';
 import '../widgets/spend_map.dart';
 import '../widgets/transaction_tile.dart';
@@ -122,20 +122,9 @@ class TransactionListScreenState extends State<TransactionListScreen> with Ticke
       var list =
           (cached['transactions'] as List).map((t) => TransactionModel.fromJson(t as Map<String, dynamic>)).toList();
 
-      // UI-level De-duplication:
-      // Prevents showing duplicates if sync race conditions occurred in the past.
-      final seenKeys = <String>{};
-      final uniqueList = <TransactionModel>[];
-      for (var t in list) {
-        // Create a unique key based on Amount + Category + Date (minute precision)
-        final amt = double.tryParse(t.amount.toString()) ?? 0;
-        final key = "${amt.toStringAsFixed(2)}_${t.category.name}_${t.date.toUtc().toIso8601String().substring(0, 16)}";
-        if (!seenKeys.contains(key)) {
-          seenKeys.add(key);
-          uniqueList.add(t);
-        }
-      }
-      list = uniqueList;
+      // Two real payments can look the same (two chais in a minute), so only the id counts.
+      final seen = <int>{};
+      list = list.where((t) => seen.add(t.id)).toList();
 
       // Apply Filters Locally
       if (_typeFilter.isNotEmpty) {
@@ -262,43 +251,8 @@ class TransactionListScreenState extends State<TransactionListScreen> with Ticke
 
       AppHaptics.confirm();
 
-      // Offline mode: queue deletion
-      await SyncService.queueOperation(action: 'delete', entity: 'transaction', entityId: id);
-
-      // Trigger sync if online
-      if (ConnectivityService.isOnline) {
-        SyncService.syncAll();
-      }
-
-      // ─── Optimistic Update ──────────────────────────────────────────
-      final txn = _transactions.firstWhere((t) => t.id == id);
-      await CacheService.reverseDashboardImpact(
-        txn.type,
-        double.tryParse(txn.amount) ?? 0.0,
-        id,
-        categoryName: txn.category.name,
-      );
-      // Reverse budget impact if expense
-      if (txn.type == 'expense') {
-        await CacheService.updateBudgetOptimistically(
-          txn.category.id,
-          double.tryParse(txn.amount) ?? 0.0,
-          isDelete: true,
-        );
-      }
-      // Also remove from transaction cache
-      final cachedTxns = await CacheService.getCachedTransactions();
-      if (cachedTxns != null) {
-        final list = List<Map<String, dynamic>>.from(cachedTxns['transactions'] ?? []);
-        list.removeWhere((t) => t['id'] == id);
-        // The list already holds every unsynced entry; re-adding "unsynced" items
-        // here would bring back a deleted offline-created transaction.
-        await CacheService.cacheTransactions({
-          'transactions': list,
-          'currency_symbol': cachedTxns['currency_symbol'],
-        }, preserveUnsynced: false);
-      }
-      // ───────────────────────────────────────────────────────────────
+      await TransactionStore.remove(id);
+      if (!mounted) return;
 
       // Update local UI immediately
       setState(() {

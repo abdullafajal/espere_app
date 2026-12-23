@@ -62,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _processPendingInvites();
       _onTabRequested(); // a tab may have been requested before this screen existed (cold start)
       _onEntryRequested();
+      AutoExpenseService.addPlaces();
       ReceiptService.attachHome(context); // opens a receipt shared to Espere, if any
     });
     _screens = [
