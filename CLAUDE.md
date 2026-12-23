@@ -209,6 +209,31 @@ the app must look and behave the same everywhere. Read this before touching UI.
   place ("FROM A BILL", an accent line sweeps the slip while reading); asks "Already added?" first
   when the same amount is already there.
 
+### Added for you (payments added from notifications)
+- `AutoExpenseService.entries()` gives what was added by itself: to check, not added yet (`unsure`)
+  and checked (60 days). "Checked" lives only on the phone (`auto_entries` in `AutoCaptureStore`,
+  `espere_auto.db`): never send it to the server (the owner's decision).
+- `AutoTag` ("Auto", `lib/widgets/auto_entries.dart`) sits beside the name in `TransactionTile` until
+  the entry is checked or edited (`AutoExpenseService.tagged`).
+- Home: `AutoReviewPill` under Add expense (overlapping category icons, "3 added for you", "₹1,208 ·
+  Are these right?", round arrow). It stays with "All checked" while auto-track is on. The owner
+  picked this one ("B").
+- `AutoTrackReviewScreen` ("Added for you"): one ink receipt at a time, two behind. Swipe right or
+  "Looks right" stamps CHECKED and the next comes; swipe left is for later; Edit opens Quick Add
+  ("ADDED FOR YOU" on the slip, `flight: false`), Save comes back and stamps it, closing changes
+  nothing. "All N are right" covers only entries already added. Checked tab: one long white receipt by
+  day. Slips share `SlipEdge`, `SlipDots` and `SlipStamp` (`lib/widgets/slip_paint.dart`) with Quick Add.
+- The same payment twice: before adding by hand, `askIfDouble` asks when an automatic entry of the
+  same amount and kind is within two hours ("Same payment, keep one" / "Different payment, add it
+  too"). Doubles made elsewhere (widget, another phone) show on the receipt as ADDED TWICE? with Keep
+  one (the person's own stays) / Keep both. Any new way to add an expense by hand calls `askIfDouble`.
+- App closed: `AutoCaptureBackground.kt` runs `autoCaptureBackground` (main.dart) without a screen and
+  without network. The app waits for it at start (`waitForBackground`), so two never write at once.
+  Payments wait in the queue for up to 7 days.
+- The "₹60 added" notification opens that entry for editing: `/transactions/edit/<id>` →
+  `AppNavigation.openEntry` → Home. The id may be the temporary one: `AutoExpenseService.currentId`.
+  Links wait for the splash screen (`DeepLinkService.appStarted`).
+
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in
   the month; a week's share = daily share × 7. Don't mix the budget, the spending average

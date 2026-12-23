@@ -4,6 +4,8 @@
 /// Split (what comes back, what you owe) → Recent, by day.
 library;
 
+import '../widgets/auto_entries.dart';
+import 'auto_track_review_screen.dart';
 import '../widgets/morph_text.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -86,6 +88,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   List<_Again> _again = const [];
 
   int _reviewCount = 0;
+
+  /// Payments Espere added by itself, for the pill under Add expense (null: auto-track is off).
+  AutoEntries? _auto;
 
   /// Keep more: done for today, buys skipped this month, small buys to halve.
   bool _doneToday = false;
@@ -342,7 +347,12 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     }
     final again = counts.values.where((a) => a.count >= 2).toList()..sort((a, b) => b.count.compareTo(a.count));
     var review = 0;
-    if (await AutoExpenseService.isAvailable()) review = await AutoExpenseService.reviewCount();
+    AutoEntries? auto;
+    if (await AutoExpenseService.isAvailable()) {
+      final e = await AutoExpenseService.entries();
+      review = e.unsure.length;
+      if (e.waiting > 0 || (await AutoExpenseService.settings()).enabled) auto = e;
+    }
     final all =
         txns
             .map((t) {
@@ -382,6 +392,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
       _txns = all;
       _again = again.take(4).toList();
       _reviewCount = review;
+      _auto = auto;
       _getBack = getBack;
       _owe = owe;
       _getBackFrom = from;
@@ -402,6 +413,11 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     if (added && mounted) landNew();
   }
 
+  Future<void> _openAutoEntries() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AutoTrackReviewScreen()));
+    if (mounted) _loadDashboard();
+  }
+
   Future<void> _scanReceipt() async {
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (picked == null || !mounted) return;
@@ -416,6 +432,13 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   }
 
   Future<void> _addAgain(_Again a, String symbol) async {
+    final same = await askIfDouble(context, amount: a.amount, type: 'expense', symbol: symbol);
+    if (!mounted || same.cancelled) return;
+    if (same.keep != null) {
+      await AutoExpenseService.markChecked([same.keep!.id]);
+      if (mounted) AppToast.success(context, 'Kept as one entry');
+      return;
+    }
     if (!await confirmSpendAfterDone(context, amount: a.amount, symbol: symbol)) return;
     if (!mounted) return;
     _doneToday = await KeepMore.isDoneToday();
@@ -645,6 +668,9 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     );
     return Row(children: [Expanded(child: add), const SizedBox(width: 10), pair ? Expanded(child: scan) : scan]);
   }
+
+  /// From a tap on "₹10 added to Food · Tap to edit".
+  Future<void> editEntry(TransactionModel txn) => _edit(txn);
 
   /// Edit in Quick Add; when saved, the slip flies back onto the row and the changes dust in.
   Future<void> _edit(TransactionModel txn) async {
@@ -2268,6 +2294,10 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
                       ),
                       const SizedBox(height: 12),
                       _actions(),
+                      if (_auto != null) ...[
+                        const SizedBox(height: 10),
+                        AutoReviewPill(entries: _auto!, symbol: d.currencySymbol, onTap: _openAutoEntries),
+                      ],
                       if (!_layout.setUp && !_layout.locked) ...[
                         const SizedBox(height: 12),
                         HomeSetupInvite(

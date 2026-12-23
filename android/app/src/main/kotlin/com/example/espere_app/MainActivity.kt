@@ -3,6 +3,7 @@ package com.example.espere_app
 import android.app.Activity
 import android.content.Intent
 import android.provider.MediaStore
+import com.example.espere_app.autocapture.AutoCaptureBackground
 import com.example.espere_app.autocapture.AutoCaptureBridge
 import com.example.espere_app.receipt.ReceiptBridge
 import com.example.espere_app.reminders.DailyReminder
@@ -24,6 +25,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Payment-notification auto-tracking (off until the user opts in)
+        AutoCaptureBackground.appOpened(flutterEngine)
         AutoCaptureBridge.register(this, flutterEngine.dartExecutor.binaryMessenger) { this }
         // Receipts shared from UPI apps / screenshots (Share -> Espere)
         ReceiptBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -46,6 +48,11 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        super.cleanUpFlutterEngine(flutterEngine)
+        AutoCaptureBackground.appClosed(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {

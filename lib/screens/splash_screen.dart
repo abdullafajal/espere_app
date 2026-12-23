@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
+import '../services/deep_link_service.dart';
 
 /// Initializing screen that handles auth-routing.
 /// UI is kept black to match the native splash screen for a seamless handoff.
@@ -32,6 +33,7 @@ class _SplashScreenState extends State<SplashScreen> {
       context,
       isAuth ? '/home' : '/login',
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => DeepLinkService.appStarted());
   }
 
   @override

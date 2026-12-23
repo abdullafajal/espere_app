@@ -54,7 +54,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _load() async {
     await _loadCached();
     var review = 0;
-    if (await AutoExpenseService.isAvailable()) review = await AutoExpenseService.reviewCount();
+    if (await AutoExpenseService.isAvailable()) review = (await AutoExpenseService.entries()).unsure.length;
     if (mounted) setState(() => _review = review);
     final fresh = await NotificationInbox.refresh();
     if (!mounted) return;

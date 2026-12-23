@@ -90,7 +90,7 @@ class PaymentNotificationListener : NotificationListenerService() {
             .put("postTime", sbn.postTime)
 
         AutoCaptureQueue.add(this, event)
-        AutoCaptureBridge.notifyNewEvents()
+        AutoCaptureBackground.onNewEvent(this)
     }
 
     override fun onListenerDisconnected() {

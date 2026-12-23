@@ -69,6 +69,15 @@ class AutoCaptureChannel {
         .toList();
   }
 
-  static Future<void> showAddedNotification({required String title, required String body}) =>
-      _call<void>('showAddedNotification', {'title': title, 'body': body});
+  /// A payment may be being added in the background right now (the app was closed): wait for it,
+  /// so two copies of Espere never write at the same time. Answers at once otherwise.
+  static Future<void> waitForBackground() => _call<void>('waitForBackground')
+      .timeout(const Duration(seconds: 4), onTimeout: () => null);
+
+  /// The background run is finished; Android can stop it.
+  static Future<void> backgroundDone() => _call<void>('backgroundDone');
+
+  static Future<void> showAddedNotification(
+          {required String title, required String body, required int entryId}) =>
+      _call<void>('showAddedNotification', {'title': title, 'body': body, 'entryId': entryId});
 }

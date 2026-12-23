@@ -44,6 +44,11 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"/>
+            <!-- Links are opened by DeepLinkService (app_links). Flutter's own handling pushed the
+                 link as a page name too, which restarted the app at Home. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false"/>
             <!-- The launcher entry lives on the IconXxx aliases below (one per app colour). -->
             <!-- Share a payment receipt (text or screenshot) from a UPI app to Espere -->
             <intent-filter android:label="Add to Espere">

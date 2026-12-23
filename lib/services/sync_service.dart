@@ -32,7 +32,12 @@ class SyncService {
   static Future<void>? _syncRun;
   static bool _syncAgain = false;
 
+  /// Set in the short background run that adds a payment while the app is closed: that run
+  /// only writes on the phone, the open app sends it.
+  static bool paused = false;
+
   static Future<void> syncAll() {
+    if (paused) return Future.value();
     // Never run two syncs at once (reconnect + resume + pull-to-refresh can
     // all fire together) - that would POST the same queued item twice.
     if (_syncRun != null) {

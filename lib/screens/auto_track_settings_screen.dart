@@ -58,7 +58,7 @@ class _AutoTrackSettingsScreenState extends State<AutoTrackSettingsScreen>
   Future<void> _load() async {
     final s = await AutoExpenseService.settings();
     final sources = _sources.isEmpty ? await AutoCaptureChannel.getSources() : _sources;
-    final count = await AutoExpenseService.reviewCount();
+    final count = (await AutoExpenseService.entries()).waiting;
     if (!mounted) return;
     setState(() {
       _s = s;
@@ -140,10 +140,10 @@ class _AutoTrackSettingsScreenState extends State<AutoTrackSettingsScreen>
                           _card([
                             _navRow(
                               icon: Icons.fact_check_outlined,
-                              title: 'Review list',
+                              title: 'Added for you',
                               subtitle: _reviewCount == 0
-                                  ? 'Nothing to review'
-                                  : '$_reviewCount payment${_reviewCount == 1 ? '' : 's'} need a quick check',
+                                  ? 'All checked'
+                                  : '$_reviewCount payment${_reviewCount == 1 ? '' : 's'} to check',
                               badge: _reviewCount,
                               onTap: () async {
                                 await Navigator.push(context,

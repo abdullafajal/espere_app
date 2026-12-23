@@ -3,6 +3,8 @@
 /// Manages tab switching between Dashboard, Transactions, Budgets,
 /// Savings, and Split Groups tabs.
 import 'package:flutter/material.dart';
+import '../utils/app_toast.dart';
+import '../services/transaction_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nav_space.dart';
 import '../widgets/split_switcher.dart';
@@ -54,10 +56,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _registerDeviceToken();
     AppNavigation.requestedTab.addListener(_onTabRequested);
+    AppNavigation.requestedEntry.addListener(_onEntryRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateChecker.check(context);
       _processPendingInvites();
       _onTabRequested(); // a tab may have been requested before this screen existed (cold start)
+      _onEntryRequested();
       ReceiptService.attachHome(context); // opens a receipt shared to Espere, if any
     });
     _screens = [
@@ -100,6 +104,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _setNav(true);
     });
     _refreshTab(index);
+  }
+
+  /// Open an entry for editing (tap on "₹10 added to Food · Tap to edit").
+  Future<void> _onEntryRequested() async {
+    final asked = AppNavigation.requestedEntry.value;
+    if (asked == null || !mounted) return;
+    AppNavigation.requestedEntry.value = null;
+    final txn = await TransactionStore.find(await AutoExpenseService.currentId(asked));
+    if (!mounted) return;
+    if (txn == null) {
+      AppToast.info(context, 'That entry is not here any more.');
+      return;
+    }
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    if (_currentIndex != 0) {
+      setState(() {
+        _currentIndex = 0;
+        _setNav(true);
+      });
+    }
+    await _dashboardKey.currentState?.editEntry(txn);
   }
 
   Future<void> _registerDeviceToken() async {
@@ -188,6 +213,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     AppNavigation.requestedTab.removeListener(_onTabRequested);
+    AppNavigation.requestedEntry.removeListener(_onEntryRequested);
     ReceiptService.detachHome(context);
     super.dispose();
   }
