@@ -1,5 +1,6 @@
-/// "Save where I spend": the place an expense was added, read once when it is added (only
-/// while the app is open, never in the background), and the groups of places the Activity
+/// "Save where I spend": the place an expense was added, read once when it is added, or when
+/// Espere is opened within 10 minutes of a payment it added by itself
+/// (AutoExpenseService.addPlaces). Only while the app is open, never in the background, and the groups of places the Activity
 /// map shows.
 library;
 
@@ -120,7 +121,12 @@ class Places {
     }
   }
 
-  static Future<PlaceFix?> locate() async {
+  static Future<PlaceFix?>? _looking;
+
+  /// Two askers at once (an open entry and a payment just added) share one look.
+  static Future<PlaceFix?> locate() => _looking ??= _locate().whenComplete(() => _looking = null);
+
+  static Future<PlaceFix?> _locate() async {
     if (debugHere != null) {
       if (debugWait > Duration.zero) await Future<void>.delayed(debugWait);
       return debugHere;

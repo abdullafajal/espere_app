@@ -118,7 +118,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
 ### Spend map (places)
 - Optional, off by default: Settings → "Save where I spend" (`Places`, `lib/services/places.dart`,
   prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
-  in the background, never auto-tracked.
+  in the background.
+- Payments added by themselves get a place only when Espere is on screen within 10 minutes of the
+  payment (`AutoExpenseService.addPlaces` on start, on resume and after adding; Quick Add looks too when
+  such an entry is opened). Older ones get none: the phone may be elsewhere by then. Taken off by hand
+  (`placeSettled`, on the phone only), it is not looked for again.
 - On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the
@@ -233,6 +237,20 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - The "₹60 added" notification opens that entry for editing: `/transactions/edit/<id>` →
   `AppNavigation.openEntry` → Home. The id may be the temporary one: `AutoExpenseService.currentId`.
   Links wait for the splash screen (`DeepLinkService.appStarted`).
+
+### Saving and sending entries (never two for one)
+- Every new transaction carries `local_id`; the server (montra `Transaction.local_id`) keeps one entry
+  per id, so a repeat after a lost answer gives back the same entry. Automatic entries make it from the
+  payment itself (kind, amount, time); the Quick Add widget sends the same one in its own request and
+  in the queue. Any new way to create an entry goes through `TransactionStore.create`.
+- Change saved lists, totals or the sync queue only inside `CacheService.locked` (nested is fine), and
+  never wait there for the network or for `AutoCaptureStore.lock`.
+- An operation is taken from the queue as it is saved now (`SyncService._claim`) and marked `sent`. An
+  edit or delete joins or cancels a waiting create only if it was never sent; else it follows it.
+- Pulled lists are saved only when nothing waits to be sent. A temporary id stays in the list only
+  while its create is in the queue or set aside. Never hide "duplicates" by amount and time: two real
+  payments can look the same.
+- The same amount from another app 3 to 10 minutes later waits in "Added for you", never added alone.
 
 ### Money and numbers
 - Home measures everything against **the month's income**. Daily share = income ÷ days in

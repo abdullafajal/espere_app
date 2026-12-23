@@ -284,6 +284,27 @@ class AutoCaptureStore {
     return null;
   }
 
+  /// An automatic entry of the same amount and kind within [window], added from another app
+  /// than [source] (any app when null).
+  Future<bool> hasEntryFromOtherSource({
+    required int amountCents,
+    required String type,
+    required String? last4,
+    required int time,
+    required Duration window,
+    String? source,
+  }) async {
+    final rows = await db.rawQuery(
+      'SELECT f.last4 AS last4, e.source AS source FROM processed_fingerprints f '
+      'JOIN auto_entries e ON e.txn_id = f.txn_local_id '
+      "WHERE f.status IN ('${FpStatus.added}', '${FpStatus.adding}') "
+      'AND f.type = ? AND f.amount_cents = ? AND f.txn_time BETWEEN ? AND ?',
+      [type, amountCents, time - window.inMilliseconds, time + window.inMilliseconds],
+    );
+    return rows.any((r) =>
+        (source == null || r['source'] != source) && (last4 == null || r['last4'] == null || r['last4'] == last4));
+  }
+
   Future<List<FingerprintRow>> byStatus(String status) async =>
       (await db.query('processed_fingerprints', where: 'status = ?', whereArgs: [status]))
           .map(FingerprintRow.fromMap)

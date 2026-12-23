@@ -9,6 +9,7 @@
 ///  d. A manual entry with the same amount + type within ±10 min: skip and link to it.
 ///     (The other way round, a manual entry after an automatic one, is asked about when it is
 ///     saved: AutoExpenseService.findDouble, within ±2 h.)
+///  d2. The same amount from another app 3 to 10 min later: waits in Review, never added alone.
 ///  e. Dismissed (user-deleted) payments are never recreated.
 ///  f. A refund / reversal carrying the reference of an auto entry removes that entry
 ///     (a failed payment that was debited and then reversed leaves no expense behind).
@@ -259,6 +260,18 @@ class AutoDedupEngine {
             await _link(linkHashes, FpStatus.merged, byHand, nowMs);
             return AutoOutcome.linkedToManual;
           }
+          // It waits because an entry like it is there already: more reports of the same payment
+          // don't make it a new one.
+          if (await store.hasEntryFromOtherSource(
+            amountCents: (r.amount * 100).round(),
+            type: r.type,
+            last4: r.accountLast4,
+            time: r.time.millisecondsSinceEpoch,
+            window: manualWindow,
+          )) {
+            await _link(linkHashes, FpStatus.review, null, nowMs, reviewId: match.reviewId);
+            return AutoOutcome.duplicate;
+          }
           // Two sources agree → confident enough to add.
           final pending = await store.getReview(match.reviewId!);
           final base = pending == null
@@ -302,8 +315,19 @@ class AutoDedupEngine {
       return AutoOutcome.linkedToManual;
     }
 
+    // d2. Another app reports the same amount a little too late for rule c (bank SMS can take
+    // minutes). It may be the same payment or a second one: the person decides in Review.
+    final late = await store.hasEntryFromOtherSource(
+      amountCents: (r.amount * 100).round(),
+      type: r.type,
+      last4: r.accountLast4,
+      time: r.time.millisecondsSinceEpoch,
+      window: manualWindow,
+      source: r.sourceApp,
+    );
+
     // New payment
-    if (r.confidence == ParseConfidence.high) {
+    if (r.confidence == ParseConfidence.high && !late) {
       final txn = AutoTxn.fromParse(r, localId: _newLocalId(), categoryId: categoryId);
       await _insertNew(txn, [post, if (ref != null) ref], nowMs);
       return AutoOutcome.added;

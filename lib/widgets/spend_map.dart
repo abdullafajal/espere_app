@@ -388,7 +388,7 @@ class PlacesHomeCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         'Save the place with each expense and this card shows them on a map. '
-                        'Only when you add one, never in the background.',
+                        'Only when you add one or open a payment just added for you, never in the background.',
                         style: AppText.rowSub.copyWith(height: 1.45),
                       ),
                     ],
@@ -954,7 +954,7 @@ Future<bool> showPlacesIntro(BuildContext context) async {
             style: AppText.rowSub.copyWith(fontSize: 14.5, height: 1.45),
           ),
           const SizedBox(height: 18),
-          point(Icons.schedule_rounded, 'Only when you add one', 'Never in the background, never while you walk around.'),
+          point(Icons.schedule_rounded, 'Only with the app open', 'When you add an expense, or open Espere within 10 minutes of a payment it added for you. Never in the background.'),
           point(Icons.close_rounded, 'Take it off any entry', 'Tap the cross on the place when you add or change an entry.'),
           point(Icons.shield_rounded, 'Just for you', 'Friends in a split never see where you were.'),
           const SizedBox(height: 8),

@@ -54,6 +54,15 @@ void main() {
           await t.pump(const Duration(milliseconds: 100));
         }
       })));
+  testWidgets('auto_place', (t) => withAuto(ids: [101], (_) {
+        final prefs = {...baseCache()};
+        final c = jsonDecode(prefs['cache_transactions'] as String) as Map<String, dynamic>;
+        for (final x in c['transactions'] as List) {
+          if (x['id'] == 101) (x as Map<String, dynamic>).addAll({'latitude': 28.4595, 'longitude': 77.0266, 'place': 'Sector 29, Gurugram'});
+        }
+        prefs['cache_transactions'] = jsonEncode(c);
+        return shot(t, 'auto_place', const AutoTrackReviewScreen(), scaffold: false, prefs: prefs);
+      }));
   testWidgets('auto_done', (t) => withAuto(checked: [101], ids: [101], (_) => shot(t, 'auto_done', const AutoTrackReviewScreen(), scaffold: false)));
   testWidgets('auto_unsure', (t) => withAuto(ids: [], (s) async {
         await s.putReview('r1', {

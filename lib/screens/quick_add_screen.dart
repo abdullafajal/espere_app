@@ -221,7 +221,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       if (_categoryId == null && cats.isNotEmpty) _categoryId = cats.first.id;
       _loading = false;
     });
-    if (old == null) _findPlace();
+    // A payment added by itself a few minutes ago: the phone is still where it was made.
+    if (old == null || await AutoExpenseService.wantsPlace(old)) _findPlace();
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealCategory(animate: false));
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
@@ -460,6 +461,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               ? (_old!.hasPlace ? PlaceFix.none : null)
               : _placeTouched
               ? (_place?.toJson() ?? PlaceFix.none)
+              : !_old!.hasPlace
+              ? _place?.toJson() // found just now
               : null,
         );
       } else {

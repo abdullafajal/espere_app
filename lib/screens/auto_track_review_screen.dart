@@ -577,9 +577,14 @@ class _AutoTrackReviewScreenState extends State<AutoTrackReviewScreen> with Tick
           'cash' => 'Cash',
           _ => '',
         }),
+        if ((s.entry?.txn.place ?? '').trim().isNotEmpty) ...[
+          Container(height: 1, color: AppColors.darkCard),
+          _line(Icons.place_rounded, s.entry!.txn.place.trim(), ''),
+        ],
         if (twin != null) ...[
           Container(height: 1, color: AppColors.darkCard),
-          _line(Icons.edit_rounded, 'Also added by hand',
+          _line(s.item != null ? Icons.done_rounded : Icons.edit_rounded,
+              s.item != null ? 'Already added' : 'Also added by hand',
               '${twin.category.name} · ${DateFormat('h:mm a').format(twin.date.toLocal())}'),
         ],
       ],

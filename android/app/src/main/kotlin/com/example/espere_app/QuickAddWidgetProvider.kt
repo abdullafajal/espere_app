@@ -399,6 +399,8 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                         put("date", dateIso)
                         put("payment_method", paymentMethod)
                         put("notes", notes)
+                        // Same id in the widget's own request below: the server saves it once.
+                        put("local_id", "widget-$tempId")
                     })
                     put("entityId", tempId)
                     put("createdAt", dateIso)
@@ -465,6 +467,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                     put("date", date)
                     put("payment_method", paymentMethod)
                     put("notes", notes)
+                    put("local_id", "widget-$tempId")
                 }
 
                 OutputStreamWriter(conn.outputStream).use { writer ->
@@ -483,9 +486,12 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                     val cleanArray = JSONArray()
                     for (i in 0 until queueArray.length()) {
                         val item = queueArray.getJSONObject(i)
-                        if (item.optLong("entityId") != tempId) {
-                            cleanArray.put(item)
+                        if (item.optLong("entityId") == tempId) {
+                            if (item.optString("action") == "create" || realId <= 0) continue
+                            // Changed in the app meanwhile: send that to the entry's real id.
+                            item.put("entityId", realId)
                         }
+                        cleanArray.put(item)
                     }
                     flutterPrefs.edit().putString("flutter.sync_queue", cleanArray.toString()).commit()
 
