@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../theme/app_theme.dart';
-import '../services/api_service.dart';
+import '../services/csv_export.dart';
 import '../utils/app_toast.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -67,16 +67,17 @@ class _ExportSheetState extends State<ExportSheet> {
   Future<void> _export() async {
     setState(() => _isExporting = true);
     
-    final result = await ApiService.downloadCSV(
-      _selectedPeriod,
-      startDate: _startDate?.toIso8601String().split('T')[0],
-      endDate: _endDate?.toIso8601String().split('T')[0],
-    );
+    String? csv;
+    try {
+      csv = await CsvExport.make(_selectedPeriod, start: _startDate, end: _endDate);
+    } catch (e) {
+      debugPrint('Export failed: $e');
+    }
 
     if (!mounted) return;
     setState(() => _isExporting = false);
 
-    if (result.isSuccess && result.data != null) {
+    if (csv != null) {
       try {
         // Saved in the app's own folder (no storage permission needed), then handed to the share
         // sheet, where people can save it to Files / Drive or send it on.
@@ -85,7 +86,7 @@ class _ExportSheetState extends State<ExportSheet> {
         final finalPath = '${directory.path}/$fileName';
 
         final file = File(finalPath);
-        await file.writeAsString(result.data!);
+        await file.writeAsString(csv);
         
         if (mounted) {
           AppToast.success(context, 'Exported: $fileName');
@@ -105,7 +106,7 @@ class _ExportSheetState extends State<ExportSheet> {
       }
     } else {
       if (mounted) {
-        AppToast.error(context, result.error ?? 'Export failed.');
+        AppToast.error(context, 'Export failed.');
       }
     }
   }

@@ -977,7 +977,7 @@ class CacheService {
   static bool _isPersonal(String key) =>
       (key.startsWith('cache_') && !_pendingInviteKeys.contains(key)) ||
       key.startsWith('keep_') ||
-      const {_syncQueueKey, _deadLetterKey, 'place_names', 'budget_alerted'}.contains(key);
+      const {_syncQueueKey, _deadLetterKey, 'place_names', 'budget_alerted', 'vault_on'}.contains(key);
 
   /// An invite link opened while signed out, waiting for the login.
   static const _pendingInviteKeys = {_pendingFriendInviteKey, _pendingGroupInviteKey, _pendingGroupInviteRefKey};

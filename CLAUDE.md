@@ -298,6 +298,22 @@ the app must look and behave the same everywhere. Read this before touching UI.
   group invites, reminders and search. It never changes a shared group, its expenses or its balances, and
   the blocked person is never told. Any new way to contact someone must check `contact_error` there.
 
+### End-to-end encryption
+- Optional, off by default: Settings → Security → **End-to-end encryption** (`lib/screens/encryption_screen.dart`).
+  Entries, budgets, savings and own categories are locked on the phone (`lib/services/vault/`); the server
+  (montra `vault/`, format in its README) keeps locked text only. One way: no turning it off. Split, profile and
+  currency are not locked. Lost code and phone = the entries are gone, for everyone.
+- `ApiService` asks `await Vault.on` first in every method about personal data and answers from `VaultApi` /
+  `VaultBook` (the server's calculations, on the phone, same JSON). **A new call that sends or reads amounts, notes,
+  places or categories must do the same**, and a changed calculation must change in montra and `VaultBook` both.
+- Never send anything readable once it is on: no key, no answer, or a server that says "off" while this phone had it
+  on (`VaultState.erased`) all throw `VaultBlocked`, so the change waits in the sync queue. The Quick Add widget only
+  queues (`vault_on`). Notifications made on the phone aren't uploaded.
+- Never change the format in `vault_crypto.dart` without a new version: people's entries can't be read any other way
+  (`test/vault_test.dart` holds fixed values). `test_preview/vault_live_test.dart` compares phone and server numbers
+  against a montra running on this computer.
+- "Export to CSV" is made on the phone (`CsvExport`).
+
 ### Login token
 - `AuthService` keeps the token in flutter_secure_storage (Android Keystore), never in plain
   SharedPreferences. Older installs' `auth_token` pref is moved on start (`AuthService.migrate()` in

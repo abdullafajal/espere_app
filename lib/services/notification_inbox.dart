@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
+import 'vault/vault.dart';
 
 class InboxItem {
   final int id;
@@ -148,7 +149,9 @@ class NotificationInbox {
 
   static Future<List<InboxItem>?> _refreshOnce() async {
     {
-      final local = (await cached()).where((i) => i.isLocal).toList();
+      // Encrypted: the ones made here ("Food: ₹200 left") stay on this phone.
+      final keepHere = await Vault.isOn;
+      final local = keepHere ? const <InboxItem>[] : (await cached()).where((i) => i.isLocal).toList();
       if (local.isNotEmpty) {
         // Kept on the phone if this fails; sent again next time (never copied twice).
         await ApiService.saveNotifications([
@@ -194,7 +197,10 @@ class NotificationInbox {
               (readHere.contains(s.clientRef) || readHere.contains('${s.id}')) && !s.isRead ? s.read() : s,
           // Not saved yet (offline, or made while this ran).
           for (final i in now)
-            if (i.isLocal && !onServer.contains(i.localRef)) i,
+            if (i.isLocal
+                ? !onServer.contains(i.localRef)
+                : keepHere && i.clientRef != null && !onServer.contains(i.clientRef))
+              i,
         ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         await _store(merged);
         return merged;

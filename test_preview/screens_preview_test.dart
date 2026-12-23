@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:espere_app/screens/encryption_screen.dart';
+import 'package:espere_app/services/vault/vault.dart';
 import 'package:espere_app/widgets/budget_deck.dart';
 import 'package:intl/intl.dart';
 import 'package:espere_app/theme/app_theme.dart';
@@ -40,6 +42,31 @@ void main() {
   });
 
   testWidgets('home', (t) => shot(t, 'home', const DashboardScreen()));
+  testWidgets('vault_off', (t) => shot(t, 'vault_off', const EncryptionScreen(), scaffold: false));
+  testWidgets('vault_code', (t) => shot(t, 'vault_code', const EncryptionScreen(), scaffold: false, act: (t) async {
+        await t.tap(find.text('Get my recovery code'));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
+  testWidgets('vault_check', (t) => shot(t, 'vault_check', const EncryptionScreen(), scaffold: false, act: (t) async {
+        await t.tap(find.text('Get my recovery code'));
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('I saved it'));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
+  for (final s in const [VaultState.open, VaultState.locked, VaultState.erased]) {
+    testWidgets('vault_${s.name}', (t) => shot(t, 'vault_${s.name}', const EncryptionScreen(), scaffold: false, act: (t) async {
+          Vault.state.value = s;
+          await t.pump(const Duration(milliseconds: 400));
+          addTearDown(() => Vault.state.value = VaultState.off);
+        }));
+  }
+  testWidgets('vault_lost', (t) => shot(t, 'vault_lost', const EncryptionScreen(), scaffold: false, act: (t) async {
+        Vault.state.value = VaultState.locked;
+        addTearDown(() => Vault.state.value = VaultState.off);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.text('I lost my code'));
+        await t.pump(const Duration(milliseconds: 400));
+      }));
   testWidgets('home_week', (t) => shot(t, 'home_week', const DashboardScreen(), act: (t) async {
         await t.tap(find.bySemanticsLabel('Week'));
         await t.pumpAndSettle();

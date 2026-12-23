@@ -7,6 +7,8 @@ import '../models/user.dart';
 import '../models/transaction.dart';
 import '../models/category.dart';
 import '../models/dashboard.dart';
+import 'vault/vault.dart';
+import 'vault/vault_api.dart';
 
 /// Result wrapper for API calls
 class ApiResult<T> {
@@ -91,6 +93,44 @@ class ApiService {
     final probe = ApiProbe();
     final r = await runZoned(call, zoneValues: {#apiProbe: probe});
     return ProbedResult(r, probe);
+  }
+
+  /// ─── End-to-end encryption ─────────────────────────────────────────────
+
+  /// Nothing was sent, or it must wait: the sync queue keeps the change and tries again.
+  static void noteBlocked() => _Http._probe?.networkError = true;
+
+  static void noteStatus(int status) => _Http._probe?.status = status;
+
+  /// A call to the locked store. Status 0: no usable answer.
+  static Future<({int status, Map<String, dynamic> body})> vault(String method, String path,
+      [Map<String, dynamic>? body]) async {
+    try {
+      final url = Uri.parse(await _url('/api/vault/$path'));
+      final headers = await _headers();
+      final text = body == null ? null : jsonEncode(body);
+      final r = await switch (method) {
+        'GET' => _Http.get(url, headers: headers),
+        'POST' => _Http.post(url, headers: headers, body: text),
+        'PUT' => _Http.put(url, headers: headers, body: text),
+        _ => _Http.delete(url, headers: headers),
+      };
+      if (r.statusCode == 404 && path.isEmpty) return (status: 404, body: const <String, dynamic>{});
+      return (status: r.statusCode, body: Map<String, dynamic>.from(jsonDecode(r.body) as Map));
+    } catch (_) {
+      noteBlocked();
+      return (status: 0, body: const <String, dynamic>{});
+    }
+  }
+
+  /// The built-in categories (and, without encryption, the person's own) as the server sends them.
+  static Future<Map<String, dynamic>?> plainCategories() async {
+    try {
+      final r = await _Http.get(Uri.parse(await _url('/api/categories/')), headers: await _headers());
+      return r.statusCode == 200 ? Map<String, dynamic>.from(jsonDecode(r.body) as Map) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// ─── HTTP Helpers ──────────────────────────────────────────────────────
@@ -394,6 +434,7 @@ class ApiService {
   /// [month] like "2026-10" for an earlier month; this month when null.
   static Future<ApiResult<DashboardData>> getDashboard({String? month}) async {
     try {
+      if (await Vault.on) return await VaultApi.dashboard(month);
       final url = await _url(month == null ? '/api/dashboard/' : '/api/dashboard/?month=$month');
       final response = await _Http.get(
         Uri.parse(url),
@@ -422,6 +463,7 @@ class ApiService {
     int page = 1,
   }) async {
     try {
+      if (await Vault.on) return await VaultApi.transactions(query: query, type: type, categoryId: categoryId, month: month, showAll: showAll);
       final params = <String, String>{};
       if (query != null && query.isNotEmpty) params['q'] = query;
       if (type != null && type.isNotEmpty) params['type'] = type;
@@ -461,8 +503,9 @@ class ApiService {
 
   /// Create a transaction
   static Future<ApiResult<TransactionModel>> createTransaction(
-      Map<String, dynamic> txnData) async {
+      Map<String, dynamic> txnData, {int? localId}) async {
     try {
+      if (await Vault.on) return await VaultApi.createTransaction(txnData, localId);
       final url = await _url('/api/transactions/');
       final response = await _Http.post(
         Uri.parse(url),
@@ -488,6 +531,7 @@ class ApiService {
   static Future<ApiResult<TransactionModel>> updateTransaction(
       int id, Map<String, dynamic> txnData) async {
     try {
+      if (await Vault.on) return await VaultApi.updateTransaction(id, txnData);
       final url = await _url('/api/transactions/$id/');
       final response = await _Http.put(
         Uri.parse(url),
@@ -509,6 +553,7 @@ class ApiService {
   /// Delete a transaction
   static Future<ApiResult<bool>> deleteTransaction(int id) async {
     try {
+      if (await Vault.on) return await VaultApi.delete('txn', id);
       final url = await _url('/api/transactions/$id/');
       final response = await _Http.delete(
         Uri.parse(url),
@@ -528,6 +573,7 @@ class ApiService {
 
   static Future<ApiResult<Map<String, dynamic>>> getCategories() async {
     try {
+      if (await Vault.on) return await VaultApi.categories();
       final url = await _url('/api/categories/');
       final response = await _Http.get(
         Uri.parse(url),
@@ -552,8 +598,9 @@ class ApiService {
 
   /// Create a new user category
   static Future<ApiResult<CategoryModel>> createCategory(
-      Map<String, dynamic> catData) async {
+      Map<String, dynamic> catData, {int? localId}) async {
     try {
+      if (await Vault.on) return await VaultApi.createCategory(catData, localId);
       final url = await _url('/api/categories/');
       final response = await _Http.post(
         Uri.parse(url),
@@ -575,6 +622,7 @@ class ApiService {
   static Future<ApiResult<CategoryModel>> updateCategory(
       int id, Map<String, dynamic> catData) async {
     try {
+      if (await Vault.on) return await VaultApi.updateCategory(id, catData);
       final url = await _url('/api/categories/$id/');
       final response = await _Http.put(
         Uri.parse(url),
@@ -595,6 +643,7 @@ class ApiService {
   /// Delete a user category
   static Future<ApiResult<bool>> deleteCategory(int id) async {
     try {
+      if (await Vault.on) return await VaultApi.deleteCategory(id);
       final url = await _url('/api/categories/$id/');
       final response = await _Http.delete(
         Uri.parse(url),
@@ -615,6 +664,7 @@ class ApiService {
 
   static Future<ApiResult<Map<String, dynamic>>> getBudgets({String? month}) async {
     try {
+      if (await Vault.on) return await VaultApi.budgets();
       final params = <String, String>{};
       if (month != null) params['month'] = month;
 
@@ -634,6 +684,7 @@ class ApiService {
 
   static Future<ApiResult<Map<String, dynamic>>> createBudget(Map<String, dynamic> body) async {
     try {
+      if (await Vault.on) return await VaultApi.saveBudget(body);
       final url = await _url('/api/budgets/');
       final response = await _Http.post(
         Uri.parse(url),
@@ -653,6 +704,7 @@ class ApiService {
   /// The whole-month budget ("0" removes it).
   static Future<ApiResult<Map<String, dynamic>>> setOverallBudget(String amount) async {
     try {
+      if (await Vault.on) return await VaultApi.setOverall(amount);
       final url = await _url('/api/budgets/overall/');
       final response = await _Http.put(Uri.parse(url), headers: await _headers(), body: jsonEncode({'amount': amount}));
       final data = jsonDecode(response.body);
@@ -690,6 +742,7 @@ class ApiService {
 
   static Future<ApiResult<void>> deleteBudget(int id) async {
     try {
+      if (await Vault.on) return await VaultApi.deleteBudget(id);
       final url = await _url('/api/budgets/$id/');
       final response = await _Http.delete(Uri.parse(url), headers: await _headers());
       if (response.statusCode == 200 || response.statusCode == 404) {
@@ -707,6 +760,7 @@ class ApiService {
   /// Get report data
   static Future<ApiResult<Map<String, dynamic>>> getReports({int? year}) async {
     try {
+      if (await Vault.on) return await VaultApi.reports(year ?? DateTime.now().year);
       final y = year ?? DateTime.now().year;
       final url = await _url('/api/reports/?year=$y');
       final response = await _Http.get(Uri.parse(url), headers: await _headers());
@@ -725,6 +779,7 @@ class ApiService {
   /// Get savings goals
   static Future<ApiResult<Map<String, dynamic>>> getSavings() async {
     try {
+      if (await Vault.on) return await VaultApi.savings();
       final url = await _url('/api/savings/');
       final response = await _Http.get(
         Uri.parse(url),
@@ -743,8 +798,9 @@ class ApiService {
 
   /// Create a new savings goal
   static Future<ApiResult<Map<String, dynamic>>> createSavingGoal(
-      Map<String, dynamic> goalData) async {
+      Map<String, dynamic> goalData, {int? localId}) async {
     try {
+      if (await Vault.on) return await VaultApi.createSaving(goalData, localId);
       final url = await _url('/api/savings/');
       final response = await _Http.post(
         Uri.parse(url),
@@ -766,6 +822,7 @@ class ApiService {
   static Future<ApiResult<Map<String, dynamic>>> updateSavingGoal(
       int id, Map<String, dynamic> goalData) async {
     try {
+      if (await Vault.on) return await VaultApi.updateSaving(id, goalData);
       final url = await _url('/api/savings/$id/');
       final response = await _Http.put(
         Uri.parse(url),
@@ -786,6 +843,7 @@ class ApiService {
   /// Delete a savings goal
   static Future<ApiResult<bool>> deleteSavingGoal(int id) async {
     try {
+      if (await Vault.on) return await VaultApi.delete('saving', id);
       final url = await _url('/api/savings/$id/');
       final response =
           await _Http.delete(Uri.parse(url), headers: await _headers());
@@ -801,8 +859,9 @@ class ApiService {
 
   /// Add money to a savings goal
   static Future<ApiResult<Map<String, dynamic>>> addMoneyToSavingGoal(
-      int id, double amount, {String? notes}) async {
+      int id, double amount, {String? notes, String? opId}) async {
     try {
+      if (await Vault.on) return await VaultApi.addMoney(id, amount, notes, opId);
       final url = await _url('/api/savings/$id/add-money/');
       final response = await _Http.post(
         Uri.parse(url),
@@ -1414,35 +1473,6 @@ class ApiService {
       // Ignore errors on logout
     }
     await AuthService.clearToken();
-  }
-
-  /// Get the full URL for CSV export
-  static Future<String> getExportUrl(String period,
-      {String? startDate, String? endDate}) async {
-    final base = await AuthService.getBaseUrl();
-    var url = '$base/reports/export/csv/?period=$period';
-    if (startDate != null) url += '&start_date=$startDate';
-    if (endDate != null) url += '&end_date=$endDate';
-    return url;
-  }
-
-  /// Download CSV data
-  static Future<ApiResult<String>> downloadCSV(String period,
-      {String? startDate, String? endDate}) async {
-    try {
-      final url = await getExportUrl(period,
-          startDate: startDate, endDate: endDate);
-      final response = await _Http.get(
-        Uri.parse(url),
-        headers: await _headers(),
-      );
-      if (response.statusCode == 200) {
-        return ApiResult(data: response.body);
-      }
-      return ApiResult(error: 'Failed to download CSV: ${response.statusCode}');
-    } catch (e) {
-      return ApiResult(error: 'Connection error.');
-    }
   }
 
   /// Get pending group invitations

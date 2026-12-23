@@ -1,7 +1,7 @@
 name: espere_app
 description: "Espere — Modern Expense & Income Tracker"
 publish_to: 'none'
-version: 1.10.22+96
+version: 1.11.0+97
 
 environment:
   sdk: ^3.7.0
@@ -38,6 +38,7 @@ dependencies:
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
   flutter_secure_storage: ^11.2.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

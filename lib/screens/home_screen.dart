@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/nav_space.dart';
 import '../widgets/split_switcher.dart';
 import '../widgets/bottom_nav_bar.dart';
+import 'encryption_screen.dart';
 import 'dashboard_screen.dart';
 import 'transaction_list_screen.dart';
 import 'budgets_screen.dart';
@@ -14,6 +15,7 @@ import 'friends_screen.dart';
 import 'split_groups_screen.dart';
 import 'quick_add_screen.dart';
 import '../widgets/added_flight.dart';
+import '../services/vault/vault.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
 import '../services/cache_service.dart';
@@ -54,9 +56,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _registerDeviceToken();
     AppNavigation.requestedTab.addListener(_onTabRequested);
+    Vault.state.addListener(_onVault);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateChecker.check(context);
       _processPendingInvites();
+      _onVault();
       _onTabRequested(); // a tab may have been requested before this screen existed (cold start)
       ReceiptService.attachHome(context); // opens a receipt shared to Espere, if any
     });
@@ -100,6 +104,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _setNav(true);
     });
     _refreshTab(index);
+  }
+
+  bool _askingForCode = false;
+
+  /// This phone can't open the encrypted entries: ask for the recovery code. "Not now" leaves the
+  /// pill at the bottom ([EncryptionPill]) to do it later.
+  void _onVault() {
+    final asks = Vault.state.value == VaultState.locked || Vault.state.value == VaultState.erased;
+    if (!asks || !mounted || _askingForCode) return;
+    _askingForCode = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (mounted) await openEncryption(context);
+      _askingForCode = false;
+      if (mounted) _refreshTab(_currentIndex);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _registerDeviceToken() async {
@@ -188,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     AppNavigation.requestedTab.removeListener(_onTabRequested);
+    Vault.state.removeListener(_onVault);
     ReceiptService.detachHome(context);
     super.dispose();
   }
@@ -231,6 +252,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: MediaQuery.paddingOf(context).bottom + 96,
+            child: const Center(child: EncryptionPill()),
           ),
           Positioned(
             left: 16,

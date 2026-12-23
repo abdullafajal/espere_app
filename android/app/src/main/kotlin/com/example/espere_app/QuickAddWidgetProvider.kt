@@ -442,6 +442,8 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return
 
             val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            // End-to-end encrypted: only the app can lock an entry, so it stays queued until the app opens.
+            if (flutterPrefs.getBoolean("flutter.vault_on", false)) return
             // The token is kept encrypted (SecureToken); without it the entry stays queued and the
             // app sends it when it next opens.
             val token = com.example.espere_app.auth.SecureToken.read(context) ?: return

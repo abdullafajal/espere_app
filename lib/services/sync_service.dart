@@ -11,6 +11,7 @@ import '../models/user.dart';
 
 import 'dart:async';
 import 'widget_service.dart';
+import 'vault/vault.dart';
 
 class SyncService {
   /// Hooks for auto-tracked payments (set by AutoExpenseService.init):
@@ -48,6 +49,7 @@ class SyncService {
     do {
       _syncAgain = false;
       if (!ConnectivityService.isOnline) return;
+      await Vault.refresh(); // turned on from another phone: nothing readable is sent after this
       await processSyncQueue();
       await pullData();
     } while (_syncAgain);
@@ -253,7 +255,7 @@ class SyncService {
             resultData = res.data;
             break;
           case 'saving_add_money':
-            final res = await _syncSavingAddMoney(data, entityId);
+            final res = await _syncSavingAddMoney(data, entityId, opId);
             success = res.isSuccess;
             resultData = res.data;
             break;
@@ -574,7 +576,7 @@ class SyncService {
     switch (action) {
       case 'create':
         if (data == null) return ApiResult(error: 'Missing data');
-        return await ApiService.createTransaction(data);
+        return await ApiService.createTransaction(data, localId: entityId);
       case 'update':
         if (data == null || entityId == null) return ApiResult(error: 'Missing data/ID');
         return await ApiService.updateTransaction(entityId, data);
@@ -592,7 +594,7 @@ class SyncService {
     switch (action) {
       case 'create':
         if (data == null) return ApiResult(error: 'Missing data');
-        return await ApiService.createCategory(data);
+        return await ApiService.createCategory(data, localId: entityId);
       case 'update':
         if (data == null || entityId == null) return ApiResult(error: 'Missing data/ID');
         return await ApiService.updateCategory(entityId, data);
@@ -624,7 +626,7 @@ class SyncService {
     switch (action) {
       case 'create':
         if (data == null) return ApiResult(error: 'Missing data');
-        return await ApiService.createSavingGoal(data);
+        return await ApiService.createSavingGoal(data, localId: entityId);
       case 'update':
         if (data == null || entityId == null) return ApiResult(error: 'Missing data/ID');
         return await ApiService.updateSavingGoal(entityId, data);
@@ -638,12 +640,13 @@ class SyncService {
   }
 
   static Future<ApiResult<dynamic>> _syncSavingAddMoney(
-      Map<String, dynamic>? data, int? entityId) async {
+      Map<String, dynamic>? data, int? entityId, String opId) async {
     if (data == null || entityId == null) return ApiResult(error: 'Missing data/ID');
     return await ApiService.addMoneyToSavingGoal(
       entityId,
       (data['amount'] as num).toDouble(),
       notes: data['notes'] as String?,
+      opId: opId,
     );
   }
 

@@ -22,8 +22,10 @@ import '../utils/pickers.dart';
 import '../utils/avatar_cache.dart';
 import '../models/user.dart';
 import '../services/api_service.dart';
+import '../services/vault/vault.dart';
 import '../services/auth_service.dart';
 import 'blocked_people_screen.dart';
+import 'encryption_screen.dart';
 import '../services/cache_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/sync_service.dart';
@@ -230,6 +232,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout() async {
+    if (await Vault.isOn && Vault.state.value == VaultState.open) {
+      if (!mounted || !await askBeforeLogout(context) || !mounted) return;
+    }
     // Auto-track data belongs to this account and this device only.
     await AutoExpenseService.turnOffAndDeleteLocalData();
     await ApiService.logout();
@@ -1238,6 +1243,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               label: 'Change password',
                               hint: _user?.email,
                               onTap: _showChangePasswordDialog,
+                            ),
+                            ValueListenableBuilder(
+                              valueListenable: Vault.state,
+                              builder: (context, vault, _) => _row(
+                                icon: Icons.enhanced_encryption_rounded,
+                                label: 'End-to-end encryption',
+                                hint: switch (vault) {
+                                  VaultState.off => 'Lock your entries so only you can read them',
+                                  VaultState.open => 'On. Only your phones can read your entries',
+                                  VaultState.locked => 'Enter your recovery code to open your entries',
+                                  VaultState.erased => 'Your encrypted entries were deleted',
+                                },
+                                onTap: () {
+                                  AppHaptics.tap();
+                                  openEncryption(context);
+                                },
+                              ),
                             ),
                             _row(
                               icon: Icons.block_rounded,

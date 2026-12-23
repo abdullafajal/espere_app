@@ -19,6 +19,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'vault/vault.dart';
+
 class AuthService {
   AuthService._();
 
@@ -105,6 +107,7 @@ class AuthService {
   /// Removes the token (log out, account deleted).
   static Future<void> clearToken() async {
     _cached = null;
+    await Vault.forget(); // the encryption key and the opened entries on this phone
     final prefs = await SharedPreferences.getInstance();
     try {
       await _secure.delete(key: tokenKey);
