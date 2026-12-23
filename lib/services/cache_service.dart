@@ -967,15 +967,20 @@ class CacheService {
   /// Clear all cached data (used on logout)
   static Future<void> clearAll() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_dashboardKey);
-    await prefs.remove(_transactionsKey);
-    await prefs.remove(_categoriesKey);
-    await prefs.remove(_budgetsKey);
-    await prefs.remove(_savingsKey);
-    await prefs.remove(_splitGroupsKey);
-    await prefs.remove(_syncQueueKey);
-    await prefs.remove('cache_notifications');
+    for (final key in prefs.getKeys().toList()) {
+      if (_isPersonal(key)) await prefs.remove(key);
+    }
   }
+
+  /// Whether [key] holds something of the person signed in, so it goes when they log out and the
+  /// next person on this phone never sees it. Anything new saved under `cache_` is included.
+  static bool _isPersonal(String key) =>
+      (key.startsWith('cache_') && !_pendingInviteKeys.contains(key)) ||
+      key.startsWith('keep_') ||
+      const {_syncQueueKey, _deadLetterKey, 'place_names', 'budget_alerted'}.contains(key);
+
+  /// An invite link opened while signed out, waiting for the login.
+  static const _pendingInviteKeys = {_pendingFriendInviteKey, _pendingGroupInviteKey, _pendingGroupInviteRefKey};
 
   static Future<void> savePendingFriendInvite(String username) async {
     final prefs = await SharedPreferences.getInstance();
