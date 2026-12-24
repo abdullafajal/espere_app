@@ -135,7 +135,8 @@ class WidgetPainter(
 
     /** "Spent today" (or "₹60 saved") over the day's total. */
     private fun head(x: Float, top: Float, w: Float, size: Float) {
-        if (saved == null) text("Spent today", x, top + 13f, 12.5f, "Medium", Look.MUTED, w)
+        val label = if (measure("Spent today", 12.5f, "Medium") <= w) "Spent today" else "Today"
+        if (saved == null) text(label, x, top + 13f, 12.5f, "Medium", Look.MUTED, w)
         else text(money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", Color.WHITE, w)
         val sign = "−" + n.symbol
         val value = WidgetNumbers.grouped(n.today)
@@ -158,10 +159,14 @@ class WidgetPainter(
             return
         }
         val over = n.today > n.share
-        val main = money(abs(n.share - n.today)) + if (over) " over" else " left"
-        val used = text(main, x, top + 14f, 12.5f, "Bold", Color.WHITE, w)
+        val sum = money(abs(n.share - n.today))
+        val word = if (over) "over" else "left"
+        // Beside the + on a narrow widget: the word goes under the amount, never cut off.
+        val narrow = lines > 2 && measure("$sum $word", 12.5f * 0.9f, "Bold") > w
+        if (narrow) text(sum, x, top - 1f, 12.5f, "Bold", Color.WHITE, w)
+        val used = text(if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) Look.MUTED else Color.WHITE, w)
         val rest = " of " + money(n.share)
-        if (used + measure(rest, 12.5f * zoom, "Medium") <= w) text(rest, x + used, top + 14f, 12.5f, "Medium", Look.MUTED, w)
+        if (!narrow && used + measure(rest, 12.5f * zoom, "Medium") <= w) text(rest, x + used, top + 14f, 12.5f, "Medium", Look.MUTED, w)
         // The app's bar: round ends, the exact share, the accent within the limit, and the tick of
         // how much of the day has gone. Over it the bar is white, as ink can't be seen on ink.
         val y = top + 22f

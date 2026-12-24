@@ -247,10 +247,29 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `AppNavigation.openEntry` → Home. The id may be the temporary one: `AutoExpenseService.currentId`.
   Links wait for the splash screen (`DeepLinkService.appStarted`).
 
+### Home-screen widget (one widget, every size)
+- One widget for data and adding (the owner removed the old Quick Add and balance widgets: don't bring
+  them or a second widget back). Android only: `QuickAddWidgetProvider.kt` (keeps its old class name, or
+  widgets already placed would vanish) and the `widget/` package.
+- Sizes are rows × columns (`WidgetShape`): **1×2** spent today and +; **2×2** also what's left today with
+  its bar; **2×3** also the last entry; **2×4** also this month and the last 7 days. `WidgetPainter` draws
+  the numbers as one picture at the exact size the launcher gives (app font, time-gone tick).
+- Always the ink card with the **app colour picked in Settings** (`Look.accent`: same order as
+  `AppAccent.options`; a new accent goes in both). Never the wallpaper's colours. `WidgetService.refresh`
+  after anything that changes entries, currency or colour; it uses the full class name, because the Play
+  app id differs from the code's package.
+- Over the limit the bar is white (ink can't be seen on ink) and the words say "₹435 over". No income:
+  "Add December's income to see what's left". Signed out: "Sign in to start", no +.
+- **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open): the slip,
+  payment (tap for the next), note, categories (most used first, scroll sideways), keys, Save. Then the
+  "SAVED" stamp, the slip flies into the widget's +, which is **Undo** for 5 seconds.
+- `WidgetEntries` writes the entry to the saved lists and the sync queue; `WidgetSendJob` sends it after
+  Undo is over (never before), also with the app closed. Anywhere else on the widget opens Espere.
+
 ### Saving and sending entries (never two for one)
 - Every new transaction carries `local_id`; the server (montra `Transaction.local_id`) keeps one entry
   per id, so a repeat after a lost answer gives back the same entry. Automatic entries make it from the
-  payment itself (kind, amount, time); the Quick Add widget sends the same one in its own request and
+  payment itself (kind, amount, time); the home-screen widget sends the same one in its own request and
   in the queue. Any new way to create an entry goes through `TransactionStore.create`.
 - Change saved lists, totals or the sync queue only inside `CacheService.locked` (nested is fine), and
   never wait there for the network or for `AutoCaptureStore.lock`.
@@ -356,7 +375,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `main`, and again from `getToken`); the old copy is deleted only after the new one reads back.
   Read/write failures never crash: they read as signed out (or fall back to the old copy).
 - Native code can't read flutter_secure_storage: the reminders read the plain `logged_in` flag, and
-  the Quick Add widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
+  the home-screen widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
   key, written through the `secure_token` channel). All of these files are left out of backups.
 
 ### Private data on the phone
