@@ -122,6 +122,7 @@ object WidgetEntries {
             if (!found) return false
             var cat: CategoryItem? = null
             var amount = 0.0
+            var entries = JSONArray()
             change(context, TXNS, "{}") { raw ->
                 JSONObject(raw).apply {
                     put("transactions", without(optJSONArray("transactions") ?: JSONArray()) {
@@ -133,11 +134,17 @@ object WidgetEntries {
                                 }
                             }
                         }
-                    })
+                    }.also { entries = it })
                 }.toString()
             }
             totals(context, -amount, cat) {
-                put("recent_transactions", without(optJSONArray("recent_transactions") ?: JSONArray()) { it.optLong("id") == id })
+                val recent = without(optJSONArray("recent_transactions") ?: JSONArray()) { it.optLong("id") == id }
+                // The row that made room for it comes back.
+                val shown = (0 until recent.length()).map { recent.getJSONObject(it).optLong("id") }
+                (0 until entries.length()).map { entries.getJSONObject(it) }
+                    .firstOrNull { it.optLong("id") !in shown }
+                    ?.takeIf { shown.size == 4 }?.let { recent.put(it) }
+                put("recent_transactions", recent)
             }
         }
         p.edit().remove(SAVED_ID).remove(SAVED_AMOUNT).commit()
