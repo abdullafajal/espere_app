@@ -1,0 +1,16 @@
+tap Add to home screen -> 831 2253
+tap Add a note -> 357 1067
+tap Done -> 901 1067
+tap When: Now · 1:22 am. Change -> 540 955
+tap Yesterday -> 314 1339
+tap Evening -> 665 1609
+tap Use Yesterday · 7:00 pm -> 540 2221
+tap Card -> 610 1938
+== yesterday, card, note | queue [{'amount': '9999.00', 'date': '2026-12-24T13:30:00.000Z', 'notes': 'Lunch with team', 'payment_method': 'card', 'latitude': None, 'longitude': None, 'place': None}] | list {'amount': '9999.00', 'date': '2026-12-24T13:30:00.000Z', 'notes': 'Lunch with team', 'payment_method': 'card', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '9999.00', 'date': '2026-12-24T13:30:00.000Z', 'notes': 'Lunch with team', 'payment_method': 'card', 'latitude': None, 'longitude': None, 'place': None}
+x queue 1 [{'id': '1798142017620000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '9999.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-24T13:30:00.000Z', 'payment_method': 'card', 'notes': 'Lunch with team', 'local_id': 'widget-1798142017620'}, 'entityId': 1798142017620, 'createdAt': '2026-12-24T13:30:00.000Z', 'source': 'widget'}] txns 10 9999.00 Lunch with team exp 14999.00 recent 5
+before queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap When: Now · 1:24 am. Change -> 540 955
+tap Pick an earlier day -> 1 1
+== old day | queue [{'amount': '50.00', 'date': '2026-12-24T19:54:45.500Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}] | list {'amount': '50.00', 'date': '2026-12-24T19:54:45.500Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '50.00', 'date': '2026-12-24T19:54:45.500Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}
+old queue 1 [{'id': '1798142085500000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '50.00', 'type': 'expense', 'category_id': 13, 'date': '2026-12-24T19:54:45.500Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798142085500'}, 'entityId': 1798142085500, 'createdAt': '2026-12-24T19:54:45.500Z', 'source': 'widget'}] txns 10 50.00  exp 5050.00 recent 5
+== video a | queue [] | list {'amount': '120.00', 'date': '2026-12-24T18:32:22.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'date': '2026-12-24T18:32:22.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}
