@@ -1,0 +1,8 @@
+tap Add to home screen -> 831 2253
+tap When: Now · 1:58 am. Change -> 540 955
+tap Pick an earlier day -> 943 1375
+tap Previous month -> 261 917
+tap 10 -> 445 1243
+tap OK -> 802 1798
+== from the calendar | queue [{'amount': '50.00', 'date': '2026-11-09T20:28:00.000Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}] | list {'amount': '120.00', 'date': '2026-12-24T18:32:17.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'date': '2026-12-24T18:32:17.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}
+cal queue 1 [{'id': '1798144203208000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '50.00', 'type': 'expense', 'category_id': 11, 'date': '2026-11-09T20:28:00.000Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798144203208'}, 'entityId': 1798144203208, 'createdAt': '2026-12-24T20:30:03.208Z', 'source': 'widget'}] txns 10 120.00 Lunch exp 5000.00 recent 5
