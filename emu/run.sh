@@ -32,11 +32,19 @@ adb shell appops set com.android.shell android:mock_location allow
 for p in gps network fused; do $L add-test-provider $p; $L set-test-provider-enabled $p true; done
 at(){ adb shell input tap $1 $2; sleep 0.4; }
 save_quick(){ at 882 1740; at 540 2058; at 540 2231; }
-seed; host; shot 01_two; plus 2; shot 02_finding; save_quick; sleep 3; shot 02b; prefs2 "saved with no fix at all"
-sleep 5; seed; host; plus 1; at 882 1740; at 540 2058; fix 28.6129,77.2295 2000; sleep 1; at 540 2231; sleep 3; prefs2 "2 km off: no place"
-sleep 5; seed; host; plus 1; at 882 1740; at 540 2058; fix 28.6129,77.2295 90; sleep 1; at 540 2231; sleep 5; prefs2 "90 m, saved at once"
-sleep 62; seed; adb shell am start -W -n $P/$P.autocapture.SavePlaceActivity --el entryId 5 --es title Swiggy; sleep 1; shot 03_saveplace_finding; fix 28.6129,77.2295 10; sleep 0.3; shot 04_saveplace_done; adb shell run-as $P cat shared_prefs/auto_places.xml | tee -a $O/log.txt
-seed over acc2; host; shot 05_over; seed noinc acc3; host; shot 06_noinc; seed acc4; host --ez two true; shot 07_two_sizes; seed over acc6; host --ez two true; shot 08_two_over; seed noinc acc5; adb shell settings put system font_scale 1.3; host --ez two true; shot 09_two_big; adb shell settings put system font_scale 1.0
-seed acc1; host; adb shell input tap 853 560; sleep 2; at 882 1740; at 540 2058; at 540 2231; sleep 2.5; shot 10_undo
+L="adb shell cmd location providers"
+fix(){ for p in gps network fused; do $L set-test-provider-location $p --location $1 --accuracy $2; done; }
+adb shell pm grant $P android.permission.ACCESS_FINE_LOCATION; adb shell pm grant $P android.permission.ACCESS_COARSE_LOCATION
+adb shell appops set com.android.shell android:mock_location allow
+for p in gps network fused; do $L add-test-provider $p; $L set-test-provider-enabled $p true; done
+adb shell settings put global sysui_demo_allowed 1; D="adb shell am broadcast -a com.android.systemui.demo -e command"; $D enter; $D clock -e hhmm 1342; $D notifications -e visible false; $D battery -e level 90 -e plugged false; $D network -e wifi show -e level 4 -e mobile hide
+seed acc0; adb shell am start -n $P/$P.WidgetHostActivity --ez pin true; sleep 4; tap "Add to home screen"; sleep 3; adb shell input keyevent 3; sleep 4; shot 01_home
+PX=$(xy "Add expense")
+rec(){ adb shell screenrecord --bit-rate 12000000 --time-limit $1 /sdcard/$2.mp4 & sleep 1.5; }
+rec 17 a; adb shell input tap $PX; sleep 1.6; fix 28.4949,77.0890 12; sleep 1.6; at 882 1740; at 540 2058; at 324 1370; sleep 1; at 540 2231; wait; adb pull /sdcard/a.mp4 $O/a.mp4; prefs2 "video a"
+sleep 2; rec 13 b; adb shell input tap $PX; sleep 1.5; at 195 1583; at 540 1740; at 540 2058; sleep 0.8; at 540 2231; sleep 2.2; adb shell input tap $PX; wait; adb pull /sdcard/b.mp4 $O/b.mp4; prefs2 "video b, undone"
+sleep 62; seed; host; X=$(xy "Add expense" 3); adb shell input tap $X; sleep 1.2; at 882 1740; at 540 2058; fix 28.6129,77.2295 2000; sleep 0.6; at 540 2231; sleep 4; prefs2 "2 km off: no place"
+sleep 62; seed; host; adb shell input tap $X; sleep 1.2; at 882 1740; at 540 2058; fix 28.6129,77.2295 90; sleep 0.6; at 540 2231; sleep 5; prefs2 "90 m, saved at once"
+seed noinc acc5; adb shell settings put system font_scale 1.3; host --ez two true; shot 09_two_big; adb shell settings put system font_scale 1.0
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
