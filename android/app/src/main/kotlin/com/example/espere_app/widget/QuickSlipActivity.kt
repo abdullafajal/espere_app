@@ -301,7 +301,7 @@ class QuickSlipActivity : Activity() {
             }.tap {
                 category = cat
                 refresh()
-            }, LinearLayout.LayoutParams(dp(72), -2))
+            }, LinearLayout.LayoutParams(dp(76), -2))
         }
         return HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
