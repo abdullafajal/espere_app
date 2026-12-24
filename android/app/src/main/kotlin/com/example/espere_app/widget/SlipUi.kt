@@ -89,7 +89,7 @@ class SlipUi(val context: Context, val accent: Int) {
     private fun px(v: Int) = if (v < 0) v else dp(v)
 }
 
-/** Shows its one child in the middle, smaller when it doesn't fit (Flutter's FittedBox.scaleDown). */
+/** Shows its one child in the middle, smaller when it is too wide. */
 class FitView(context: Context, child: View) : ViewGroup(context) {
     init {
         addView(child)
@@ -105,7 +105,7 @@ class FitView(context: Context, child: View) : ViewGroup(context) {
         val x = (r - l - v.measuredWidth) / 2
         val y = (b - t - v.measuredHeight) / 2
         v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
-        val fit = min(1f, min((r - l).toFloat() / v.measuredWidth.coerceAtLeast(1), (b - t).toFloat() / v.measuredHeight.coerceAtLeast(1)))
+        val fit = min(1f, (r - l).toFloat() / v.measuredWidth.coerceAtLeast(1))
         v.pivotX = v.measuredWidth / 2f
         v.pivotY = v.measuredHeight / 2f
         v.scaleX = fit
