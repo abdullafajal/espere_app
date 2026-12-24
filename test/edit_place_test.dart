@@ -37,7 +37,7 @@ void main() {
 
   testWidgets('no place: one tap adds where the phone is now', (t) async {
     await open(t, placed: false);
-    expect(find.text('Change'), findsOneWidget, reason: 'only the When line has one');
+    expect(find.text('Change to current'), findsNothing);
     Places.debugHere = const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram');
     await t.tap(find.text('Add current location'));
     await look(t);
@@ -45,10 +45,10 @@ void main() {
     expect(find.text('Add current location'), findsNothing);
   });
 
-  testWidgets('Change takes where the phone is now, without a list', (t) async {
+  testWidgets('Change to current takes where the phone is now, without a list', (t) async {
     await open(t, placed: true);
     Places.debugHere = const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram');
-    await t.tap(find.text('Change').last);
+    await t.tap(find.text('Change to current'));
     await look(t);
     expect(find.text('Where did you spend this?'), findsNothing);
     expect(find.text('Sector 49, Gurugram'), findsOneWidget);
@@ -58,7 +58,7 @@ void main() {
   testWidgets('Change finds nothing: the place stays', (t) async {
     await open(t, placed: true);
     Places.debugHere = const PlaceFix(0, 0, Places.debugNothing);
-    await t.tap(find.text('Change').last);
+    await t.tap(find.text('Change to current'));
     await look(t);
     expect(find.text('Cyber Hub, Gurugram'), findsOneWidget);
     await t.pump(const Duration(seconds: 10)); // the message goes away

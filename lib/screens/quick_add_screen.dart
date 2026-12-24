@@ -970,7 +970,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   builder: (context, box) {
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
-                    final fullNeed = top + 285 * scale + 12 + _stripHeight(context, compact: false) + 8 +
+                    final where = !_showWhere ? 0 : _place == null ? 43 : 81; // its own line when editing
+                    final fullNeed = top + (285 + where) * scale + 12 + _stripHeight(context, compact: false) + 8 +
                         _minKey * scale * 4 + 18 + 76 + bottom;
                     _compact = box.maxHeight < fullNeed;
                     final keys = (_compact ? _minKeyCompact : _minKey) * scale * 4 + 18;
@@ -1366,7 +1367,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   Widget _whereLine() {
     final looking = _locating || (_naming && (_place?.name.isEmpty ?? false));
     final has = _place != null;
-    return SizedBox(
+    final line = SizedBox(
       height: _compact ? 36 : 42,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
@@ -1422,23 +1423,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   if (has) ...[
                     Semantics(
                       button: true,
-                      label: 'Change to where you are now',
-                      excludeSemantics: true,
-                      child: SpringPress(
-                        haptic: HapticKind.none,
-                        onTap: _useHere,
-                        child: Container(
-                          height: 28,
-                          margin: const EdgeInsets.only(left: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(14)),
-                          alignment: Alignment.center,
-                          child: const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                        ),
-                      ),
-                    ),
-                    Semantics(
-                      button: true,
                       label: "Don't save the place",
                       excludeSemantics: true,
                       child: SpringPress(
@@ -1461,6 +1445,22 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 ],
               ),
       ),
+    );
+    if (!has || looking) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        line,
+        Padding(
+          padding: EdgeInsets.only(left: 38, bottom: _compact ? 2 : 6),
+          child: _slipChip(
+            icon: Icons.my_location_rounded,
+            label: 'Change to current',
+            semantics: 'Change to where you are now',
+            onTap: _useHere,
+          ),
+        ),
+      ],
     );
   }
 

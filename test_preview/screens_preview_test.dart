@@ -392,6 +392,12 @@ void main() {
         child: const QuickAddScreen(editId: 201),
       ),
       prefs: placesCache(), scaffold: false));
+  testWidgets('form_edit_place_short', (t) => shot(t, 'form_edit_place_short',
+      MediaQuery(
+        data: const MediaQueryData(size: Size(360, 680), padding: EdgeInsets.only(top: 28, bottom: 16)),
+        child: const QuickAddScreen(editId: 201),
+      ),
+      size: const Size(360, 680), prefs: placesCache(), scaffold: false));
   for (final (name, open, typed) in [('form_edit_add_place', false, ''), ('place_change', true, ''), ('place_change_typed', true, 'Office')]) {
     testWidgets(name, (t) async {
       final unplaced = {...placesCache(), 'places_on': true};
