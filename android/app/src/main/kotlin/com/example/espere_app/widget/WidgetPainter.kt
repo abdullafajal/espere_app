@@ -158,7 +158,11 @@ class WidgetPainter(
     /** "₹1,043 left of ₹1,355" and the day's bar, 34 high. No income: says so ([lines] at most). */
     private fun left(x: Float, top: Float, w: Float, lines: Int) {
         if (n.share <= 0) {
-            val all = if (w > 150f) "Add ${n.monthName}'s income to see what's left" else "Add income to see what's left"
+            val all = when {
+                w > 150f -> "Add ${n.monthName}'s income to see what's left"
+                w >= 74f -> "Add income to see what's left"
+                else -> "Add your income"
+            }
             val rows = wrap(all, w, lines)
             rows.forEachIndexed { i, r ->
                 text(r, x, top + 32f - (rows.size - 1 - i) * 15.5f, 12.5f, "Medium", Look.MUTED, w, zooms = false)

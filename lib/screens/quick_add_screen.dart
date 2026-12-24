@@ -131,7 +131,10 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   bool _naming = false;
   bool _placeTouched = false;
 
-  /// "Save where I spend" is on: an entry without a place offers "Add place" when edited.
+  /// "Add current location" or "Change" was tapped: what is found takes the old place's spot.
+  bool _placeAsked = false;
+
+  /// "Save where I spend" is on: an entry without a place offers "Add current location" when edited.
   bool _placesOn = false;
 
 
@@ -292,16 +295,46 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     _findPlace();
   }
 
-  /// "Add place" on an entry that has none (paid while Espere was closed).
-  Future<void> _addPlace() async {
+  /// "Add current location" and "Change" when editing: straight to where the phone is now, no list
+  /// (the owner's choice). Nothing found: the place it had stays.
+  Future<void> _useHere() async {
+    if (_locating) return;
     AppHaptics.tap();
-    final p = await showPlacePicker(context);
+    if (!await Places.canLocate()) {
+      final why = await Places.ask();
+      if (!mounted) return;
+      if (why != null) {
+        AppToast.info(context, why == PlaceDenied.off
+            ? 'Turn on Location on your phone, then try again.'
+            : "Allow location for Espere in your phone's settings, then try again.");
+        if (why == PlaceDenied.forever) Places.openSettings();
+        return;
+      }
+    }
+    _placeTouched = false;
+    _placeAsked = true;
+    final had = _place;
+    await _findPlace();
+    if (!mounted || !_placeFailed || had == null) return;
+    setState(() => _placeFailed = false);
+    AppToast.info(context, "Couldn't find where you are. The place is not changed.");
+  }
+
+  /// Tap on the place's name when editing: rename it, or a place spent at before.
+  Future<void> _pickPlace() async {
+    AppHaptics.tap();
+    final had = _place;
+    final p = await showPlacePicker(context, current: had);
     if (p == null || !mounted) return;
+    if (p.off) return _removePlace();
     setState(() {
-      _place = p;
+      _place = p.place;
       _placeFailed = false;
+      _locating = false;
+      _naming = false;
       _placeTouched = true;
     });
+    _stopLoader();
   }
 
   /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
@@ -478,7 +511,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           notes: _note.trim(),
           place: _type != 'expense'
               ? (_old!.hasPlace ? PlaceFix.none : null)
-              : _placeTouched
+              : _placeTouched || _placeAsked
               ? (_place?.toJson() ?? PlaceFix.none)
               : !_old!.hasPlace
               ? _place?.toJson() // found just now
@@ -1087,7 +1120,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             children: [
               // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
               // so the payment and note chips below always fit.
-              if (_type == 'expense' && (_place != null || _locating || _placeFailed || (_old != null && _placesOn)))
+              if (_type == 'expense' && _old == null && (_place != null || _locating || _placeFailed))
                 SizedBox(
                   height: 30,
                   child: Row(
@@ -1110,8 +1143,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                             ),
                             child: _locating
                                 ? KeyedSubtree(key: const ValueKey('finding'), child: _findingChip('Finding location…'))
-                                : _place == null && !_placeFailed
-                                    ? KeyedSubtree(key: const ValueKey('add'), child: _addPlaceChip())
                                     : _place == null
                                     ? KeyedSubtree(key: const ValueKey('failed'), child: _failedChip())
                                     : _naming && _place!.name.isEmpty
@@ -1141,6 +1172,10 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
               _categoryLine(),
               Container(height: 1, color: AppColors.darkCard),
               _whenLine(),
+              if (_showWhere) ...[
+                Container(height: 1, color: AppColors.darkCard),
+                _whereLine(),
+              ],
               const SizedBox(height: 4),
               _chips(),
             ],
@@ -1324,6 +1359,111 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         ),
       );
 
+  /// Editing: where it was spent is a line of its own, like When.
+  bool get _showWhere =>
+      _old != null && _type == 'expense' && (_place != null || _locating || _placeFailed || _placesOn);
+
+  Widget _whereLine() {
+    final looking = _locating || (_naming && (_place?.name.isEmpty ?? false));
+    final has = _place != null;
+    return SizedBox(
+      height: _compact ? 36 : 42,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: AppMotion.easeOut,
+        switchOutCurve: AppMotion.easeOut,
+        child: looking
+            ? Align(
+                key: ValueKey('finding $_locating'),
+                alignment: Alignment.centerLeft,
+                child: _findingChip(_locating ? 'Finding location…' : 'Finding the name…'),
+              )
+            : Row(
+                key: ValueKey('where $has $_placeFailed'),
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: has ? 'Where: ${_place!.name}. Rename' : null,
+                      excludeSemantics: has,
+                      child: SpringPress(
+                        haptic: HapticKind.none,
+                        scale: 0.98,
+                        onTap: has ? _pickPlace : _useHere,
+                        child: Container(
+                          color: Colors.transparent,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              _slipIcon(has ? Icons.place_rounded : Icons.my_location_rounded),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  has
+                                      ? (_place!.name.isEmpty
+                                          ? 'Pinned place'
+                                          : _place!.approximate
+                                              ? 'Near ${_place!.name}'
+                                              : _place!.name)
+                                      : _placeFailed
+                                          ? 'Not found · Try again'
+                                          : 'Add current location',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (has) ...[
+                    Semantics(
+                      button: true,
+                      label: 'Change to where you are now',
+                      excludeSemantics: true,
+                      child: SpringPress(
+                        haptic: HapticKind.none,
+                        onTap: _useHere,
+                        child: Container(
+                          height: 28,
+                          margin: const EdgeInsets.only(left: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(14)),
+                          alignment: Alignment.center,
+                          child: const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                    Semantics(
+                      button: true,
+                      label: "Don't save the place",
+                      excludeSemantics: true,
+                      child: SpringPress(
+                        haptic: HapticKind.none,
+                        onTap: _removePlace,
+                        child: Container(
+                          color: Colors.transparent,
+                          padding: const EdgeInsets.only(left: 6),
+                          height: double.infinity,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: const BoxDecoration(color: AppColors.darkCard, shape: BoxShape.circle),
+                            child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+
   Widget _slipChip({
     required IconData? icon,
     required String label,
@@ -1505,15 +1645,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         onTap: _retryPlace,
         onRemove: _removePlace,
         maxWidth: 220,
-      );
-
-  Widget _addPlaceChip() => _slipChip(
-        icon: Icons.add_location_alt_rounded,
-        label: 'Add place',
-        semantics: 'Add the place where you spent this',
-        faint: true,
-        onTap: _addPlace,
-        maxWidth: 190,
       );
 
   /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.
