@@ -392,11 +392,11 @@ void main() {
         child: const QuickAddScreen(editId: 201),
       ),
       prefs: placesCache(), scaffold: false));
-  for (final (name, open, typed) in [('form_edit_add_place', false, ''), ('place_picker', true, ''), ('place_picker_typed', true, 'CD Chowk')]) {
+  for (final (name, open, typed) in [('form_edit_add_place', false, ''), ('place_picker', true, ''), ('place_picker_typed', true, 'CD Chowk'), ('place_change', true, ''), ('place_change_typed', true, 'Office')]) {
     testWidgets(name, (t) async {
       final unplaced = {...placesCache(), 'places_on': true};
       final c = jsonDecode(unplaced['cache_transactions'] as String) as Map<String, dynamic>;
-      ((c['transactions'] as List).firstWhere((x) => x['id'] == 201) as Map)
+      if (!name.startsWith('place_change')) ((c['transactions'] as List).firstWhere((x) => x['id'] == 201) as Map)
         ..['latitude'] = null
         ..['longitude'] = null
         ..['place'] = '';
@@ -408,7 +408,7 @@ void main() {
         ),
         prefs: unplaced, scaffold: false, act: (t) async {
           if (!open) return;
-          await t.tap(find.text('Add place'));
+          await t.tap(name.startsWith('place_change') ? find.text('Change').last : find.text('Other place'));
           for (var k = 0; k < 8; k++) {
             await t.pump(const Duration(milliseconds: 100));
           }
