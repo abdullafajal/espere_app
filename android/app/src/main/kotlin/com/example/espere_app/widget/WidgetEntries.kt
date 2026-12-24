@@ -73,10 +73,11 @@ object WidgetEntries {
 
     // ─── Save and undo ───────────────────────────────────────────────────────
 
-    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String, place: SpentAt? = null): Long {
+    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String,
+             place: SpentAt? = null, spentAt: Long? = null): Long {
         val id = System.currentTimeMillis()
         val date = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(id))
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(spentAt ?: id))
         val text = money(amount)
         val txn = JSONObject()
             .put("id", id).put("amount", text).put("type", "expense")
@@ -101,7 +102,7 @@ object WidgetEntries {
                     if (!has("currency_symbol")) put("currency_symbol", WidgetNumbers.symbol(context))
                 }.toString()
             }
-            totals(context, amount, cat) { put("recent_transactions", with(txn, optJSONArray("recent_transactions"), 5)) }
+            totals(context, if (thisMonth(date)) amount else 0.0, cat) { put("recent_transactions", with(txn, optJSONArray("recent_transactions"), 5)) }
         }
         own(context).edit().putLong(SAVED_ID, id).putString(SAVED_AMOUNT, text).commit()
         WidgetSendJob.schedule(context)
@@ -169,7 +170,7 @@ object WidgetEntries {
                     put("transactions", without(optJSONArray("transactions") ?: JSONArray()) {
                         (it.optLong("id") == id).also { hit ->
                             if (hit) {
-                                amount = it.optString("amount").toDoubleOrNull() ?: 0.0
+                                amount = if (thisMonth(it.optString("date"))) it.optString("amount").toDoubleOrNull() ?: 0.0 else 0.0
                                 cat = it.optJSONObject("category")?.let { k ->
                                     CategoryItem(k.optInt("id"), k.optString("name"), k.optString("icon"), k.optString("color"))
                                 }
@@ -325,6 +326,10 @@ object WidgetEntries {
             }.toString()
         }
     }
+
+    /** Home's totals are this month's: an entry for an earlier month leaves them alone. */
+    private fun thisMonth(date: String) =
+        WidgetNumbers.parseDate(date)?.let { WidgetNumbers.sameMonth(it, java.util.Calendar.getInstance()) } ?: true
 
     private fun with(first: JSONObject, rest: JSONArray?, most: Int) = JSONArray().put(first).also { out ->
         for (i in 0 until minOf(rest?.length() ?: 0, most - 1)) out.put(rest!!.get(i))

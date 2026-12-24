@@ -36,6 +36,12 @@
         <item name="android:windowAnimationStyle">@style/Animation.QuickFade</item>
     </style>
 
+    <!-- The calendar behind "Earlier" on the widget's slip, in the app's ink -->
+    <style name="Theme.EspereDate" parent="@android:style/Theme.Material.Light.Dialog">
+        <item name="android:colorAccent">#141414</item>
+        <item name="android:colorPrimary">#141414</item>
+    </style>
+
     <!-- Only the dim fades; the sheet's slide is done in code -->
     <style name="Animation.QuickFade" parent="@android:style/Animation">
         <item name="android:windowEnterAnimation">@anim/qa_fade_in</item>

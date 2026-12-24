@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const cat = {'id': 11, 'name': 'Food', 'icon': 'restaurant', 'color': '#888888', 'type': 'expense', 'is_system': true};
 
-  Future<void> open(WidgetTester t, {required bool placed, PlaceFix? at}) async {
+  Future<void> open(WidgetTester t, {required bool placed, PlaceFix? at, int? editId = 201}) async {
     t.view.physicalSize = const Size(1170, 2532);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
@@ -32,9 +32,23 @@ void main() {
       }),
     });
     Places.debugHere = at;
-    await t.pumpWidget(const MaterialApp(home: QuickAddScreen(editId: 201)));
+    await t.pumpWidget(MaterialApp(home: QuickAddScreen(editId: editId)));
     await look(t);
   }
+
+  testWidgets('a new entry has its place on the same line as an edited one: under When', (t) async {
+    const here = PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram');
+    await open(t, placed: true, at: here, editId: null);
+    expect(find.text('ESPERE · NEW ENTRY'), findsOneWidget);
+    final area = t.getTopLeft(find.text('Sector 49'));
+    expect(area.dy, greaterThan(t.getTopLeft(find.text('Change')).dy));
+    expect(find.text('Use current'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 2));
+    await open(t, placed: true, at: const PlaceFix(28.4954, 77.0893, 'Cyber Hub, Gurugram'));
+    expect(t.getTopLeft(find.text('Cyber Hub')), area);
+    await t.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('no place: one tap adds where the phone is now', (t) async {
     await open(t, placed: false);
