@@ -1,0 +1,10 @@
+tap Add expense -> 832 1399
+== saved with no fix at all | queue [{'amount': '60.00', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}] | list {'amount': '60.00', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'} | home {'amount': '60.00', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}
+tap Add expense -> 853 1378
+== 2 km off: no place | queue [] | list {'amount': '120.00', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'latitude': None, 'longitude': None, 'place': None}
+tap Add expense -> 853 1378
+== 90 m, saved at once | queue [] | list {'amount': '120.00', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'latitude': None, 'longitude': None, 'place': None}
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="waiting">[{&quot;entryId&quot;:5,&quot;latitude&quot;:39.237255,&quot;longitude&quot;:-123.15003166666666}]</string>
+</map>
