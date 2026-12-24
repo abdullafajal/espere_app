@@ -970,7 +970,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   builder: (context, box) {
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
-                    final where = !_showWhere ? 0 : _place == null ? 43 : 81; // its own line when editing
+                    final where = _showWhere ? 43 : 0; // its own line when editing
                     final fullNeed = top + (285 + where) * scale + 12 + _stripHeight(context, compact: false) + 8 +
                         _minKey * scale * 4 + 18 + 76 + bottom;
                     _compact = box.maxHeight < fullNeed;
@@ -1367,7 +1367,12 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   Widget _whereLine() {
     final looking = _locating || (_naming && (_place?.name.isEmpty ?? false));
     final has = _place != null;
-    final line = SizedBox(
+    final full = _place?.name ?? '';
+    final cut = full.lastIndexOf(', ');
+    // The area on top and the city small under it, so a long name fits beside the buttons.
+    final area = cut < 0 ? full : full.substring(0, cut);
+    final city = cut < 0 ? '' : full.substring(cut + 2);
+    return SizedBox(
       height: _compact ? 36 : 42,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
@@ -1399,19 +1404,32 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                               _slipIcon(has ? Icons.place_rounded : Icons.my_location_rounded),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(
-                                  has
-                                      ? (_place!.name.isEmpty
-                                          ? 'Pinned place'
-                                          : _place!.approximate
-                                              ? 'Near ${_place!.name}'
-                                              : _place!.name)
-                                      : _placeFailed
-                                          ? 'Not found · Try again'
-                                          : 'Add current location',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      has
+                                          ? (full.isEmpty
+                                              ? 'Pinned place'
+                                              : _place!.approximate
+                                                  ? 'Near $area'
+                                                  : area)
+                                          : _placeFailed
+                                              ? 'Not found · Try again'
+                                              : 'Add current location',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white),
+                                    ),
+                                    if (has && city.isNotEmpty)
+                                      Text(
+                                        city,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11, height: 1.25, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1421,6 +1439,13 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     ),
                   ),
                   if (has) ...[
+                    const SizedBox(width: 8),
+                    _slipChip(
+                      icon: Icons.my_location_rounded,
+                      label: 'Current',
+                      semantics: 'Change to where you are now',
+                      onTap: _useHere,
+                    ),
                     Semantics(
                       button: true,
                       label: "Don't save the place",
@@ -1445,22 +1470,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                 ],
               ),
       ),
-    );
-    if (!has || looking) return line;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        line,
-        Padding(
-          padding: EdgeInsets.only(left: 38, bottom: _compact ? 2 : 6),
-          child: _slipChip(
-            icon: Icons.my_location_rounded,
-            label: 'Change to current',
-            semantics: 'Change to where you are now',
-            onTap: _useHere,
-          ),
-        ),
-      ],
     );
   }
 

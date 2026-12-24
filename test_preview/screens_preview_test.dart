@@ -383,7 +383,7 @@ void main() {
   testWidgets('place_sheet', (t) => shot(t, 'place_sheet', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
         await t.tap(find.bySemanticsLabel('Where you spent: open the map'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Cyber Hub, Gurugram').last);
+        await t.tap(find.text('Cyber Hub').last);
         await t.pumpAndSettle();
       }));
   testWidgets('form_edit_place', (t) => shot(t, 'form_edit_place',
@@ -414,7 +414,7 @@ void main() {
         ),
         prefs: unplaced, scaffold: false, act: (t) async {
           if (!open) return;
-          await t.tap(find.text('Cyber Hub, Gurugram').last);
+          await t.tap(find.text('Cyber Hub').last);
           for (var k = 0; k < 8; k++) {
             await t.pump(const Duration(milliseconds: 100));
           }
@@ -764,7 +764,7 @@ void main() {
         area(t, 'top', find.textContaining('Spent in'));
         area(t, 'search', find.byIcon(Icons.tune_rounded));
         area(t, 'map', find.bySemanticsLabel('Where you spent: open the map'));
-        area(t, 'firstPlace', find.text('Cyber Hub, Gurugram').first);
+        area(t, 'firstPlace', find.text('Cyber Hub').first);
       }));
   testWidgets('site_home_tiles', (t) => shot(t, 'site_home_tiles', const DashboardScreen(),
       prefs: sitePrefs(HomeLayout(setUp: true, top: const HomeTopConfig(size: 'compact', views: [0]), items: [
