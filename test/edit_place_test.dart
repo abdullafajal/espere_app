@@ -37,30 +37,30 @@ void main() {
 
   testWidgets('no place: one tap adds where the phone is now', (t) async {
     await open(t, placed: false);
-    expect(find.text('Change'), findsOneWidget, reason: 'only the When line has one');
+    expect(find.text('Use current'), findsNothing);
     Places.debugHere = const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram');
     await t.tap(find.text('Add current location'));
     await look(t);
-    expect(find.text('Sector 49, Gurugram'), findsOneWidget);
+    expect(find.text('Sector 49'), findsOneWidget);
     expect(find.text('Add current location'), findsNothing);
   });
 
-  testWidgets('Change takes where the phone is now, without a list', (t) async {
+  testWidgets('Use current takes where the phone is now, without a list', (t) async {
     await open(t, placed: true);
     Places.debugHere = const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram');
-    await t.tap(find.text('Change').last);
+    await t.tap(find.text('Use current'));
     await look(t);
     expect(find.text('Where did you spend this?'), findsNothing);
-    expect(find.text('Sector 49, Gurugram'), findsOneWidget);
-    expect(find.text('Cyber Hub, Gurugram'), findsNothing);
+    expect(find.text('Sector 49'), findsOneWidget);
+    expect(find.text('Cyber Hub'), findsNothing);
   });
 
   testWidgets('Change finds nothing: the place stays', (t) async {
     await open(t, placed: true);
     Places.debugHere = const PlaceFix(0, 0, Places.debugNothing);
-    await t.tap(find.text('Change').last);
+    await t.tap(find.text('Use current'));
     await look(t);
-    expect(find.text('Cyber Hub, Gurugram'), findsOneWidget);
+    expect(find.text('Cyber Hub'), findsOneWidget);
     await t.pump(const Duration(seconds: 10)); // the message goes away
     await look(t);
   });
@@ -69,7 +69,7 @@ void main() {
     await open(t, placed: true);
     await t.tap(find.byIcon(Icons.close_rounded).last);
     await look(t);
-    expect(find.text('Cyber Hub, Gurugram'), findsNothing);
+    expect(find.text('Cyber Hub'), findsNothing);
     expect(find.text('Add current location'), findsOneWidget);
   });
 }
