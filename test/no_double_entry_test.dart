@@ -351,6 +351,20 @@ void main() {
       });
     });
 
+    test('an entry getting its server id right then is still found', () async {
+      await online(() async {
+        // The list already has the server's id, the auto-track store not yet.
+        SyncService.onTransactionIdChanged = null;
+        final id = await auto();
+        await settle();
+        expect((await store.entries()).single.txnId, id);
+        expect((await phone()).single.id, isNot(id));
+        expect((await AutoExpenseService.entries()).toCheck.length, 1);
+        await AutoExpenseService.addPlaces();
+        expect(await placeOf(id), 'Sector 29, Gurugram');
+      });
+    });
+
     test('no place found at first: it is looked for again', () async {
       await online(() async {
         final id = await auto();

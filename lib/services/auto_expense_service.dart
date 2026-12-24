@@ -411,8 +411,10 @@ class AutoExpenseService {
     if (age > placeWindow || age < const Duration(minutes: -1)) return false;
     final store = await _storeIfUsed();
     if (store == null) return false;
-    final id = SyncService.transactionIdRemap[t.id] ?? t.id;
-    if (!(await store.entries()).any((e) => e.txnId == id || e.txnId == t.id)) return false;
+    // The entry may be getting its server id right now: the list, the store and [t] change one
+    // after the other, so ids are compared by what they are now.
+    int now(int id) => SyncService.transactionIdRemap[id] ?? id;
+    if (!(await store.entries()).any((e) => now(e.txnId) == now(t.id))) return false;
     return !(await _keys(_kPlaced)).contains(_placeKey(t));
   }
 
@@ -585,7 +587,8 @@ class AutoExpenseService {
       final m = TransactionModel.fromJson(t);
       txns[m.id] = m;
     }
-    final autoIds = {for (final r in rows) r.txnId};
+    // An entry getting its server id right now can have either id in the list and in the store.
+    final autoIds = {for (final r in rows) ...[r.txnId, SyncService.transactionIdRemap[r.txnId] ?? r.txnId]};
     final free = <TransactionModel>[];
     if (rows.any((r) => !r.checked && !r.twinOk) || (await store.reviews()).isNotEmpty) {
       final linked = await store.linkedManualIds();
@@ -600,7 +603,7 @@ class AutoExpenseService {
 
     final toCheck = <AutoEntry>[], checked = <AutoEntry>[];
     for (final r in rows) {
-      final t = txns[SyncService.transactionIdRemap[r.txnId] ?? r.txnId];
+      final t = txns[SyncService.transactionIdRemap[r.txnId] ?? r.txnId] ?? txns[r.txnId];
       if (t == null) continue;
       if (r.checked) {
         checked.add(AutoEntry(t, source: r.source, checked: true));

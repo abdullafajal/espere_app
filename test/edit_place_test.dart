@@ -11,7 +11,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const cat = {'id': 11, 'name': 'Food', 'icon': 'restaurant', 'color': '#888888', 'type': 'expense', 'is_system': true};
 
-  Future<void> open(WidgetTester t, {required bool placed}) async {
+  Future<void> open(WidgetTester t, {required bool placed, PlaceFix? at}) async {
     t.view.physicalSize = const Size(1170, 2532);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
@@ -31,6 +31,7 @@ void main() {
         ],
       }),
     });
+    Places.debugHere = at;
     await t.pumpWidget(const MaterialApp(home: QuickAddScreen(editId: 201)));
     await look(t);
   }
@@ -42,6 +43,7 @@ void main() {
     await t.tap(find.text('Add current location'));
     await look(t);
     expect(find.text('Sector 49'), findsOneWidget);
+    expect(find.text('Use current'), findsNothing, reason: 'it is the current place now');
     expect(find.text('Add current location'), findsNothing);
   });
 
@@ -52,6 +54,7 @@ void main() {
     await look(t);
     expect(find.text('Where did you spend this?'), findsNothing);
     expect(find.text('Sector 49'), findsOneWidget);
+    expect(find.text('Use current'), findsNothing, reason: 'it is the current place now');
     expect(find.text('Cyber Hub'), findsNothing);
   });
 
@@ -65,6 +68,20 @@ void main() {
     await look(t);
   });
 
+  testWidgets('no Use current when the phone is already there', (t) async {
+    await open(t, placed: true, at: const PlaceFix(28.4954, 77.0893, 'Cyber Hub, Gurugram'));
+    expect(find.text('Cyber Hub'), findsOneWidget);
+    expect(find.text('Use current'), findsNothing);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('Use current shows when the phone is somewhere else, and changes nothing by itself', (t) async {
+    await open(t, placed: true, at: const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram'));
+    expect(find.text('Cyber Hub'), findsOneWidget);
+    expect(find.text('Use current'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('✕ takes it off, and it can be added again', (t) async {
     await open(t, placed: true);
     await t.tap(find.byIcon(Icons.close_rounded).last);
@@ -75,7 +92,7 @@ void main() {
 }
 
 Future<void> look(WidgetTester t) async {
-  for (var i = 0; i < 12; i++) {
+  for (var i = 0; i < 17; i++) {
     await t.pump(const Duration(milliseconds: 100));
   }
 }

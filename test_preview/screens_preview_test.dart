@@ -392,6 +392,21 @@ void main() {
         child: const QuickAddScreen(editId: 201),
       ),
       prefs: placesCache(), scaffold: false));
+  for (final (name, at) in [
+    ('form_edit_place_here', const PlaceFix(28.495, 77.089, 'Cyber Hub, Gurugram')),
+    ('form_edit_place_away', const PlaceFix(28.4137, 77.042, 'Sector 49, Gurugram')),
+  ]) {
+    testWidgets(name, (t) {
+      Places.debugHere = at;
+      addTearDown(() => Places.debugHere = null);
+      return shot(t, name,
+          MediaQuery(
+            data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 40, bottom: 24)),
+            child: const QuickAddScreen(editId: 201),
+          ),
+          prefs: placesCache(), scaffold: false);
+    });
+  }
   testWidgets('form_edit_place_short', (t) => shot(t, 'form_edit_place_short',
       MediaQuery(
         data: const MediaQueryData(size: Size(360, 680), padding: EdgeInsets.only(top: 28, bottom: 16)),

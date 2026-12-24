@@ -134,6 +134,31 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   /// "Add current location" or "Change" was tapped: what is found takes the old place's spot.
   bool _placeAsked = false;
 
+  /// Editing: where the phone is now, and whether that has been looked at (or took too long).
+  /// "Use current" shows only when the entry's place is somewhere else.
+  PlaceFix? _nowAt;
+  bool _nowChecked = false;
+
+  bool get _atCurrent {
+    final p = _place, now = _nowAt;
+    if (p == null || now == null) return false;
+    final within = now.approximate ? 2.0 : (now.accuracy ?? 0).clamp(100, 250) / 1000;
+    return Places.distanceKm(p.latitude, p.longitude, now.latitude, now.longitude) <= within;
+  }
+
+  /// Quietly sees where the phone is (nothing shows, the entry isn't touched). After 1.5 s the
+  /// button shows anyway, and goes again if the phone turns out to be at the entry's place.
+  Future<void> _checkNow() async {
+    Future<void> look() async {
+      if (!await Places.canLocate()) return;
+      final p = await Places.locate();
+      if (mounted && p != null) setState(() => _nowAt = p);
+    }
+
+    await Future.any([look(), Future<void>.delayed(const Duration(milliseconds: 1500))]);
+    if (mounted) setState(() => _nowChecked = true);
+  }
+
   /// "Save where I spend" is on: an entry without a place offers "Add current location" when edited.
   bool _placesOn = false;
 
@@ -232,7 +257,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       _loading = false;
     });
     // A payment added by itself a few minutes ago: the phone is still where it was made.
-    if (old == null || await AutoExpenseService.wantsPlace(old)) _findPlace();
+    if (old == null || await AutoExpenseService.wantsPlace(old)) {
+      _findPlace();
+    } else if (_place != null) {
+      _checkNow();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealCategory(animate: false));
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
@@ -267,6 +296,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     setState(() {
       _locating = false;
       _place = p;
+      _nowAt = p;
       _naming = p.name.isEmpty;
     });
     if (p.name.isEmpty) {
@@ -1439,12 +1469,21 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     ),
                   ),
                   if (has) ...[
-                    const SizedBox(width: 8),
-                    _slipChip(
-                      icon: Icons.my_location_rounded,
-                      label: 'Use current',
-                      semantics: 'Change to where you are now',
-                      onTap: _useHere,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      switchInCurve: AppMotion.easeOut,
+                      switchOutCurve: AppMotion.easeOut,
+                      child: _atCurrent || !(_nowChecked || _placeTouched || _placeAsked)
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: _slipChip(
+                                icon: Icons.my_location_rounded,
+                                label: 'Use current',
+                                semantics: 'Change to where you are now',
+                                onTap: _useHere,
+                              ),
+                            ),
                     ),
                     Semantics(
                       button: true,
