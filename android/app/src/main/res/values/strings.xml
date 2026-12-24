@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Quick view of your total balance and spending summary.</string>
-    <string name="quick_add_widget_title">Quick Add Expense</string>
-    <string name="quick_add_widget_description">Add expenses quickly in a fluid multi-step experience directly from your home screen.</string>
+    <string name="quick_add_widget_description">What you spent today, what is left, and a + to add an expense without opening the app.</string>
     <string name="auto_capture_listener_label">Espere – auto-track payments</string>
 </resources>

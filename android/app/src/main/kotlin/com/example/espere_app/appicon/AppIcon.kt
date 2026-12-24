@@ -101,5 +101,7 @@ object AppIcon {
                 PackageManager.DONT_KILL_APP,
             )
         }
+        // The widget opens the app by its icon, which is another one now.
+        com.example.espere_app.QuickAddWidgetProvider.updateAllWidgets(context)
     }
 }

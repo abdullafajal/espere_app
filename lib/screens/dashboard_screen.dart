@@ -304,13 +304,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
 
       _loadExtras();
 
-      // Update home screen widget
-      WidgetService.updateDashboard(
-        totalBalance: double.tryParse(d.totalBalance.replaceAll(',', '')) ?? 0,
-        totalIncome: double.tryParse(d.monthlyIncome.replaceAll(',', '')) ?? 0,
-        totalExpense: double.tryParse(d.monthlyExpenses.replaceAll(',', '')) ?? 0,
-        currencySymbol: d.currencySymbol,
-      );
+      WidgetService.refresh();
     } else {
       if (mounted) setState(() => _isLoading = false);
     }

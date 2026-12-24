@@ -211,7 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (result.isSuccess || savedLocally) {
       final symbol = _currencies.firstWhere((c) => c.$1 == _currency, orElse: () => _currencies.first).$2;
       await CacheService.setCurrencySymbol(symbol);
-      await WidgetService.setCurrencySymbol(symbol);
+      await WidgetService.refresh();
       SyncService.syncAll(); // pulls fresh numbers formatted by the server (when online)
     }
 
@@ -910,6 +910,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     await AppAccent.set(i);
                                     ss(() {});
                                     if (mounted) setState(() {});
+                                    await WidgetService.refresh(); // the home-screen widget too
                                   },
                                   child: SizedBox(
                                     width: 64,

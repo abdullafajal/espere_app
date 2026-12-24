@@ -1,5 +1,5 @@
-/// "Add a place" to an entry that has none: where you are now, a place you spent at before, or
-/// one typed by name.
+/// Opens from the name of an edited entry's place: give it another name, take it off, or use a
+/// place you spent at before or one typed by name.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,28 +10,36 @@ import '../services/places.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 
-/// The place picked, or null when closed.
-Future<PlaceFix?> showPlacePicker(BuildContext context) async {
+/// What was picked: a place, or [off] to take the entry's place away.
+class PlacePick {
+  final PlaceFix? place;
+  const PlacePick(this.place);
+  bool get off => place == null;
+}
+
+/// Null when closed. [current]: the place the entry has now.
+Future<PlacePick?> showPlacePicker(BuildContext context, {PlaceFix? current}) async {
   final cached = await CacheService.getCachedTransactions();
   final before = PlaceGroup.of([
     for (final t in (cached?['transactions'] as List?) ?? const [])
       if (t is Map) TransactionModel.fromJson(Map<String, dynamic>.from(t)),
-  ]).where((g) => g.name != 'Pinned place').toList()
+  ]).where((g) => g.name != 'Pinned place' && g.name != current?.name).toList()
     // Where you go most is the likeliest.
     ..sort((a, b) => b.count.compareTo(a.count));
   if (!context.mounted) return null;
-  return showModalBottomSheet<PlaceFix>(
+  return showModalBottomSheet<PlacePick>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xxxl))),
-    builder: (_) => _PlacePicker(before),
+    builder: (_) => _PlacePicker(before, current),
   );
 }
 
 class _PlacePicker extends StatefulWidget {
   final List<PlaceGroup> before;
-  const _PlacePicker(this.before);
+  final PlaceFix? current;
+  const _PlacePicker(this.before, this.current);
 
   @override
   State<_PlacePicker> createState() => _PlacePickerState();
@@ -60,7 +68,7 @@ class _PlacePickerState extends State<_PlacePicker> {
     final p = await look();
     if (!mounted) return;
     if (p != null) {
-      Navigator.pop(context, p);
+      Navigator.pop(context, PlacePick(p));
       return;
     }
     setState(() {
@@ -77,6 +85,55 @@ class _PlacePickerState extends State<_PlacePicker> {
     FocusScope.of(context).unfocus();
     _find('name', () => Places.search(n), 'No place found for "$n". Add the city, or check your internet.');
   }
+
+  /// The same spot under the person's own name; the next expense here gets it too.
+  void _rename() {
+    final n = _text.text.trim();
+    final c = widget.current;
+    if (n.isEmpty || c == null || _looking != null) return;
+    AppHaptics.tap();
+    final named = c.named(n);
+    Places.remember(named);
+    Navigator.pop(context, PlacePick(named));
+  }
+
+  Widget _now(PlaceFix p) => Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.lg)),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: AppColors.accent, shape: BoxShape.circle),
+              child: const Icon(Icons.place_rounded, size: 19, color: AppColors.dark),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.name.isEmpty ? 'Pinned place' : p.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.rowTitle),
+                  const Text('Saved on this entry', style: AppText.rowSub),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SpringPress(
+              onTap: () => Navigator.pop(context, const PlacePick(null)),
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(18)),
+                child: const Text('Remove', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+              ),
+            ),
+          ],
+        ),
+      );
 
   Widget _row(IconData icon, String title, String? sub, VoidCallback onTap, {bool busy = false}) => SpringPress(
         onTap: onTap,
@@ -136,6 +193,7 @@ class _PlacePickerState extends State<_PlacePicker> {
               const Text('Where did you spend this?',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: AppColors.text)),
               const SizedBox(height: 14),
+              if (widget.current != null) _now(widget.current!),
               TextField(
                 controller: _text,
                 maxLength: 120,
@@ -150,10 +208,12 @@ class _PlacePickerState extends State<_PlacePicker> {
                 Semantics(liveRegion: true, child: Text(_problem!, style: AppText.rowSub.copyWith(color: AppColors.text))),
               ],
               const SizedBox(height: 8),
-              if (q.isNotEmpty)
-                _row(Icons.search_rounded, 'Use "$q"', 'Finds it on the map', _byName, busy: _looking == 'name')
-              else
-                _row(Icons.my_location_rounded, 'Where I am now', 'If you are still there', _here, busy: _looking == 'here'),
+              if (q.isNotEmpty) ...[
+                _row(Icons.search_rounded, 'Use "$q"', 'Finds it on the map', _byName, busy: _looking == 'name'),
+                if (widget.current != null)
+                  _row(Icons.edit_rounded, 'Rename to "$q"', 'Same spot, your own name', _rename),
+              ] else
+                _row(Icons.my_location_rounded, 'Current location', 'Where you are right now', _here, busy: _looking == 'here'),
               if (list.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 const Text('PLACES YOU SPENT AT', style: AppText.label),
@@ -162,7 +222,7 @@ class _PlacePickerState extends State<_PlacePicker> {
                   _row(Icons.place_rounded, g.name, '${g.count} ${g.count == 1 ? 'entry' : 'entries'}', () {
                     if (_looking != null) return;
                     AppHaptics.tap();
-                    Navigator.pop(context, PlaceFix(g.latitude, g.longitude, g.name));
+                    Navigator.pop(context, PlacePick(PlaceFix(g.latitude, g.longitude, g.name)));
                   }),
               ],
             ],

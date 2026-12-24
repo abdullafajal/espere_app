@@ -129,9 +129,12 @@ the app must look and behave the same everywhere. Read this before touching UI.
   allowed): a small ink sheet reads the spot in a few seconds and closes; Espere doesn't open. It only
   leaves the spot in `SavedPlaces`; the app puts it on the entry (`_takeSavedPlaces`), and it wins over
   where Espere is opened. It is on screen, so no background location permission is needed: never add one.
-- **Add place**: an entry without a place offers it on the slip when edited (`showPlacePicker`,
-  `lib/widgets/place_picker.dart`): where I am now, places spent at before, or a typed name
-  (`Places.search`).
+- **Editing** (`_whereLine`): the place is a line of its own under When. None: "Add current location";
+  one: the area with its city small under it, then **Use current** (location icon) and ✕ on the same line.
+  **Use current** shows only when the phone is somewhere else (`_atCurrent`, a quiet look on opening), never when the place
+  already is the current one. Both buttons go straight to where the phone is now, no list
+  (the owner's choice); nothing found keeps the old place. A tap on the name opens `showPlacePicker`
+  (`lib/widgets/place_picker.dart`): rename, places spent at before, or a typed name (`Places.search`).
 - On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the
@@ -247,10 +250,34 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `AppNavigation.openEntry` → Home. The id may be the temporary one: `AutoExpenseService.currentId`.
   Links wait for the splash screen (`DeepLinkService.appStarted`).
 
+### Home-screen widget (one widget, every size)
+- One widget for data and adding (the owner removed the old Quick Add and balance widgets: don't bring
+  them or a second widget back). Android only: `QuickAddWidgetProvider.kt` (keeps its old class name, or
+  widgets already placed would vanish) and the `widget/` package.
+- Sizes are rows × columns (`WidgetShape`): **1×2** spent today and +; **2×2** also what's left today with
+  its bar, and the last 7 days in the middle (the owner's pick, "A"; no letters on a low one); **2×3** also the last entry; **2×4** also this month and the last 7 days. `WidgetPainter` draws
+  the numbers as one picture at the exact size the launcher gives (app font, time-gone tick).
+- Always the ink card with the **app colour picked in Settings** (`Look.accent`: same order as
+  `AppAccent.options`; a new accent goes in both). Never the wallpaper's colours. `WidgetService.refresh`
+  after anything that changes entries, currency or colour; it uses the full class name, because the Play
+  app id differs from the code's package.
+- Over the limit the bar is white (ink can't be seen on ink) and the words say "₹435 over". No income:
+  "Add December's income to see what's left". Signed out: "Sign in to start", no +.
+- **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open): the slip,
+  payment (tap for the next), note, categories (most used first, scroll sideways), keys, Save. Then the
+  "SAVED" stamp, the slip flies into the widget's +, which is **Undo** for 5 seconds.
+- The slip saves the place too (only with Save where I spend on and location allowed): `PlaceFinder` looks
+  while the slip is on screen (never after: no background location), `PlaceChip` shows it on the top line
+  (finding, name with ✕, "No place found · Try again"). Save never waits for it: the closest fix so far
+  goes on the entry as the slip leaves, a late name up to when the entry is sent, else the app names it
+  (`Places.fillNames`). `PlaceNames.kt` has the same naming rules as `Places.bestName`: change both.
+- `WidgetEntries` writes the entry to the saved lists and the sync queue; `WidgetSendJob` sends it after
+  Undo is over (never before), also with the app closed. Anywhere else on the widget opens Espere.
+
 ### Saving and sending entries (never two for one)
 - Every new transaction carries `local_id`; the server (montra `Transaction.local_id`) keeps one entry
   per id, so a repeat after a lost answer gives back the same entry. Automatic entries make it from the
-  payment itself (kind, amount, time); the Quick Add widget sends the same one in its own request and
+  payment itself (kind, amount, time); the home-screen widget sends the same one in its own request and
   in the queue. Any new way to create an entry goes through `TransactionStore.create`.
 - Change saved lists, totals or the sync queue only inside `CacheService.locked` (nested is fine), and
   never wait there for the network or for `AutoCaptureStore.lock`.
@@ -356,7 +383,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   `main`, and again from `getToken`); the old copy is deleted only after the new one reads back.
   Read/write failures never crash: they read as signed out (or fall back to the old copy).
 - Native code can't read flutter_secure_storage: the reminders read the plain `logged_in` flag, and
-  the Quick Add widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
+  the home-screen widget reads its own encrypted copy (`auth/SecureToken.kt`, AES-GCM with a Keystore
   key, written through the `secure_token` channel). All of these files are left out of backups.
 
 ### Private data on the phone

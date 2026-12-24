@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One widget, every size: 1×2, 2×2, 2×3 and 2×4 (rows × columns), see WidgetShape. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
-    android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/quick_add_widget"
-    android:previewLayout="@layout/quick_add_widget"
-    android:previewImage="@drawable/quick_widget_preview"
     android:maxResizeWidth="500dp"
-    android:maxResizeHeight="500dp"
-    android:resizeMode="horizontal|vertical"
-    android:widgetCategory="home_screen"
+    android:maxResizeHeight="320dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
-    android:description="@string/quick_add_widget_description">
-</appwidget-provider>
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/espere_widget_top"
+    android:previewLayout="@layout/espere_widget_preview"
+    android:previewImage="@drawable/espere_widget_preview"
+    android:widgetCategory="home_screen"
+    android:description="@string/quick_add_widget_description" />

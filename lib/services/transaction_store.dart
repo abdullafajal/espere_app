@@ -80,7 +80,7 @@ class TransactionStore {
       );
     });
     if (ConnectivityService.isOnline) SyncService.syncAll();
-    WidgetService.refreshAllWidgets();
+    WidgetService.refresh();
     if (type == 'expense') BudgetService.checkAfterSave(categoryId: category?.id);
     return tempId;
   }
@@ -109,7 +109,7 @@ class TransactionStore {
           action: 'delete', entity: 'transaction', entityId: current, deleteAnnounced: true);
     });
     if (ConnectivityService.isOnline) SyncService.syncAll();
-    WidgetService.refreshAllWidgets();
+    WidgetService.refresh();
   }
 
   /// Saves changes to an existing transaction [old]: cache, dashboard and budgets update
@@ -170,7 +170,7 @@ class TransactionStore {
       );
     });
     if (ConnectivityService.isOnline) SyncService.syncAll();
-    WidgetService.refreshAllWidgets();
+    WidgetService.refresh();
     // Saved with a place or with it taken off: don't look for one afterwards.
     if (place != null) await AutoExpenseService.placeSettled(old, byHand: true);
     AutoExpenseService.learnFromEdit(txnId: id, categoryId: category?.id);

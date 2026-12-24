@@ -378,7 +378,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
     }
 
     // Refresh home screen widgets
-    WidgetService.refreshAllWidgets();
+    WidgetService.refresh();
 
     // Editing the category of an auto-tracked entry teaches the per-payee category.
     if (isEdit) {

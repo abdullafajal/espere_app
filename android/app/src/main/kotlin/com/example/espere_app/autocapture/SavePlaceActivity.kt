@@ -9,10 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,8 +25,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.location.LocationManagerCompat
 import com.example.espere_app.R
+import com.example.espere_app.widget.Look
 
 /**
  * "Save place" on the "₹60 added" notification: a small sheet over whatever is open that reads
@@ -42,11 +39,6 @@ class SavePlaceActivity : Activity() {
         private const val EXTRA_ID = "entryId"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_NOTIFICATION = "notificationId"
-
-        /** Close enough (metres) to stop waiting; the same as in the app (Places). */
-        private const val GOOD_ENOUGH = 25f
-        private const val WAIT_MS = 10_000L
-        private const val WAIT_LONGER_MS = 20_000L
 
         fun intent(context: Context, entryId: Long, title: String, notificationId: Int): Intent =
             Intent(context, SavePlaceActivity::class.java)
@@ -61,8 +53,7 @@ class SavePlaceActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var entryId = 0L
     private var entryTitle = ""
-    private var best: Location? = null
-    private var listener: LocationListener? = null
+    private lateinit var finder: PlaceFinder
     private var done = false
 
     private lateinit var card: LinearLayout
@@ -80,6 +71,7 @@ class SavePlaceActivity : Activity() {
             finish()
             return
         }
+        finder = PlaceFinder(this)
         buildSheet()
     }
 
@@ -97,18 +89,15 @@ class SavePlaceActivity : Activity() {
 
     // ─── Finding ─────────────────────────────────────────────────────────────
 
-    private val manager get() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-
     private fun find() {
         stop()
-        best = null
         if (!SavedPlaces.isAllowed(this)) {
             problem("Location isn't allowed", "Allow location for Espere to save places", "Settings") {
                 open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
             }
             return
         }
-        if (!LocationManagerCompat.isLocationEnabled(manager)) {
+        if (!finder.isLocationOn) {
             problem("Location is off", "Turn on Location on your phone", "Turn on") {
                 open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
@@ -117,72 +106,16 @@ class SavePlaceActivity : Activity() {
         show(R.drawable.ic_compass, "Finding where you are…", entryTitle, null)
         turn(true)
 
-        val last = lastKnown()
-        if (last != null && ageMs(last) < 30_000 && last.accuracy <= GOOD_ENOUGH) {
-            save(last)
-            return
-        }
-        val l = object : LocationListener {
-            override fun onLocationChanged(p: Location) {
-                if (ageMs(p) > 60_000) return
-                val b = best
-                if (b == null || p.accuracy < b.accuracy) best = p
-                if (p.accuracy <= GOOD_ENOUGH) save(p)
-            }
-
-            override fun onProviderEnabled(provider: String) {}
-            override fun onProviderDisabled(provider: String) {}
-
-            @Deprecated("Called by older Android versions")
-            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-        }
-        listener = l
-        for (p in providers()) {
-            try {
-                manager.requestLocationUpdates(p, 0L, 0f, l, Looper.getMainLooper())
-            } catch (_: Exception) {
-                // Not on this phone, or not allowed with approximate location: the others go on.
-            }
-        }
-        // The closest one so far after 10 seconds; indoors the first one can take longer.
-        main.postDelayed({ best?.let { save(it) } ?: lateStart() }, WAIT_MS)
+        finder.start(
+            found = { save(it) },
+            slow = { sub.text = "This can take longer indoors" },
+            nothing = { problem("Couldn't find the place", "Try again near a window or outside", "Try again") { find() } }
+        )
     }
-
-    private fun lateStart() {
-        sub.text = "This can take longer indoors"
-        main.postDelayed({
-            val fix = best ?: lastKnown()?.takeIf { ageMs(it) < 10 * 60_000 && it.accuracy <= 150 }
-            if (fix != null) save(fix)
-            else problem("Couldn't find the place", "Try again near a window or outside", "Try again") { find() }
-        }, WAIT_LONGER_MS - WAIT_MS)
-    }
-
-    private fun providers(): List<String> {
-        val wanted = mutableListOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wanted.add(0, LocationManager.FUSED_PROVIDER)
-        return wanted.filter { it in manager.allProviders }
-    }
-
-    private fun lastKnown(): Location? = providers().mapNotNull {
-        try {
-            manager.getLastKnownLocation(it)
-        } catch (_: Exception) {
-            null
-        }
-    }.minByOrNull { ageMs(it) }
-
-    private fun ageMs(p: Location): Long =
-        (android.os.SystemClock.elapsedRealtimeNanos() - p.elapsedRealtimeNanos) / 1_000_000
 
     private fun stop() {
         main.removeCallbacksAndMessages(null)
-        listener?.let {
-            try {
-                manager.removeUpdates(it)
-            } catch (_: Exception) {
-            }
-        }
-        listener = null
+        if (::finder.isInitialized) finder.stop()
         if (::icon.isInitialized) turn(false)
     }
 
@@ -213,19 +146,8 @@ class SavePlaceActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun font(name: String): Typeface = try {
-        Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/PlusJakartaSans-$name.ttf")
-    } catch (_: Exception) {
-        Typeface.DEFAULT_BOLD
-    }
-
-    /** The colour picked in Settings: AppAccent.options (theme/app_theme.dart), in the same order. */
-    private fun accent(): Int {
-        val options = listOf("#C8E64A", "#8FE3B8", "#9CCBFF", "#C3B3FF", "#FFA8C8", "#FFB68C", "#F7D64A")
-        val i = (getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .all["flutter.accent_colour"] as? Number)?.toInt() ?: 0
-        return Color.parseColor(options.getOrElse(i) { options[0] })
-    }
+    private fun font(name: String): Typeface = Look.font(this, name)
+    private fun accent(): Int = Look.accent(this)
 
     private fun round(colour: Int, radius: Int) = GradientDrawable().apply {
         setColor(colour)
