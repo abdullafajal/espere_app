@@ -1,0 +1,59 @@
+before queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap Add expense -> 832 1399
+tap 6 -> 882 1740
+tap 0 -> 540 2058
+tap Travel -> 324 1399
+tap + Note -> 644 1153
+saved queue 1 [{'id': '1798133312485000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '60.00', 'type': 'expense', 'category_id': 12, 'date': '2026-12-24T17:28:32.485Z', 'payment_method': 'upi', 'notes': 'Office auto', 'local_id': 'widget-1798133312485'}, 'entityId': 1798133312485, 'createdAt': '2026-12-24T17:28:32.485Z', 'source': 'widget'}] txns 10 60.00 Office auto exp 5060.00 recent 5
+tap Add expense -> 347 373
+tap 5 -> 540 1740
+tap . -> 198 2058
+tap 5 -> 540 1740
+tap Undo -> 347 373
+undone queue 1 [{'id': '1798133312485000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '60.00', 'type': 'expense', 'category_id': 12, 'date': '2026-12-24T17:28:32.485Z', 'payment_method': 'upi', 'notes': 'Office auto', 'local_id': 'widget-1798133312485'}, 'entityId': 1798133312485, 'createdAt': '2026-12-24T17:28:32.485Z', 'source': 'widget'}] txns 10 60.00 Office auto exp 5060.00 recent 4
+  0-ComponentInfo{com.example.espere_app/com.example.espere_app.widget.WidgetSendJob}: com.example.espere_app
+  0-ComponentInfo{com.google.android.settings.intelligence/com.google.android.settings.intelligence.modules.routines.impl.ComputeNewInferencesJobService}: com.google.android.settings.intelligence
+  0-ComponentInfo{com.google.android.gms/com.google.android.gms.backup.component.MmsBackupSchedulerService}: com.google.android.gms
+  0-ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.libraries.notifications.entrypoints.scheduled.ScheduledTaskService}: com.google.android.googlequicksearchbox:search
+  0-ComponentInfo{com.android.imsserviceentitlement/com.android.imsserviceentitlement.fcm.FcmRegistrationService}: com.android.imsserviceentitlement
+  0-ComponentInfo{com.google.android.permissioncontroller/com.android.permissioncontroller.permission.service.LocationAccessCheck$LocationAccessCheckJobService}: com.google.android.permissioncontroller
+  0-ComponentInfo{com.google.android.as/androidx.work.impl.background.systemjob.SystemJobService}: com.google.android.as
+  0-ComponentInfo{com.google.android.gm/androidx.work.impl.background.systemjob.SystemJobService}: com.google.android.gm
+  0-ComponentInfo{com.google.android.contacts/com.google.android.apps.contacts.shortcut.ShortcutJobService}: com.google.android.contacts
+  0-ComponentInfo{com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.libs.dataservice.superpacks.SuperpacksBackgroundJobService}: com.google.android.inputmethod.latin
+  0-ComponentInfo{com.google.android.permissioncontroller/com.android.permissioncontroller.safetycenter.service.SafetyCenterBackgroundRefreshJobService}: com.google.android.permissioncontroller
+  0-ComponentInfo{com.google.android.dialer/com.android.voicemail.impl.StatusCheckJobService}: com.google.android.dialer
+  0-ComponentInfo{com.google.android.partnersetup/com.google.android.partnersetup.RlzPingJobService}: com.google.android.partnersetup
+--
+          -12s339ms   START: #u0a192/4107 com.example.espere_app/.widget.WidgetSendJob
+          -11s823ms    STOP: #u0a192/4107 com.example.espere_app/.widget.WidgetSendJob app called jobFinished
+
+Pending queue:
+  None
+
+Active jobs:
+
+Idle contexts (12):
+  ID=43758515: inactive since -2s359ms, stopped because: app called jobFinished
+  ID=60482737: inactive since -11s875ms, stopped because: app called jobFinished
+  ID=91793774: inactive since -1m5s825ms, stopped because: app called jobFinished
+  ID=100162839: inactive since -1m35s778ms, stopped because: app called jobFinished
+  ID=137747746: inactive since -27s253ms, stopped because: app called jobFinished
+--
+      90f0568 #u0a192/4107 com.example.espere_app/.widget.WidgetSendJob
+      u0a192 tag=*job*/com.example.espere_app/.widget.WidgetSendJob#4107
+      Source: uid=u0a192 user=0 pkg=com.example.espere_app
+      JobInfo:
+        Service: com.example.espere_app/.widget.WidgetSendJob
+        Priority: 300 [DEFAULT]
+        Requires: charging=false batteryNotLow=false deviceIdle=false
+        Network type: NetworkRequest [ NONE id=0, [ Capabilities: INTERNET&TRUSTED&VALIDATED&NOT_VCN_MANAGED Uid: 10192 UnderlyingNetworks: Null] ]
+        Minimum latency: +6s0ms
+        Backoff: policy=1 initial=+30s0ms
+        Has early constraint
+tap Add expense -> 853 1378
+tap Add to home screen -> 831 2253
+tap Add automatically -> 1 1
+tap Add expense -> 676 317
+tap 7 -> 198 1899
+tap 5 -> 540 1740
