@@ -129,17 +129,19 @@ the app must look and behave the same everywhere. Read this before touching UI.
   allowed): a small ink sheet reads the spot in a few seconds and closes; Espere doesn't open. It only
   leaves the spot in `SavedPlaces`; the app puts it on the entry (`_takeSavedPlaces`), and it wins over
   where Espere is opened. It is on screen, so no background location permission is needed: never add one.
-- **Editing** (`_whereLine`): the place is a line of its own under When. None: "Add current location";
-  one: its name, **Change** and ✕. Add and Change both go straight to where the phone is now, no list
+- **On Quick Add** (`_whereLine`; new entries and edited ones alike, the owner's choice): the place is a line of its own under When. None: "Add current location";
+  one: the area with its city small under it, then **Use current** (location icon) and ✕ on the same line.
+  **Use current** shows only when the phone is somewhere else (`_atCurrent`, a quiet look on opening), never when the place
+  already is the current one. Both buttons go straight to where the phone is now, no list
   (the owner's choice); nothing found keeps the old place. A tap on the name opens `showPlacePicker`
   (`lib/widgets/place_picker.dart`): rename, places spent at before, or a typed name (`Places.search`).
-- On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
+- The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the
   smallest named area wins (an area answer's feature name, then `neighbourhood` from an address line,
   then the sub-locality), e.g. North Ghonda before Shahdara; never a part of a building (`Places.building`:
   Block 16, Tower B, Plot 4, Gate 2, 3rd Floor), so Sector 49 rather than Block 16; "Area, City"). Tapping
-  the name lets people rename it (remembered on the phone, `Places.remember`: used for any fix within
+  the name lets people rename it (`showPlacePicker`; remembered on the phone, `Places.remember`: used for any fix within
   250 m) or Find again; it says how close the fix was. With only approximate location allowed the banner says
   "Near …" and Settings asks for Precise. Works offline: `Places.locate()` gets the spot from
   GPS without the internet and the banner shows at once ("Finding the name…"); the name follows
@@ -182,17 +184,14 @@ the app must look and behave the same everywhere. Read this before touching UI.
   screen (the app's background, white keys and category circles); the amount prints on a dark (ink) paper slip (scalloped bottom edge, `_EdgePainter`; dotted
   line, `_DotsPainter`) with "ESPERE · NEW ENTRY / FROM A BILL / EDITING / CHECK AND SAVE" and the
   day on top, then the category line (budget "₹… left after this"; over: an ink pill), the **When**
-  line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and chips: payment (tap for the next, hold
-  for the list) and note. The **place** sits on the slip's top line (pin, name, ✕; "ESPERE · NEW
-  ENTRY" shows there when there is no place), so UPI and the note always fit on their line inside
-  the slip. The note is typed on the slip itself (tap "+ Note": a line with Done takes the chips'
+  line ("Now · 1:42 pm · Change ›", opens `showWhenSheet`) and the **place** on a line of its own under
+  When, then chips: payment (tap for the next, hold for the list) and note. The note is typed on the slip itself (tap "+ Note": a line with Done takes the chips'
   place; Done, the keyboard's Done, back or closing the keyboard keeps it). The phone's own keyboard
   just covers the keypad; nothing moves or hides (`resizeToAvoidBottomInset: false`).
-- While the place is looked for (`Places.canLocate()`: setting on and location allowed), the top line
+- While the place is looked for (`Places.canLocate()`: setting on and location allowed), its line
   shows "Finding location…" (then "Finding the name…") on a chip that a light in the accent sweeps
   across while a compass turns (`_findingChip`, `_locC`; the owner picked "C · Scan sweep"). The name
-  lands with a fade and a small rise. No place came back: "Couldn't find the place · Try again" (tap
-  to look again, ✕ to leave it out).
+  lands with a fade and a small rise. No place came back: "Not found · Try again" (tap to look again).
 - When sheet (`lib/widgets/when_sheet.dart`): a strip of the last 60 days you swipe (Today,
   Yesterday, Fri 18…, then "Earlier" for the calendar), one-tap Morning / Lunch / Evening / Night,
   and three scroll wheels (hour, minutes, am/pm; hour and minutes loop). A time later today is used
@@ -261,14 +260,20 @@ the app must look and behave the same everywhere. Read this before touching UI.
   app id differs from the code's package.
 - Over the limit the bar is white (ink can't be seen on ink) and the words say "₹435 over". No income:
   "Add December's income to see what's left". Signed out: "Sign in to start", no +.
-- **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open): the slip,
-  payment (tap for the next), note, categories (most used first, scroll sideways), keys, Save. Then the
-  "SAVED" stamp, the slip flies into the widget's +, which is **Undo** for 5 seconds.
-- The slip saves the place too (only with Save where I spend on and location allowed): `PlaceFinder` looks
-  while the slip is on screen (never after: no background location), `PlaceChip` shows it on the top line
-  (finding, name with ✕, "No place found · Try again"). Save never waits for it: the closest fix so far
-  goes on the entry as the slip leaves, a late name up to when the entry is sent, else the app names it
-  (`Places.fillNames`). `PlaceNames.kt` has the same naming rules as `Places.bestName`: change both.
+- **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open). It looks and
+  works like Quick Add without the app's top row (the owner's choice): the same slip (category with its
+  budget, When with Change, place, payment, note), the categories in a row, keys and Save. A small bar on
+  top pulls down or taps to close. **Any change to Quick Add's slip, keys or When sheet is made here
+  too** (`SlipUi.kt` parts, `WhenPanel.kt`, `PlaceLine.kt`). Icons come from the app's own icon font
+  (`AppIcons.kt`, the same list as `IconMapper`: change both). On a low screen only the slip scrolls
+  (`SheetLayout`). Not here: New category, renaming a place. Then the "SAVED" stamp, the slip flies into
+  the widget's +, which is **Undo** for 5 seconds.
+- The slip saves the place too (only with Save where I spend on and location allowed; else no place line):
+  `PlaceFinder` looks while the slip is on screen (never after: no background location), `PlaceLine` shows
+  it (finding, area and city with ✕, "Not found · Try again", "Add current location"). Save never waits for
+  it: the closest fix so far goes on the entry as the slip leaves, a late name up to when the entry is
+  sent, else the app names it (`Places.fillNames`). `PlaceNames.kt` has the same naming rules as
+  `Places.bestName`: change both.
 - `WidgetEntries` writes the entry to the saved lists and the sync queue; `WidgetSendJob` sends it after
   Undo is over (never before), also with the app closed. Anywhere else on the widget opens Espere.
 

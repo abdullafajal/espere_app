@@ -218,7 +218,11 @@ class WidgetPainter(
         val amount = "−" + money(l.amount, true)
         val aw = measure(amount, 12.5f * zoom, "Bold")
         text(amount, x + w - aw, base, 12.5f, "Bold", Color.WHITE, aw + 2f)
-        icon(l.icon, x, base - 13f, 16f, Color.WHITE)
+        words.typeface = AppIcons.font(context)
+        words.textSize = 16f
+        words.letterSpacing = 0f
+        words.color = Color.WHITE
+        c.drawText(AppIcons.text(l.icon), x, base + 3f, words)
         val room = w - aw - 10f - 23f
         val time = " · " + l.time
         val tw = measure(time, 12.5f * zoom, "Medium")

@@ -1,4 +1,4 @@
-/// Opens from the name of an edited entry's place: give it another name, take it off, or use a
+/// Opens from the name of the place on Quick Add's slip: give it another name, take it off, or use a
 /// place you spent at before or one typed by name.
 library;
 
@@ -116,7 +116,13 @@ class _PlacePickerState extends State<_PlacePicker> {
                 children: [
                   Text(p.name.isEmpty ? 'Pinned place' : p.name,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.rowTitle),
-                  const Text('Saved on this entry', style: AppText.rowSub),
+                  Text(
+                      p.approximate
+                          ? 'Your phone shares only an approximate location'
+                          : p.accuracy != null
+                              ? 'Found within about ${p.accuracy!.round()} m'
+                              : 'On this entry',
+                      style: AppText.rowSub),
                 ],
               ),
             ),
@@ -194,6 +200,9 @@ class _PlacePickerState extends State<_PlacePicker> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: AppColors.text)),
               const SizedBox(height: 14),
               if (widget.current != null) _now(widget.current!),
+              if (widget.current?.approximate ?? false)
+                _row(Icons.settings_rounded, 'Use precise location', 'Choose Precise for Espere in Settings',
+                    Places.openSettings),
               TextField(
                 controller: _text,
                 maxLength: 120,

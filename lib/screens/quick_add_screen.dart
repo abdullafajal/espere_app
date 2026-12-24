@@ -124,15 +124,40 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   /// Editing an entry Espere added by itself that was not checked yet.
   bool _autoAdded = false;
 
-  /// Where this expense is being added ("Save where I spend"), shown as a banner under the
-  /// chips. [_placeTouched]: the person took it off (or an edit changed it).
+  /// Where this expense is being added ("Save where I spend"), shown on its own
+  /// line of the slip. [_placeTouched]: the person took it off (or an edit changed it).
   PlaceFix? _place;
   /// The place's name is still being looked up.
   bool _naming = false;
   bool _placeTouched = false;
 
-  /// "Add current location" or "Change" was tapped: what is found takes the old place's spot.
+  /// "Add current location" or "Use current" was tapped: what is found takes the old place's spot.
   bool _placeAsked = false;
+
+  /// Editing: where the phone is now, and whether that has been looked at (or took too long).
+  /// "Use current" shows only when the entry's place is somewhere else.
+  PlaceFix? _nowAt;
+  bool _nowChecked = false;
+
+  bool get _atCurrent {
+    final p = _place, now = _nowAt;
+    if (p == null || now == null) return false;
+    final within = now.approximate ? 2.0 : (now.accuracy ?? 0).clamp(100, 250) / 1000;
+    return Places.distanceKm(p.latitude, p.longitude, now.latitude, now.longitude) <= within;
+  }
+
+  /// Quietly sees where the phone is (nothing shows, the entry isn't touched). After 1.5 s the
+  /// button shows anyway, and goes again if the phone turns out to be at the entry's place.
+  Future<void> _checkNow() async {
+    Future<void> look() async {
+      if (!await Places.canLocate()) return;
+      final p = await Places.locate();
+      if (mounted && p != null) setState(() => _nowAt = p);
+    }
+
+    await Future.any([look(), Future<void>.delayed(const Duration(milliseconds: 1500))]);
+    if (mounted) setState(() => _nowChecked = true);
+  }
 
   /// "Save where I spend" is on: an entry without a place offers "Add current location" when edited.
   bool _placesOn = false;
@@ -156,7 +181,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   final _slipKey = GlobalKey();
 
   /// The place is being looked for ("Finding location…" with a light sweeping the chip), or
-  /// could not be found ("Couldn't find the place · Try again").
+  /// could not be found ("Not found · Try again").
   bool _locating = false;
   bool _placeFailed = false;
   late final AnimationController _locC =
@@ -232,7 +257,11 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       _loading = false;
     });
     // A payment added by itself a few minutes ago: the phone is still where it was made.
-    if (old == null || await AutoExpenseService.wantsPlace(old)) _findPlace();
+    if (old == null || await AutoExpenseService.wantsPlace(old)) {
+      _findPlace();
+    } else if (_place != null) {
+      _checkNow();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealCategory(animate: false));
     final budgets = await BudgetService.byCategory();
     if (mounted) setState(() => _budgets = budgets);
@@ -267,6 +296,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     setState(() {
       _locating = false;
       _place = p;
+      _nowAt = p;
       _naming = p.name.isEmpty;
     });
     if (p.name.isEmpty) {
@@ -288,14 +318,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     if (!_locating && !_naming) _locC.stop();
   }
 
-  /// "Couldn't find the place · Try again".
-  void _retryPlace() {
-    AppHaptics.tap();
-    _placeTouched = false;
-    _findPlace();
-  }
-
-  /// "Add current location" and "Change" when editing: straight to where the phone is now, no list
+  /// "Add current location" and "Use current": straight to where the phone is now, no list
   /// (the owner's choice). Nothing found: the place it had stays.
   Future<void> _useHere() async {
     if (_locating) return;
@@ -320,7 +343,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     AppToast.info(context, "Couldn't find where you are. The place is not changed.");
   }
 
-  /// Tap on the place's name when editing: rename it, or a place spent at before.
+  /// Tap on the place's name: rename it, or a place spent at before.
   Future<void> _pickPlace() async {
     AppHaptics.tap();
     final had = _place;
@@ -335,77 +358,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       _placeTouched = true;
     });
     _stopLoader();
-  }
-
-  /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
-  /// the location again.
-  Future<void> _editPlace() async {
-    final p = _place;
-    if (p == null) return;
-    AppHaptics.tap();
-    final controller = TextEditingController(text: p.name);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Place'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 120,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(hintText: 'e.g. North Ghonda, Delhi', counterText: ''),
-              onSubmitted: (v) => Navigator.pop(ctx, v),
-            ),
-            if (p.accuracy != null && !p.approximate) ...[
-              const SizedBox(height: 12),
-              Text('Found within about ${p.accuracy!.round()} m. If the name is off, change it here; '
-                  'Espere uses your name the next time you spend near this spot.', style: AppText.rowSub),
-            ],
-            if (p.approximate) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Your phone shares only an approximate location with Espere, so this can be a few km off. '
-                'Choose Precise location for Espere in Settings to get the exact place.',
-                style: AppText.rowSub,
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (p.approximate)
-            TextButton(onPressed: () => Navigator.pop(ctx, '\u0000settings'), child: const Text('Settings')),
-          TextButton(onPressed: () => Navigator.pop(ctx, '\u0000again'), child: const Text('Find again')),
-          TextButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Done')),
-        ],
-      ),
-    );
-    if (result == null || !mounted) return;
-    if (result == '\u0000settings') {
-      Places.openSettings();
-    } else if (result == '\u0000again') {
-      final again = await Places.here();
-      if (!mounted) return;
-      if (again == null) {
-        AppToast.info(context, 'Could not find where you are. Check that Location is on.');
-      } else {
-        setState(() {
-          _place = again;
-          _placeTouched = true;
-        });
-      }
-    } else if (result.trim().isNotEmpty && result.trim() != p.name) {
-      final named = p.named(result.trim());
-      setState(() {
-        _place = named;
-        _placeTouched = true;
-      });
-      // The next expense here gets this name too.
-      Places.remember(named);
-    }
   }
 
   void _removePlace() {
@@ -970,7 +922,8 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   builder: (context, box) {
                     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
                     const top = 52.0; // close / type / scan row
-                    final fullNeed = top + 285 * scale + 12 + _stripHeight(context, compact: false) + 8 +
+                    final where = _showWhere ? 43 : 0;
+                    final fullNeed = top + (285 + where) * scale + 12 + _stripHeight(context, compact: false) + 8 +
                         _minKey * scale * 4 + 18 + 76 + bottom;
                     _compact = box.maxHeight < fullNeed;
                     final keys = (_compact ? _minKeyCompact : _minKey) * scale * 4 + 18;
@@ -1118,53 +1071,14 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
-              // so the payment and note chips below always fit.
-              if (_type == 'expense' && _old == null && (_place != null || _locating || _placeFailed))
-                SizedBox(
-                  height: 30,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 260),
-                            switchInCurve: AppMotion.easeOut,
-                            switchOutCurve: AppMotion.easeOut,
-                            layoutBuilder: (current, previous) =>
-                                Stack(alignment: Alignment.centerLeft, children: [...previous, if (current != null) current]),
-                            transitionBuilder: (child, a) => FadeTransition(
-                              opacity: a,
-                              child: SlideTransition(
-                                position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a),
-                                child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: child),
-                              ),
-                            ),
-                            child: _locating
-                                ? KeyedSubtree(key: const ValueKey('finding'), child: _findingChip('Finding location…'))
-                                    : _place == null
-                                    ? KeyedSubtree(key: const ValueKey('failed'), child: _failedChip())
-                                    : _naming && _place!.name.isEmpty
-                                        ? KeyedSubtree(key: const ValueKey('naming'), child: _findingChip('Finding the name…'))
-                                        : KeyedSubtree(key: const ValueKey('place'), child: _placeChip(_place!)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(tag == 'NEW ENTRY' ? day : '$tag · $day', style: _slipLabel),
-                    ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('ESPERE · $tag', maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
                   ),
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('ESPERE · $tag', maxLines: 1, overflow: TextOverflow.ellipsis, style: _slipLabel),
-                    ),
-                    Text(day, style: _slipLabel),
-                  ],
-                ),
+                  Text(day, style: _slipLabel),
+                ],
+              ),
               SizedBox(height: _compact ? 4 : 8),
               _amountLine(),
               const SizedBox(height: 8),
@@ -1359,13 +1273,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         ),
       );
 
-  /// Editing: where it was spent is a line of its own, like When.
+  /// Where it was spent is a line of its own, like When (new entries and edited ones alike).
   bool get _showWhere =>
-      _old != null && _type == 'expense' && (_place != null || _locating || _placeFailed || _placesOn);
+      _type == 'expense' && (_place != null || _locating || _placeFailed || _placesOn);
 
   Widget _whereLine() {
     final looking = _locating || (_naming && (_place?.name.isEmpty ?? false));
     final has = _place != null;
+    final full = _place?.name ?? '';
+    final cut = full.lastIndexOf(', ');
+    // The area on top and the city small under it, so a long name fits beside the buttons.
+    final area = cut < 0 ? full : full.substring(0, cut);
+    final city = cut < 0 ? '' : full.substring(cut + 2);
     return SizedBox(
       height: _compact ? 36 : 42,
       child: AnimatedSwitcher(
@@ -1398,19 +1317,32 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                               _slipIcon(has ? Icons.place_rounded : Icons.my_location_rounded),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Text(
-                                  has
-                                      ? (_place!.name.isEmpty
-                                          ? 'Pinned place'
-                                          : _place!.approximate
-                                              ? 'Near ${_place!.name}'
-                                              : _place!.name)
-                                      : _placeFailed
-                                          ? 'Not found · Try again'
-                                          : 'Add current location',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      has
+                                          ? (full.isEmpty
+                                              ? 'Pinned place'
+                                              : _place!.approximate
+                                                  ? 'Near $area'
+                                                  : area)
+                                          : _placeFailed
+                                              ? 'Not found · Try again'
+                                              : 'Add current location',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: Colors.white),
+                                    ),
+                                    if (has && city.isNotEmpty)
+                                      Text(
+                                        city,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11, height: 1.25, fontWeight: FontWeight.w600, color: AppColors.darkMuted),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1420,22 +1352,21 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     ),
                   ),
                   if (has) ...[
-                    Semantics(
-                      button: true,
-                      label: 'Change to where you are now',
-                      excludeSemantics: true,
-                      child: SpringPress(
-                        haptic: HapticKind.none,
-                        onTap: _useHere,
-                        child: Container(
-                          height: 28,
-                          margin: const EdgeInsets.only(left: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(14)),
-                          alignment: Alignment.center,
-                          child: const Text('Change', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
-                        ),
-                      ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      switchInCurve: AppMotion.easeOut,
+                      switchOutCurve: AppMotion.easeOut,
+                      child: _atCurrent || !_placesOn || !(_nowChecked || _placeTouched || _placeAsked)
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: _slipChip(
+                                icon: Icons.my_location_rounded,
+                                label: 'Use current',
+                                semantics: 'Change to where you are now',
+                                onTap: _useHere,
+                              ),
+                            ),
                     ),
                     Semantics(
                       button: true,
@@ -1469,7 +1400,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     required String label,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
-    VoidCallback? onRemove,
     String? semantics,
     bool faint = false,
     double maxWidth = 130,
@@ -1482,7 +1412,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         onLongPress: onLongPress,
         child: Container(
           height: 32,
-          padding: EdgeInsets.only(left: 10, right: onRemove != null ? 4 : 11),
+          padding: const EdgeInsets.only(left: 10, right: 11),
           decoration: BoxDecoration(color: AppColors.darkCard, borderRadius: BorderRadius.circular(16)),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1502,24 +1432,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                   ),
                 ),
               ),
-              if (onRemove != null) ...[
-                const SizedBox(width: 4),
-                Semantics(
-                  button: true,
-                  label: "Don't save the place",
-                  excludeSemantics: true,
-                  child: SpringPress(
-                    haptic: HapticKind.none,
-                    onTap: onRemove,
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(color: AppColors.darkCardRaised, shape: BoxShape.circle),
-                      child: const Icon(Icons.close_rounded, size: 14, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -1635,31 +1547,6 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       ),
     );
   }
-
-  /// No place came back (indoors, GPS off): try again, or ✕ to leave it out.
-  Widget _failedChip() => _slipChip(
-        icon: Icons.location_searching_rounded,
-        label: "Couldn't find the place · Try again",
-        semantics: "Couldn't find the place. Try again",
-        faint: true,
-        onTap: _retryPlace,
-        onRemove: _removePlace,
-        maxWidth: 220,
-      );
-
-  /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.
-  Widget _placeChip(PlaceFix p) => _slipChip(
-        icon: Icons.place_rounded,
-        label: p.name.isEmpty
-            ? (_naming ? 'Finding the name…' : 'Pinned place')
-            : p.approximate
-                ? 'Near ${p.name}'
-                : p.name,
-        semantics: 'Saved at ${p.name}. Change the place',
-        onTap: _editPlace,
-        onRemove: _removePlace,
-        maxWidth: 190,
-      );
 
   Widget _chips() {
     if (_noteOpen) return SizedBox(height: 36, child: _noteEditor());
