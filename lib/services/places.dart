@@ -1,7 +1,6 @@
 /// "Save where I spend": the place an expense was added, read once when it is added, or when
-/// Espere is opened within 10 minutes of a payment it added by itself
-/// (AutoExpenseService.addPlaces). Only while the app is open, never in the background, and the groups of places the Activity
-/// map shows.
+/// Espere opens after a payment it added by itself (AutoExpenseService.addPlaces). Only while
+/// Espere is on screen, never in the background. Also the groups of places the Activity map shows.
 library;
 
 import 'dart:async';
@@ -105,6 +104,9 @@ class Places {
   /// Previews: where [locate] says the phone is, after [debugWait].
   @visibleForTesting
   static PlaceFix? debugHere;
+  /// As the name of [debugHere]: GPS finds nothing.
+  @visibleForTesting
+  static const debugNothing = '\u0000none';
   @visibleForTesting
   static Duration debugWait = Duration.zero;
 
@@ -129,7 +131,7 @@ class Places {
   static Future<PlaceFix?> _locate() async {
     if (debugHere != null) {
       if (debugWait > Duration.zero) await Future<void>.delayed(debugWait);
-      return debugHere;
+      return debugHere?.name == debugNothing ? null : debugHere;
     }
     try {
       if (!await isOn()) return null;
@@ -201,6 +203,27 @@ class Places {
     } catch (_) {}
     return '';
   }
+
+  /// The spot of a place typed by name ("CD Chowk, Gurugram"), from the phone's own geocoder;
+  /// null when it is not found or there is no internet.
+  static Future<PlaceFix?> search(String name) async {
+    final n = name.trim();
+    if (n.isEmpty) return null;
+    if (debugSearch != null) return debugSearch!(n);
+    try {
+      final l = await Geocoding(locale: const Locale('en', 'IN'))
+          .locationFromAddress(n)
+          .timeout(const Duration(seconds: 8));
+      if (l.isEmpty) return null;
+      return PlaceFix(double.parse(l.first.latitude.toStringAsFixed(5)),
+          double.parse(l.first.longitude.toStringAsFixed(5)), n);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  static PlaceFix? Function(String name)? debugSearch;
 
   static bool _filling = false;
 

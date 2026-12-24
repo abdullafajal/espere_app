@@ -172,7 +172,7 @@ class TransactionStore {
     if (ConnectivityService.isOnline) SyncService.syncAll();
     WidgetService.refreshAllWidgets();
     // Saved with a place or with it taken off: don't look for one afterwards.
-    if (place != null) await AutoExpenseService.placeSettled(old);
+    if (place != null) await AutoExpenseService.placeSettled(old, byHand: true);
     AutoExpenseService.learnFromEdit(txnId: id, categoryId: category?.id);
     if (type == 'expense') BudgetService.checkAfterSave(categoryId: category?.id);
   }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:espere_app/models/category.dart';
 import 'package:espere_app/models/transaction.dart';
+import 'package:espere_app/services/auto_capture_channel.dart';
 import 'package:espere_app/services/auto_capture_store.dart';
 import 'package:espere_app/services/auto_expense_service.dart';
 import 'package:espere_app/services/cache_service.dart';
@@ -251,10 +252,16 @@ void main() {
     setUp(() async {
       store = await AutoCaptureStore.open(factory: databaseFactoryFfiNoIsolate, path: inMemoryDatabasePath);
       AutoExpenseService.debugUse(store);
+      // As AutoExpenseService.init does in the app.
+      SyncService.onTransactionIdChanged = AutoExpenseService.onTransactionIdChanged;
       Places.debugHere = const PlaceFix(28.4595, 77.0266, 'Sector 29, Gurugram');
     });
     tearDown(() async {
       Places.debugHere = null;
+      Places.debugWait = Duration.zero;
+      AutoCaptureChannel.debugSavedPlaces = null;
+      AutoExpenseService.placeRetryAfter = const Duration(seconds: 20);
+      SyncService.onTransactionIdChanged = null;
       AutoExpenseService.debugUse(null);
       await store.db.close();
     });
@@ -281,9 +288,9 @@ void main() {
       });
     });
 
-    test('is left alone for older payments, hand-added ones and in the background', () async {
+    test('is left alone for payments older than a day, hand-added ones and in the background', () async {
       await online(() async {
-        final old = await auto(minsAgo: 30);
+        final old = await auto(minsAgo: 25 * 60);
         final hand = await auto(tagged: false);
         await AutoExpenseService.addPlaces();
         expect(await placeOf(old), '');
@@ -292,6 +299,68 @@ void main() {
         SyncService.paused = true;
         await AutoExpenseService.addPlaces();
         expect(await placeOf(id), '');
+      });
+    });
+
+    test('is saved whenever Espere opens; long after paying the receipt says so', () async {
+      await online(() async {
+        final soon = await auto();
+        final late = await auto(minsAgo: 38);
+        await AutoExpenseService.addPlaces();
+        expect(await placeOf(soon), 'Sector 29, Gurugram');
+        expect(await placeOf(late), 'Sector 29, Gurugram');
+        final t = (await TransactionStore.find(late))!;
+        expect(await AutoExpenseService.latePlaces(), {t.date.millisecondsSinceEpoch});
+        // Seen and saved by hand: it is right now.
+        await TransactionStore.update(
+            old: t, amount: 891.63, type: 'expense', category: other, date: t.date, place: PlaceFix.of(t)!.toJson());
+        expect(await AutoExpenseService.latePlaces(), isEmpty);
+        await settle();
+      });
+    });
+
+    test('"Save place" on the notification wins over where Espere is opened', () async {
+      await online(() async {
+        final id = await auto(minsAgo: 200);
+        await settle(); // it has its real id by now, the notification knows the old one
+        await Places.remember(const PlaceFix(28.5, 77.1, 'CD Chowk, Gurugram'));
+        AutoCaptureChannel.debugSavedPlaces = [
+          {'entryId': id, 'latitude': 28.5, 'longitude': 77.1},
+          {'entryId': 42, 'latitude': 1.0, 'longitude': 1.0}, // deleted meanwhile
+        ];
+        await AutoExpenseService.addPlaces();
+        expect(await placeOf(id), 'CD Chowk, Gurugram');
+        expect(AutoCaptureChannel.debugSavedPlaces, isEmpty);
+        expect(await AutoExpenseService.latePlaces(), isEmpty);
+        await settle();
+        expect(server.rows.values.single['place'], 'CD Chowk, Gurugram');
+      });
+    });
+
+    test('a payment that comes while GPS is looking gets its place too', () async {
+      await online(() async {
+        final a = await auto();
+        Places.debugWait = const Duration(milliseconds: 150);
+        final first = AutoExpenseService.addPlaces();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        final b = await auto(minsAgo: 1);
+        await AutoExpenseService.addPlaces();
+        await first;
+        expect(await placeOf(a), 'Sector 29, Gurugram');
+        expect(await placeOf(b), 'Sector 29, Gurugram');
+      });
+    });
+
+    test('no place found at first: it is looked for again', () async {
+      await online(() async {
+        final id = await auto();
+        AutoExpenseService.placeRetryAfter = const Duration(milliseconds: 50);
+        Places.debugHere = const PlaceFix(0, 0, Places.debugNothing);
+        await AutoExpenseService.addPlaces();
+        expect(await placeOf(id), '');
+        Places.debugHere = const PlaceFix(28.4595, 77.0266, 'Sector 29, Gurugram');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(await placeOf(id), 'Sector 29, Gurugram');
       });
     });
 

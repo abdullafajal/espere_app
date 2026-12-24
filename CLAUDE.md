@@ -119,10 +119,19 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Optional, off by default: Settings → "Save where I spend" (`Places`, `lib/services/places.dart`,
   prefs `places_on`) shows `showPlacesIntro`, then asks for location **while in use only**. Never
   in the background.
-- Payments added by themselves get a place only when Espere is on screen within 10 minutes of the
-  payment (`AutoExpenseService.addPlaces` on start, on resume and after adding; Quick Add looks too when
-  such an entry is opened). Older ones get none: the phone may be elsewhere by then. Taken off by hand
-  (`placeSettled`, on the phone only), it is not looked for again.
+- Payments added by themselves (`AutoExpenseService.addPlaces`, on start, on resume and after adding;
+  tried again up to 4 times while Espere is open): whenever Espere opens, those of the last 24 hours
+  without a place get the place it is opened at (the owner's choice). More than 10 minutes after paying,
+  the receipt says "Opened here" (`latePlaces`), because the phone may have moved. Quick Add
+  looks too when such an entry is opened. Taken off by hand (`placeSettled`, on the phone only), it is not
+  looked for again.
+- **Save place** on the "₹60 added" notification (`SavePlaceActivity.kt`, only with places on and
+  allowed): a small ink sheet reads the spot in a few seconds and closes; Espere doesn't open. It only
+  leaves the spot in `SavedPlaces`; the app puts it on the entry (`_takeSavedPlaces`), and it wins over
+  where Espere is opened. It is on screen, so no background location permission is needed: never add one.
+- **Add place**: an entry without a place offers it on the slip when edited (`showPlacePicker`,
+  `lib/widgets/place_picker.dart`): where I am now, places spent at before, or a typed name
+  (`Places.search`).
 - On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
   stops at the first fix within 25 m, keeps the closest; 5 decimals) and named with the phone's
   geocoder (`bestName` / `areaName`: Google lists up to 5 answers from the smallest area up; the

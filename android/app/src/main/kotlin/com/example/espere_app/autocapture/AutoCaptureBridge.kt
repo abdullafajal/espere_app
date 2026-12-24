@@ -21,9 +21,11 @@ import io.flutter.plugin.common.MethodChannel
  *
  * MethodChannel "com.example.espere_app/auto_capture":
  *   isPermissionGranted, openPermissionSettings, getPendingEvents, ackEvents, clearAll,
- *   setConfig, getSources, showAddedNotification, waitForBackground, backgroundDone
+ *   setConfig, getSources, showAddedNotification, waitForBackground, backgroundDone,
+ *   getSavedPlaces, removeSavedPlace ("Save place" on the notification)
  * EventChannel "com.example.espere_app/auto_capture_events":
- *   emits "new" when an event was queued (Dart then calls getPendingEvents).
+ *   emits "new" when an event was queued or a place was saved (Dart then calls
+ *   getPendingEvents and getSavedPlaces).
  */
 object AutoCaptureBridge {
     private const val METHOD_CHANNEL = "com.example.espere_app/auto_capture"
@@ -82,6 +84,7 @@ object AutoCaptureBridge {
                     }
                     "clearAll" -> {
                         AutoCaptureQueue.clear(app)
+                        SavedPlaces.clear(app)
                         result.success(null)
                     }
                     "setConfig" -> {
@@ -95,12 +98,19 @@ object AutoCaptureBridge {
                     "getSources" -> result.success(
                         AutoCaptureSources.GROUPS.map { (id, label) -> mapOf("id" to id, "label" to label) }
                     )
+                    "getSavedPlaces" -> result.success(SavedPlaces.waiting(app))
+                    "removeSavedPlace" -> {
+                        call.argument<Number>("entryId")?.let { SavedPlaces.remove(app, it.toLong()) }
+                        result.success(null)
+                    }
                     "showAddedNotification" -> {
-                        showAddedNotification(
+                        showAdded(
                             app,
                             call.argument<String>("title") ?: "",
                             call.argument<String>("body") ?: "",
-                            (call.argument<Number>("entryId"))?.toLong()
+                            (call.argument<Number>("entryId"))?.toLong(),
+                            (System.currentTimeMillis() % Int.MAX_VALUE).toInt(),
+                            askPlace = call.argument<Boolean>("askPlace") ?: false
                         )
                         result.success(null)
                     }
@@ -159,8 +169,13 @@ object AutoCaptureBridge {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(flags))
     }
 
-    /** "₹250 added to Food" - tap opens that entry for editing. */
-    private fun showAddedNotification(context: Context, title: String, body: String, entryId: Long?) {
+    /**
+     * "₹250 added to Food" - tap opens that entry for editing. [askPlace]: with "Save place", which
+     * reads where the phone is without opening Espere (only when places are on and allowed).
+     */
+    fun showAdded(
+        context: Context, title: String, body: String, entryId: Long?, notificationId: Int, askPlace: Boolean
+    ) {
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -177,16 +192,23 @@ object AutoCaptureBridge {
         val pi = PendingIntent.getActivity(
             context, 2001, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, NOTIF_CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, NOTIF_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+            .setOnlyAlertOnce(true)
+        if (askPlace && entryId != null && SavedPlaces.canAsk(context)) {
+            val place = PendingIntent.getActivity(
+                context, 2002, SavePlaceActivity.intent(context, entryId, title, notificationId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(R.drawable.ic_place, "Save place", place)
+        }
         try {
-            nm.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
+            nm.notify(notificationId, builder.build())
         } catch (_: SecurityException) {
             // POST_NOTIFICATIONS not granted: silently skip (the entry is still added).
         }

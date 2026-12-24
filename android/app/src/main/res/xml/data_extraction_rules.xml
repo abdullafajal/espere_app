@@ -8,6 +8,7 @@
         <exclude domain="database" path="espere_auto.db-wal" />
         <exclude domain="database" path="espere_auto.db-shm" />
         <exclude domain="sharedpref" path="auto_capture_config.xml" />
+        <exclude domain="sharedpref" path="auto_places.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
@@ -24,6 +25,7 @@
         <exclude domain="database" path="espere_auto.db-wal" />
         <exclude domain="database" path="espere_auto.db-shm" />
         <exclude domain="sharedpref" path="auto_capture_config.xml" />
+        <exclude domain="sharedpref" path="auto_places.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />

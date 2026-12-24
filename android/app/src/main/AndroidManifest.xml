@@ -16,7 +16,9 @@
          Allow on-time reminders); otherwise they come a little late. USE_EXACT_ALARM is only for
          alarm-clock and calendar apps on Google Play, so it is not used. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <!-- "Save where I spend": the place of an expense, read once while adding it (never in the background). -->
+    <!-- "Save where I spend": the place of an expense, read once while adding it, when Espere
+         opens after a payment it added, or with "Save place" on that payment's notification (never
+         in the background). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
@@ -225,6 +227,15 @@
             android:exported="false"
             android:theme="@style/Theme.QuickAddDialog"
             android:windowSoftInputMode="stateVisible|adjustResize"/>
+
+        <!-- "Save place" on the "added" notification: a small sheet, on its own, never Espere itself -->
+        <activity
+            android:name=".autocapture.SavePlaceActivity"
+            android:exported="false"
+            android:taskAffinity="com.example.espere_app.place"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@style/Theme.QuickAddSheet"/>
 
         <!-- On-device text recognition for shared receipt screenshots: ask Play services to
              download the model at install time, so the first scan also works offline. -->

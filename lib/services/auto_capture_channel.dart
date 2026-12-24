@@ -21,7 +21,7 @@ class AutoCaptureChannel {
 
   static bool get isSupported => !kIsWeb && Platform.isAndroid;
 
-  /// Fires when the listener queued new candidate events.
+  /// Fires when the listener queued new candidate events, or "Save place" saved a place.
   static Stream<void> get newEvents => isSupported
       ? _events.receiveBroadcastStream().map((_) {})
       : const Stream<void>.empty();
@@ -78,6 +78,30 @@ class AutoCaptureChannel {
   static Future<void> backgroundDone() => _call<void>('backgroundDone');
 
   static Future<void> showAddedNotification(
-          {required String title, required String body, required int entryId}) =>
-      _call<void>('showAddedNotification', {'title': title, 'body': body, 'entryId': entryId});
+          {required String title, required String body, required int entryId, bool askPlace = false}) =>
+      _call<void>('showAddedNotification',
+          {'title': title, 'body': body, 'entryId': entryId, 'askPlace': askPlace});
+
+  /// Places read with "Save place" on the notification (SavePlaceActivity.kt), not on their
+  /// entries yet.
+  static Future<List<({int entryId, double latitude, double longitude})>> getSavedPlaces() async {
+    final list = debugSavedPlaces ?? await _call<List<dynamic>>('getSavedPlaces') ?? const [];
+    return [
+      for (final m in list.whereType<Map<dynamic, dynamic>>())
+        (
+          entryId: (m['entryId'] as num).toInt(),
+          latitude: (m['latitude'] as num).toDouble(),
+          longitude: (m['longitude'] as num).toDouble(),
+        ),
+    ];
+  }
+
+  static Future<void> removeSavedPlace(int entryId) async {
+    debugSavedPlaces?.removeWhere((m) => (m as Map)['entryId'] == entryId);
+    await _call<void>('removeSavedPlace', {'entryId': entryId});
+  }
+
+  /// Tests: stands in for the places saved natively.
+  @visibleForTesting
+  static List<dynamic>? debugSavedPlaces;
 }
