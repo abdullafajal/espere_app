@@ -4,4 +4,4 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-</manifest>
+<application><activity android:name="com.example.espere_app.WidgetHostActivity" android:exported="true" android:taskAffinity="x.host" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/></application></manifest>
