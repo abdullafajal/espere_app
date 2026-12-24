@@ -383,7 +383,7 @@ void main() {
   testWidgets('place_sheet', (t) => shot(t, 'place_sheet', const TransactionListScreen(), prefs: placesCache(), act: (t) async {
         await t.tap(find.bySemanticsLabel('Where you spent: open the map'));
         await t.pumpAndSettle();
-        await t.tap(find.text('Cyber Hub').last);
+        await t.tap(find.text('Cyber Hub, Gurugram').last);
         await t.pumpAndSettle();
       }));
   testWidgets('form_edit_place', (t) => shot(t, 'form_edit_place',
