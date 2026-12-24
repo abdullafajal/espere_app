@@ -1,0 +1,80 @@
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.appWidgetRemoved(IAppWidgetHost.java:231)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:2152)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:0)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3878)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-24 23:12:36.135   522   801 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-24 23:12:36.142   522  2072 I AppWidgetServiceImpl: Bound widget 24 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-24 23:12:36.147  7016  7016 I HOST    : bind true
+12-24 23:12:36.177   522  2199 I AppWidgetServiceImpl: Bound widget 25 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-24 23:12:36.180  7016  7016 I HOST    : bind true
+12-24 23:12:36.208   522  1765 I AppWidgetServiceImpl: Bound widget 26 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-24 23:12:36.208  7016  7016 I HOST    : bind true
+12-24 23:12:36.212   522   924 I AppWidgetServiceImpl: Bound widget 27 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-24 23:12:36.212  7016  7016 I HOST    : bind true
+12-24 23:12:41.539  7091  7091 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:12:41.543  7091  7091 I AndroidRuntime: Using default boot image
+12-24 23:12:41.543  7091  7091 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:12:41.635  7091  7091 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:12:42.718  7091  7091 D AndroidRuntime: Shutting down VM
+12-24 23:12:43.948  7115  7115 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:12:43.953  7115  7115 I AndroidRuntime: Using default boot image
+12-24 23:12:43.953  7115  7115 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:12:44.062  7115  7115 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:12:45.143  7115  7115 D AndroidRuntime: Shutting down VM
+12-24 23:12:55.642  7258  7258 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:12:55.648  7258  7258 I AndroidRuntime: Using default boot image
+12-24 23:12:55.648  7258  7258 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:12:55.791  7258  7258 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:12:56.850  7258  7258 D AndroidRuntime: Shutting down VM
+12-24 23:12:57.792   522  1978 I AppWidgetServiceImpl: Bound widget 28 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-24 23:12:57.871  7282  7282 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:12:57.876  7282  7282 I AndroidRuntime: Using default boot image
+12-24 23:12:57.876  7282  7282 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:12:57.943  1105  1166 D ItemInstallQueue: Adding PendingInstallShortcutInfo to queue. Attached info: LauncherAppWidgetInfo(id=-1 type=WIDGET container=# com.android.launcher3.logger.LauncherAtom$ContainerInfo@7bc6f targetComponent=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} screen=-1 cell(-1,-1) span(3,2) minSpan(2,1) rank=0 user=UserHandle{0} title=null providerName=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} appWidgetId=28)
+12-24 23:12:58.441  7282  7282 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:12:59.607  7282  7282 D AndroidRuntime: Shutting down VM
+12-24 23:13:03.620  1105  1166 D AddWorkspaceItemsTask: Adding item info to workspace: LauncherAppWidgetInfo(id=7 type=WIDGET container=# com.android.launcher3.logger.LauncherAtom$ContainerInfo@21a259b targetComponent=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} screen=1 cell(0,0) span(3,2) minSpan(2,1) rank=0 user=UserHandle{0} title=null providerName=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} appWidgetId=28)
+12-24 23:13:03.689  1105  1105 I LauncherAppWidgetHostView: App widget created with id: 28
+12-24 23:13:03.698  1105  1105 I LauncherAppWidgetHostView: App widget with id: 28 loaded
+12-24 23:13:08.275  7325  7325 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:13:08.279  7325  7325 I AndroidRuntime: Using default boot image
+12-24 23:13:08.279  7325  7325 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:13:08.412  7325  7325 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:13:09.467  7325  7325 D AndroidRuntime: Shutting down VM
+12-24 23:13:15.805  7371  7371 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:13:15.811  7371  7371 I AndroidRuntime: Using default boot image
+12-24 23:13:15.811  7371  7371 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:13:15.958  7371  7371 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:13:17.099  7371  7371 D AndroidRuntime: Shutting down VM
+12-24 23:13:18.154  7395  7395 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:13:18.161  7395  7395 I AndroidRuntime: Using default boot image
+12-24 23:13:18.161  7395  7395 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:13:18.253  7395  7395 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:13:19.329  7395  7395 D AndroidRuntime: Shutting down VM
+12-24 23:13:20.443  7428  7428 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-24 23:13:20.449  7428  7428 I AndroidRuntime: Using default boot image
+12-24 23:13:20.449  7428  7428 I AndroidRuntime: Leaving lock profiling enabled
+12-24 23:13:20.574  7428  7428 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-24 23:13:21.649  7428  7428 D AndroidRuntime: Shutting down VM
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.updateAppWidget(IAppWidgetHost.java:182)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyUpdateAppWidget(AppWidgetServiceImpl.java:2071)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyUpdateAppWidget(AppWidgetServiceImpl.java:0)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3856)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-24 23:13:23.868   522   801 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
