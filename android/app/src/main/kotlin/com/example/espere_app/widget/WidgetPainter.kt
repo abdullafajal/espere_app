@@ -262,7 +262,7 @@ class WidgetPainter(
         val z = if (zooms) zoom else 1f
         pen(size * z, font, spacing)
         // A little smaller first, then the dots.
-        if (words.measureText(s) > w) words.textSize = max(size * 0.88f, size * z * w / words.measureText(s))
+        if (words.measureText(s) > w) words.textSize = max(size * 0.88f, size * z * w / words.measureText(s) * 0.98f)
         val shown = if (words.measureText(s) <= w + 0.5f) s else TextUtils.ellipsize(s, words, w, TextUtils.TruncateAt.END).toString()
         words.color = colour
         c.drawText(shown, x, base, words)
