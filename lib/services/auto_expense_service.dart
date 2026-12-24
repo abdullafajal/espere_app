@@ -186,7 +186,7 @@ class AutoExpenseService {
     final enabled = await _savedEnabled();
     await _pushConfig(enabled: enabled);
     if (enabled) {
-      _eventsSub ??= AutoCaptureChannel.newEvents.listen((_) => drain());
+      _eventsSub ??= AutoCaptureChannel.newEvents.listen((_) => drain().then((_) => addPlaces()));
     }
     await drain();
     unawaited(addPlaces());
@@ -202,7 +202,7 @@ class AutoExpenseService {
 
   static Future<void> _start() async {
     await _pushConfig(enabled: true);
-    _eventsSub ??= AutoCaptureChannel.newEvents.listen((_) => drain());
+    _eventsSub ??= AutoCaptureChannel.newEvents.listen((_) => drain().then((_) => addPlaces()));
     final engine = await _getEngine();
     final recovered = await engine.recover();
     if (recovered > 0) _afterInsert();
@@ -385,13 +385,26 @@ class AutoExpenseService {
 
   // ─── Places ───────────────────────────────────────────────────────────────
 
-  /// How long after a payment the phone still counts as being where it was made.
-  static const placeWindow = Duration(minutes: 10);
-  static const _kPlaced = 'cache_auto_placed';
-  static bool _placing = false;
+  /// How far back a payment still gets a place by itself when Espere opens (the owner's choice:
+  /// whenever it opens, not only right after paying).
+  static const placeWindow = Duration(hours: 24);
 
-  /// Whether [t] can still get the place it was paid at: an automatic expense from the last few
-  /// minutes that never had one (taken off by hand counts as had).
+  /// After this long the phone may be somewhere else: the receipt then says the place is where
+  /// Espere was opened ([placeIsLate]).
+  static const sureWindow = Duration(minutes: 10);
+  static const _kPlaced = 'cache_auto_placed';
+  static const _kLate = 'cache_auto_place_late';
+  static bool _placing = false;
+  static bool _placeAgain = false;
+  static Timer? _placeRetry;
+
+  /// No place found (indoors, GPS just started): asked again this often while Espere is open.
+  @visibleForTesting
+  static Duration placeRetryAfter = const Duration(seconds: 20);
+  static const _placeTries = 4;
+
+  /// Whether [t] can still get a place by itself: an automatic expense within [placeWindow] that
+  /// never had one (taken off by hand counts as had).
   static Future<bool> wantsPlace(TransactionModel t) async {
     if (!t.isExpense || t.hasPlace) return false;
     final age = DateTime.now().difference(t.date);
@@ -400,51 +413,108 @@ class AutoExpenseService {
     if (store == null) return false;
     final id = SyncService.transactionIdRemap[t.id] ?? t.id;
     if (!(await store.entries()).any((e) => e.txnId == id || e.txnId == t.id)) return false;
-    final prefs = await SharedPreferences.getInstance();
-    return !(prefs.getStringList(_kPlaced) ?? const []).contains(_placeKey(t));
+    return !(await _keys(_kPlaced)).contains(_placeKey(t));
   }
 
   /// The payment itself, not its id (that changes when it reaches the server).
   static String _placeKey(TransactionModel t) => '${t.date.millisecondsSinceEpoch}';
 
-  /// The place of [t] is settled (saved, or taken off by hand): never look for it again.
-  static Future<void> placeSettled(TransactionModel t) async {
+  /// Read fresh from disk (see [_savedEnabled]), one change at a time.
+  static Future<List<String>> _keys(String list) async {
     final prefs = await SharedPreferences.getInstance();
-    final list = prefs.getStringList(_kPlaced) ?? const <String>[];
-    final key = _placeKey(t);
-    if (list.contains(key)) return;
-    await prefs.setStringList(_kPlaced, [key, ...list.take(49)]);
+    await prefs.reload();
+    return prefs.getStringList(list) ?? const [];
   }
 
-  /// "Save where I spend" for automatic entries: when Espere is opened within [placeWindow] of
-  /// a payment, the place is read once and saved with it. Only with the app on screen: never
-  /// in the background, and never for older payments (the phone may be elsewhere by now).
-  static Future<void> addPlaces() async {
-    if (_placing || SyncService.paused) return;
-    // Null only while the app is starting.
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (state != null && state != AppLifecycleState.resumed) return;
+  static Future<void> _changeKeys(String list, List<String> Function(List<String> now) change) =>
+      CacheService.locked(() async {
+        final next = change(await _keys(list));
+        await (await SharedPreferences.getInstance()).setStringList(list, next);
+      });
+
+  static List<String> _with(List<String> keys, TransactionModel t) =>
+      [_placeKey(t), ...keys.where((k) => k != _placeKey(t)).take(99)];
+
+  /// The place of [t] is settled (saved, or taken off by hand): never look for it again.
+  /// [byHand]: the person saw it, so it is theirs now.
+  static Future<void> placeSettled(TransactionModel t, {bool byHand = false}) async {
+    await _changeKeys(_kPlaced, (k) => _with(k, t));
+    if (byHand) await _changeKeys(_kLate, (k) => k.where((x) => x != _placeKey(t)).toList());
+  }
+
+  /// Payments (by [TransactionModel.date]) whose place was read long after paying: it is where
+  /// Espere was opened, perhaps not where the money was spent.
+  static Future<Set<int>> latePlaces() async =>
+      {for (final k in await _keys(_kLate)) int.tryParse(k) ?? 0};
+
+  /// "Save where I spend" for automatic entries. First the places saved with "Save place" on the
+  /// notification go on their entries; then, for payments that have none, the place is read once.
+  /// Only with the app on screen, never in the background.
+  static Future<void> addPlaces({int attempt = 1}) async {
+    if (SyncService.paused) return;
+    if (_placing) {
+      _placeAgain = true; // a payment that came while GPS is looking gets its turn after it
+      return;
+    }
     _placing = true;
+    _placeRetry?.cancel();
+    var found = true;
     try {
-      final recent = await _wantPlaces();
-      if (recent.isEmpty || !await Places.canLocate()) return;
-      final fix = await Places.here();
-      if (fix == null) return;
-      var any = false;
-      // Asked again: it may have been edited, deleted or settled while GPS was looking.
-      for (final t in await _wantPlaces()) {
-        if (!recent.any((r) => _placeKey(r) == _placeKey(t))) continue;
-        if (await TransactionStore.addPlace(t.id, fix)) {
-          await placeSettled(t);
-          any = true;
-        }
-      }
-      if (any) await _changed();
+      do {
+        _placeAgain = false;
+        await _takeSavedPlaces();
+        found = await _readPlaces();
+      } while (_placeAgain);
     } catch (e) {
       debugPrint('[AutoExpense] place failed: ${e.runtimeType}');
     } finally {
       _placing = false;
     }
+    if (!found && attempt < _placeTries) {
+      _placeRetry = Timer(placeRetryAfter, () => addPlaces(attempt: attempt + 1));
+    }
+  }
+
+  static Future<void> _takeSavedPlaces() async {
+    var any = false;
+    for (final p in await AutoCaptureChannel.getSavedPlaces()) {
+      final id = await currentId(p.entryId);
+      final t = await TransactionStore.find(id);
+      if (t != null && t.isExpense && !t.hasPlace) {
+        final name = await Places.nameOf(p.latitude, p.longitude); // empty offline: named later
+        if (await TransactionStore.addPlace(id, PlaceFix(p.latitude, p.longitude, name))) {
+          await placeSettled(t);
+          any = true;
+        }
+      }
+      await AutoCaptureChannel.removeSavedPlace(p.entryId);
+    }
+    if (any) await _changed();
+  }
+
+  /// False when a payment waits for a place and none was found.
+  static Future<bool> _readPlaces() async {
+    // Null only while the app is starting.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return true;
+    final recent = await _wantPlaces();
+    if (recent.isEmpty || !await Places.canLocate()) return true;
+    final fix = await Places.here();
+    if (fix == null) return false;
+    var any = false;
+    // Asked again: it may have been edited, deleted or settled while GPS was looking.
+    for (final t in await _wantPlaces()) {
+      if (!recent.any((r) => _placeKey(r) == _placeKey(t))) continue;
+      if (await TransactionStore.addPlace(t.id, fix)) {
+        await placeSettled(t);
+        if (DateTime.now().difference(t.date) > sureWindow) {
+          await _changeKeys(_kLate, (k) => _with(k, t));
+        }
+        any = true;
+      }
+    }
+    if (any) await _changed();
+    return true;
   }
 
   static Future<List<TransactionModel>> _wantPlaces() async {
@@ -753,6 +823,7 @@ class _AppSink implements AutoTxnSink {
         title: '$symbol$amount $verb',
         body: '${txn.payee ?? txn.sourceApp} · Tap to edit',
         entryId: txn.localId,
+        askPlace: txn.type == 'expense',
       );
     }
   }

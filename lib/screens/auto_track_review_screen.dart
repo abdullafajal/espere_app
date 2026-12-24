@@ -101,11 +101,16 @@ class _AutoTrackReviewScreenState extends State<AutoTrackReviewScreen> with Tick
     super.dispose();
   }
 
+  /// Payments whose place was read when Espere opened, long after paying.
+  Set<int> _latePlaces = const {};
+
   Future<void> _load() async {
     if (_busy) return;
     final cats = await CacheService.getCachedCategories();
     final all = await AutoExpenseService.entries();
+    final late = await AutoExpenseService.latePlaces();
     if (!mounted || _busy) return;
+    _latePlaces = late;
     final fresh = [
       for (final e in all.toCheck) _Slip.added(e),
       for (final r in all.unsure) _Slip.unsure(r),
@@ -579,7 +584,8 @@ class _AutoTrackReviewScreenState extends State<AutoTrackReviewScreen> with Tick
         }),
         if ((s.entry?.txn.place ?? '').trim().isNotEmpty) ...[
           Container(height: 1, color: AppColors.darkCard),
-          _line(Icons.place_rounded, s.entry!.txn.place.trim(), ''),
+          _line(Icons.place_rounded, s.entry!.txn.place.trim(),
+              _latePlaces.contains(s.entry!.txn.date.millisecondsSinceEpoch) ? 'Opened here' : ''),
         ],
         if (twin != null) ...[
           Container(height: 1, color: AppColors.darkCard),

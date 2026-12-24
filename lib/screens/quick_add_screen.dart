@@ -30,6 +30,7 @@ import '../utils/app_toast.dart';
 import '../utils/icon_mapper.dart';
 import '../services/budget_service.dart';
 import '../widgets/keep_more_cards.dart';
+import '../widgets/place_picker.dart';
 import '../widgets/ui_kit.dart';
 import '../services/auto_expense_service.dart';
 import '../widgets/auto_entries.dart';
@@ -130,6 +131,9 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
   bool _naming = false;
   bool _placeTouched = false;
 
+  /// "Save where I spend" is on: an entry without a place offers "Add place" when edited.
+  bool _placesOn = false;
+
 
   /// The slip was filled from a bill ("FROM A BILL" on it).
   bool _fromBill = false;
@@ -196,7 +200,10 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
       Navigator.of(context).pop(false);
       return;
     }
+    final placesOn = await Places.isOn();
+    if (!mounted) return;
     setState(() {
+      _placesOn = placesOn;
       _method = prefs.getString(_kMethod) ?? 'upi';
       final p = widget.prefill;
       if (old != null) {
@@ -283,6 +290,18 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
     AppHaptics.tap();
     _placeTouched = false;
     _findPlace();
+  }
+
+  /// "Add place" on an entry that has none (paid while Espere was closed).
+  Future<void> _addPlace() async {
+    AppHaptics.tap();
+    final p = await showPlacePicker(context);
+    if (p == null || !mounted) return;
+    setState(() {
+      _place = p;
+      _placeFailed = false;
+      _placeTouched = true;
+    });
   }
 
   /// Tap on the place: change its name (the phone's geocoder can pick a nearby area), or read
@@ -1068,7 +1087,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
             children: [
               // The place sits on the slip's top line (where "ESPERE · NEW ENTRY" is otherwise),
               // so the payment and note chips below always fit.
-              if (_type == 'expense' && (_place != null || _locating || _placeFailed))
+              if (_type == 'expense' && (_place != null || _locating || _placeFailed || (_old != null && _placesOn)))
                 SizedBox(
                   height: 30,
                   child: Row(
@@ -1091,7 +1110,9 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                             ),
                             child: _locating
                                 ? KeyedSubtree(key: const ValueKey('finding'), child: _findingChip('Finding location…'))
-                                : _place == null
+                                : _place == null && !_placeFailed
+                                    ? KeyedSubtree(key: const ValueKey('add'), child: _addPlaceChip())
+                                    : _place == null
                                     ? KeyedSubtree(key: const ValueKey('failed'), child: _failedChip())
                                     : _naming && _place!.name.isEmpty
                                         ? KeyedSubtree(key: const ValueKey('naming'), child: _findingChip('Finding the name…'))
@@ -1484,6 +1505,15 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
         onTap: _retryPlace,
         onRemove: _removePlace,
         maxWidth: 220,
+      );
+
+  Widget _addPlaceChip() => _slipChip(
+        icon: Icons.add_location_alt_rounded,
+        label: 'Add place',
+        semantics: 'Add the place where you spent this',
+        faint: true,
+        onTap: _addPlace,
+        maxWidth: 190,
       );
 
   /// The place on the slip's top line: pin, name (tap to change), ✕ to leave it out.

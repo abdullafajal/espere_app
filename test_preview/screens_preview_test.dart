@@ -392,6 +392,33 @@ void main() {
         child: const QuickAddScreen(editId: 201),
       ),
       prefs: placesCache(), scaffold: false));
+  for (final (name, open, typed) in [('form_edit_add_place', false, ''), ('place_picker', true, ''), ('place_picker_typed', true, 'CD Chowk')]) {
+    testWidgets(name, (t) async {
+      final unplaced = {...placesCache(), 'places_on': true};
+      final c = jsonDecode(unplaced['cache_transactions'] as String) as Map<String, dynamic>;
+      ((c['transactions'] as List).firstWhere((x) => x['id'] == 201) as Map)
+        ..['latitude'] = null
+        ..['longitude'] = null
+        ..['place'] = '';
+      unplaced['cache_transactions'] = jsonEncode(c);
+      await shot(t, name,
+        MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 40, bottom: 24)),
+          child: const QuickAddScreen(editId: 201),
+        ),
+        prefs: unplaced, scaffold: false, act: (t) async {
+          if (!open) return;
+          await t.tap(find.text('Add place'));
+          for (var k = 0; k < 8; k++) {
+            await t.pump(const Duration(milliseconds: 100));
+          }
+          if (typed.isEmpty) return;
+          await t.enterText(find.byType(TextField), typed);
+          await t.pump(const Duration(milliseconds: 100));
+        });
+      await t.pump(const Duration(seconds: 30));
+    });
+  }
   testWidgets('places_intro', (t) => shot(t, 'places_intro', Builder(
         builder: (context) => Center(child: TextButton(onPressed: () => showPlacesIntro(context), child: const Text('Open'))),
       ), act: (t) async {

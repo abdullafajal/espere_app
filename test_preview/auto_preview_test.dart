@@ -61,6 +61,8 @@ void main() {
           if (x['id'] == 101) (x as Map<String, dynamic>).addAll({'latitude': 28.4595, 'longitude': 77.0266, 'place': 'Sector 29, Gurugram'});
         }
         prefs['cache_transactions'] = jsonEncode(c);
+        final date = DateTime.parse((c['transactions'] as List).firstWhere((x) => x['id'] == 101)['date'] as String);
+        prefs['cache_auto_place_late'] = ['${date.millisecondsSinceEpoch}'];
         return shot(t, 'auto_place', const AutoTrackReviewScreen(), scaffold: false, prefs: prefs);
       }));
   testWidgets('auto_done', (t) => withAuto(checked: [101], ids: [101], (_) => shot(t, 'auto_done', const AutoTrackReviewScreen(), scaffold: false)));
