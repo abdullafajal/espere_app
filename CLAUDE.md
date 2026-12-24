@@ -252,7 +252,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   them or a second widget back). Android only: `QuickAddWidgetProvider.kt` (keeps its old class name, or
   widgets already placed would vanish) and the `widget/` package.
 - Sizes are rows × columns (`WidgetShape`): **1×2** spent today and +; **2×2** also what's left today with
-  its bar; **2×3** also the last entry; **2×4** also this month and the last 7 days. `WidgetPainter` draws
+  its bar, and the last 7 days in the middle (the owner's pick, "A"; no letters on a low one); **2×3** also the last entry; **2×4** also this month and the last 7 days. `WidgetPainter` draws
   the numbers as one picture at the exact size the launcher gives (app font, time-gone tick).
 - Always the ink card with the **app colour picked in Settings** (`Look.accent`: same order as
   `AppAccent.options`; a new accent goes in both). Never the wallpaper's colours. `WidgetService.refresh`
