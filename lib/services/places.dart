@@ -335,6 +335,9 @@ class Places {
     return null;
   }
 
+  /// The widget's slip names places without the app: `PlaceNames.kt` has these same rules, so
+  /// change both together.
+  ///
   /// "Area, City" from all the geocoder's answers. Google lists them from the smallest area
   /// up (house, road, neighbourhood, wider area, city…), so the smallest named area wins:
   /// North Ghonda before Shahdara.

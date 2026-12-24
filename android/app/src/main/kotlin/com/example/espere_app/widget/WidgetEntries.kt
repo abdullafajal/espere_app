@@ -17,6 +17,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/** Where an entry was spent, as on the server: five decimals, and a name (empty: the app names it later). */
+data class SpentAt(val latitude: Double, val longitude: Double, val name: String) {
+    companion object {
+        fun of(p: android.location.Location, name: String = "") = SpentAt(five(p.latitude), five(p.longitude), name)
+        private fun five(v: Double) = Math.round(v * 1e5) / 1e5
+    }
+}
+
 data class CategoryItem(val id: Int, val name: String, val icon: String, val color: String)
 
 /**
@@ -65,7 +73,7 @@ object WidgetEntries {
 
     // ─── Save and undo ───────────────────────────────────────────────────────
 
-    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String) {
+    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String, place: SpentAt? = null): Long {
         val id = System.currentTimeMillis()
         val date = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(id))
@@ -75,12 +83,13 @@ object WidgetEntries {
             .put("category", JSONObject().put("id", cat.id).put("name", cat.name).put("icon", cat.icon)
                 .put("color", cat.color).put("is_system", true).put("type", "expense"))
             .put("date", date).put("payment_method", payment).put("payment_method_display", paymentLabel).put("notes", note)
+            .at(place)
         val op = JSONObject()
             .put("id", "${id}000").put("action", "create").put("entity", "transaction")
             .put("data", JSONObject().put("amount", text).put("type", "expense").put("category_id", cat.id)
                 .put("date", date).put("payment_method", payment).put("notes", note)
                 // The same id whoever sends it: the server saves it once.
-                .put("local_id", "widget-$id"))
+                .put("local_id", "widget-$id").at(place))
             .put("entityId", id).put("createdAt", date)
             // Sent by the widget itself; tells the app not to send it in the first moments.
             .put("source", "widget")
@@ -96,6 +105,38 @@ object WidgetEntries {
         }
         own(context).edit().putLong(SAVED_ID, id).putString(SAVED_AMOUNT, text).commit()
         WidgetSendJob.schedule(context)
+        return id
+    }
+
+    private fun JSONObject.at(p: SpentAt?) = apply {
+        if (p != null) put("latitude", p.latitude).put("longitude", p.longitude).put("place", p.name)
+    }
+
+    /** The place (or its name) came just after Save. Taken back or already on its way: nothing changes. */
+    fun setPlace(context: Context, id: Long, place: SpentAt) {
+        synchronized(lock) {
+            var waiting = false
+            change(context, QUEUE, "[]") { raw ->
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val op = arr.optJSONObject(i) ?: continue
+                    if (op.optLong("entityId") != id || op.optString("action") != "create" || op.optBoolean("sent")) continue
+                    op.getJSONObject("data").at(place)
+                    waiting = true
+                }
+                arr.toString()
+            }
+            if (!waiting) return
+            for ((key, list) in listOf(TXNS to "transactions", DASHBOARD to "recent_transactions")) {
+                if (flutter(context).getString(key, null) == null) continue
+                change(context, key, "{}") { raw ->
+                    val root = JSONObject(raw)
+                    val arr = root.optJSONArray(list)
+                    for (i in 0 until (arr?.length() ?: 0)) arr!!.optJSONObject(i)?.takeIf { it.optLong("id") == id }?.at(place)
+                    root.toString()
+                }
+            }
+        }
     }
 
     /** What was just added, while it can still be taken back. */

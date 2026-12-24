@@ -15,8 +15,12 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.location.Location
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.text.SpannableString
 import android.text.Spanned
@@ -41,6 +45,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.example.espere_app.QuickAddWidgetProvider
 import com.example.espere_app.R
+import com.example.espere_app.autocapture.PlaceFinder
+import com.example.espere_app.autocapture.PlaceNames
+import com.example.espere_app.autocapture.SavedPlaces
 import kotlin.math.max
 
 /**
@@ -79,6 +86,12 @@ class QuickSlipActivity : Activity() {
     private lateinit var payView: TextView
     private lateinit var note: EditText
     private lateinit var saveView: TextView
+    private var chip: PlaceChip? = null
+    private var finder: PlaceFinder? = null
+    private var spot: Location? = null
+    private var placeName = ""
+    private var placeOff = false // taken off with ✕
+    private var savedId = 0L
     private val circles = HashMap<Int, Pair<ImageView, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +109,8 @@ class QuickSlipActivity : Activity() {
         payment = PAYMENTS.firstOrNull { it.first == used } ?: PAYMENTS[0]
         category = categories.firstOrNull { it.id == savedInstanceState?.getInt("category") } ?: categories.first()
         typed = savedInstanceState?.getString("typed") ?: ""
+        placeOff = savedInstanceState?.getBoolean("placeOff") ?: false
+        if (SavedPlaces.canAsk(this)) finder = PlaceFinder(this)
         build()
         savedInstanceState?.getString("payment")?.let { key -> payment = PAYMENTS.first { it.first == key } }
         refresh()
@@ -108,6 +123,7 @@ class QuickSlipActivity : Activity() {
         out.putString("typed", typed)
         out.putInt("category", category.id)
         out.putString("payment", payment.first)
+        out.putBoolean("placeOff", placeOff)
     }
 
     // ─── Screen ──────────────────────────────────────────────────────────────
@@ -223,7 +239,14 @@ class QuickSlipActivity : Activity() {
     private fun slipContent(): View {
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("ESPERE · NEW ENTRY", 11f, "Bold", Look.MUTED).apply { letterSpacing = 0.09f }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(FrameLayout(this@QuickSlipActivity).apply {
+                val plain = label("ESPERE · NEW ENTRY", 11f, "Bold", Look.MUTED).apply { letterSpacing = 0.09f }
+                addView(plain, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL))
+                if (finder != null) {
+                    chip = PlaceChip(this@QuickSlipActivity, accent, plain, again = { findPlace() }, off = { takeOffPlace() })
+                    addView(chip, FrameLayout.LayoutParams(-2, dp(34), Gravity.CENTER_VERTICAL))
+                }
+            }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
             addView(ImageView(this@QuickSlipActivity).apply {
                 setImageResource(R.drawable.ic_close)
                 setColorFilter(Color.WHITE)
@@ -378,6 +401,68 @@ class QuickSlipActivity : Activity() {
         note.clearFocus()
     }
 
+    // ─── Place ───────────────────────────────────────────────────────────────
+
+    // Looked for only while the slip is on the screen.
+    override fun onStart() {
+        super.onStart()
+        // Come back to later: the phone may be somewhere else by now.
+        val old = spot?.let { SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos > 5 * 60_000_000_000L } ?: true
+        if (old && !placeOff && !busy && !isFinishing) findPlace()
+    }
+
+    private fun findPlace() {
+        val f = finder ?: return
+        if (busy) return
+        spot = null
+        placeName = ""
+        if (!f.isLocationOn) {
+            chip?.failed()
+            return
+        }
+        chip?.finding("Finding location…")
+        f.start(found = { gotPlace(it) }, nothing = { chip?.failed() })
+    }
+
+    private fun gotPlace(p: Location) {
+        spot = p
+        val app = applicationContext
+        val at = SpentAt.of(p)
+        if (savedId != 0L) WidgetEntries.setPlace(app, savedId, at)
+        val mine = PlaceNames.remembered(app, at.latitude, at.longitude)
+        if (mine != null) return named(p, mine)
+        chip?.finding("Finding the name…")
+        // The name can take long, or never come offline: the entry doesn't wait, the app names it later.
+        chip?.postDelayed({ if (spot === p && placeName.isEmpty()) chip?.found("Pinned place") }, 8_000)
+        Thread {
+            val name = PlaceNames.of(app, at.latitude, at.longitude)
+            Handler(Looper.getMainLooper()).post { named(p, name) }
+        }.start()
+    }
+
+    private fun named(p: Location, name: String) {
+        if (spot !== p) return // taken off, or looked for again
+        placeName = name
+        if (savedId != 0L && name.isNotEmpty()) WidgetEntries.setPlace(applicationContext, savedId, SpentAt.of(p, name))
+        if (isDestroyed) return
+        chip?.found(if (name.isEmpty()) "Pinned place" else if (SavedPlaces.isPrecise(this)) name else "Near $name")
+    }
+
+    private fun takeOffPlace() {
+        placeOff = true
+        spot = null
+        finder?.stop()
+        chip?.gone()
+    }
+
+    /** Leaving: the closest fix so far is used if the slip was saved before a good one came. */
+    private fun endPlace() {
+        val f = finder ?: return
+        f.stop()
+        if (savedId != 0L && spot == null && !placeOff) f.usable?.let { gotPlace(it) }
+        chip?.still()
+    }
+
     // ─── In, out, saved ──────────────────────────────────────────────────────
 
     private fun enter() {
@@ -407,7 +492,10 @@ class QuickSlipActivity : Activity() {
         if (amount <= 0) return
         busy = true
         hideKeyboard()
-        WidgetEntries.save(this, amount, category, payment.first, payment.second, note.text.toString().trim())
+        savedId = WidgetEntries.save(
+            this, amount, category, payment.first, payment.second, note.text.toString().trim(),
+            spot?.let { SpentAt.of(it, placeName) }
+        )
         getSharedPreferences(WidgetEntries.PREFS, MODE_PRIVATE).edit().putString(LAST_PAYMENT, payment.first).apply()
         stamp()
         slip.postDelayed({ fly() }, 420)
@@ -473,6 +561,7 @@ class QuickSlipActivity : Activity() {
     // Left while saving (home pressed): the entry is saved, so the widget says so.
     override fun onStop() {
         super.onStop()
+        endPlace()
         if (busy && !isFinishing) {
             QuickAddWidgetProvider.showSaved(this)
             finish()
@@ -480,6 +569,7 @@ class QuickSlipActivity : Activity() {
     }
 
     override fun finish() {
+        endPlace()
         super.finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)

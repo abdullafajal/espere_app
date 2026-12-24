@@ -37,4 +37,14 @@ void main() {
     expect('android.appwidget.provider'.allMatches(manifest), hasLength(1));
     expect(manifest, contains('QuickAddWidgetProvider'));
   });
+
+  test('the widget and the app read place names by the same rules', () {
+    final app = File('lib/services/places.dart').readAsStringSync();
+    final native = File('$code/autocapture/PlaceNames.kt').readAsStringSync().replaceAll(r'\\', r'\');
+    for (final rule in [r'\b(road|rd|marg|', r'^(block|blk|tower|', r'^([a-z]{0,4}[']) {
+      final from = app.indexOf(rule);
+      final pattern = app.substring(from, app.indexOf("'", from));
+      expect(native, contains(pattern));
+    }
+  });
 }
