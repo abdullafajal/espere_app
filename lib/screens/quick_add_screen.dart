@@ -1442,7 +1442,7 @@ class _QuickAddScreenState extends State<QuickAddScreen> with TickerProviderStat
                     const SizedBox(width: 8),
                     _slipChip(
                       icon: Icons.my_location_rounded,
-                      label: 'Current',
+                      label: 'Use current',
                       semantics: 'Change to where you are now',
                       onTap: _useHere,
                     ),

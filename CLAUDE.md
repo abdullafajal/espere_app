@@ -130,7 +130,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   leaves the spot in `SavedPlaces`; the app puts it on the entry (`_takeSavedPlaces`), and it wins over
   where Espere is opened. It is on screen, so no background location permission is needed: never add one.
 - **Editing** (`_whereLine`): the place is a line of its own under When. None: "Add current location";
-  one: the area with its city small under it, then **Current** (location icon) and ✕ on the same line. Both buttons go straight to where the phone is now, no list
+  one: the area with its city small under it, then **Use current** (location icon) and ✕ on the same line. Both buttons go straight to where the phone is now, no list
   (the owner's choice); nothing found keeps the old place. A tap on the name opens `showPlacePicker`
   (`lib/widgets/place_picker.dart`): rename, places spent at before, or a typed name (`Places.search`).
 - On Quick Add the place is a chip on the receipt (pin, name, ✕ takes it off). The place is read once when adding (`Places.here()`: GPS for up to 8 s,
