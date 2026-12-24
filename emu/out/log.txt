@@ -1,0 +1,9 @@
+tap Add to home screen -> 831 2253
+before queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap When: Now · 1:47 am. Change -> 540 955
+== november | queue [{'amount': '50.00', 'date': '2026-11-02T20:17:00.000Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}] | list {'amount': '120.00', 'date': '2026-12-24T18:32:20.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'date': '2026-12-24T18:32:20.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}
+november: exp must stay 5000 queue 1 [{'id': '1798143496544000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '50.00', 'type': 'expense', 'category_id': 11, 'date': '2026-11-02T20:17:00.000Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798143496544'}, 'entityId': 1798143496544, 'createdAt': '2026-12-24T20:18:16.544Z', 'source': 'widget'}] txns 10 120.00 Lunch exp 5000.00 recent 5
+undone queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap When: Now · 1:48 am. Change -> 540 955
+tap Pick an earlier day -> 1 1
+tap OK -> 1 1

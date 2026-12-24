@@ -1,0 +1,79 @@
+12-25 01:47:06.310  4966  4966 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:06.331  4966  4966 I AndroidRuntime: Using default boot image
+12-25 01:47:06.331  4966  4966 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:07.188  4966  4966 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:08.008   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} won't be persisted.
+12-25 01:47:08.624  4966  4966 D AndroidRuntime: Shutting down VM
+12-25 01:47:09.038   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.apps.maps/com.google.android.apps.gmm.widget.SearchWidgetProvider} won't be persisted.
+12-25 01:47:09.038   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.apps.maps/com.google.android.apps.gmm.widget.traffic.TrafficWidgetProvider} won't be persisted.
+12-25 01:47:09.038   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.youtube/com.google.android.apps.youtube.app.widget.YtQuickActionsWidgetProvider} won't be persisted.
+12-25 01:47:09.038   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.youtube/com.google.android.apps.youtube.app.widget.YtSearchWidgetProvider} won't be persisted.
+12-25 01:47:09.459   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.apps.maps/com.google.android.apps.gmm.widget.SearchWidgetProvider} won't be persisted.
+12-25 01:47:09.459   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.apps.maps/com.google.android.apps.gmm.widget.traffic.TrafficWidgetProvider} won't be persisted.
+12-25 01:47:09.606   521   824 I AppWidgetServiceImpl: Bound widget 2 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 01:47:09.608  3708  3751 D ItemInstallQueue: Adding PendingInstallShortcutInfo to queue. Attached info: LauncherAppWidgetInfo(id=-1 type=WIDGET container=# com.android.launcher3.logger.LauncherAtom$ContainerInfo@7bc6f targetComponent=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} screen=-1 cell(-1,-1) span(3,2) minSpan(2,1) rank=0 user=UserHandle{0} title=null providerName=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} appWidgetId=2)
+12-25 01:47:12.896  3708  3751 D AddWorkspaceItemsTask: Adding item info to workspace: LauncherAppWidgetInfo(id=7 type=WIDGET container=# com.android.launcher3.logger.LauncherAtom$ContainerInfo@21a259b targetComponent=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} screen=1 cell(0,0) span(3,2) minSpan(2,1) rank=0 user=UserHandle{0} title=null providerName=ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider} appWidgetId=2)
+12-25 01:47:12.912  3708  3708 I LauncherAppWidgetHostView: App widget created with id: 2
+12-25 01:47:12.912  3708  3708 I LauncherAppWidgetHostView: App widget with id: 2 loaded
+12-25 01:47:15.889   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.gm/com.google.android.gm.widget.GmailWidgetProvider} won't be persisted.
+12-25 01:47:17.607   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.apps.wellbeing/com.google.android.apps.wellbeing.widget.screentime.ScreenTimeWidgetProviderReceiver_Receiver} won't be persisted.
+12-25 01:47:17.756  5218  5218 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:17.763  5218  5218 I AndroidRuntime: Using default boot image
+12-25 01:47:17.764  5218  5218 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:17.968  5218  5218 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:19.163  5218  5218 D AndroidRuntime: Shutting down VM
+12-25 01:47:21.810   521  2332 I AppWidgetServiceImpl: Bound widget 3 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 01:47:21.810  5337  5337 I HOST    : bind true
+12-25 01:47:21.838   521  2332 I AppWidgetServiceImpl: Bound widget 4 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 01:47:21.839  5337  5337 I HOST    : bind true
+12-25 01:47:21.854   521  2332 I AppWidgetServiceImpl: Bound widget 5 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 01:47:21.854  5337  5337 I HOST    : bind true
+12-25 01:47:21.857   521  2337 I AppWidgetServiceImpl: Bound widget 6 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 01:47:21.857  5337  5337 I HOST    : bind true
+12-25 01:47:26.700   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.SearchWidgetProvider} won't be persisted.
+12-25 01:47:26.705   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.apps.gsa.staticplugins.smartspace.widget.SmartspaceWidgetProvider} won't be persisted.
+12-25 01:47:27.776  5442  5442 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:27.798  5442  5442 I AndroidRuntime: Using default boot image
+12-25 01:47:27.798  5442  5442 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:28.396  5442  5442 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:29.532  5442  5442 D AndroidRuntime: Shutting down VM
+12-25 01:47:30.740  5507  5507 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:30.759  5507  5507 I AndroidRuntime: Using default boot image
+12-25 01:47:30.759  5507  5507 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:31.163  5507  5507 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:32.278  5507  5507 D AndroidRuntime: Shutting down VM
+12-25 01:47:32.761   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.settings.intelligence/com.google.android.settings.intelligence.modules.batterywidget.impl.BatteryAppWidgetProvider} won't be persisted.
+12-25 01:47:37.395  5624  5624 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:37.410  5624  5624 I AndroidRuntime: Using default boot image
+12-25 01:47:37.412  5624  5624 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:37.753  5624  5624 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:40.282  3708  3708 I LauncherAppWidgetHostView: App widget created with id: 2
+12-25 01:47:40.282  3708  3708 I LauncherAppWidgetHostView: App widget with id: 2 loaded
+12-25 01:47:40.652  5624  5624 D AndroidRuntime: Shutting down VM
+12-25 01:47:42.221  5675  5675 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:47:42.238  5675  5675 I AndroidRuntime: Using default boot image
+12-25 01:47:42.242  5675  5675 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:47:42.841  5675  5675 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:47:46.729  5675  5675 D AndroidRuntime: Shutting down VM
+12-25 01:47:54.782   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.googlequicksearchbox.SearchWidgetProvider} won't be persisted.
+12-25 01:47:54.782   521   547 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.google.android.googlequicksearchbox/com.google.android.apps.gsa.staticplugins.smartspace.widget.SmartspaceWidgetProvider} won't be persisted.
+12-25 01:48:32.755  6420  6420 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:48:32.922  6420  6420 I AndroidRuntime: Using default boot image
+12-25 01:48:32.926  6420  6420 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:48:33.978  6420  6420 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:48:37.099  6420  6420 D AndroidRuntime: Shutting down VM
+12-25 01:48:38.996  6485  6485 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:48:39.057  6485  6485 I AndroidRuntime: Using default boot image
+12-25 01:48:39.057  6485  6485 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:48:40.080  6485  6485 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:48:42.174  6485  6485 D AndroidRuntime: Shutting down VM
+12-25 01:49:03.507  6698  6698 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:49:03.512  6698  6698 I AndroidRuntime: Using default boot image
+12-25 01:49:03.512  6698  6698 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:49:04.078  6698  6698 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:49:10.128  6698  6698 D AndroidRuntime: Shutting down VM
+12-25 01:49:26.642  6786  6786 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 01:49:26.657  6786  6786 I AndroidRuntime: Using default boot image
+12-25 01:49:26.660  6786  6786 I AndroidRuntime: Leaving lock profiling enabled
+12-25 01:49:28.136  6786  6786 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 01:49:30.963  6786  6786 D AndroidRuntime: Shutting down VM
