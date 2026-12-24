@@ -76,8 +76,8 @@ object WidgetEntries {
     fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String,
              place: SpentAt? = null, spentAt: Long? = null): Long {
         val id = System.currentTimeMillis()
-        val date = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(spentAt ?: id))
+        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val date = utc.format(Date(spentAt ?: id))
         val text = money(amount)
         val txn = JSONObject()
             .put("id", id).put("amount", text).put("type", "expense")
@@ -91,7 +91,7 @@ object WidgetEntries {
                 .put("date", date).put("payment_method", payment).put("notes", note)
                 // The same id whoever sends it: the server saves it once.
                 .put("local_id", "widget-$id").at(place))
-            .put("entityId", id).put("createdAt", date)
+            .put("entityId", id).put("createdAt", utc.format(Date(id)))
             // Sent by the widget itself; tells the app not to send it in the first moments.
             .put("source", "widget")
         synchronized(lock) {
@@ -331,8 +331,13 @@ object WidgetEntries {
     private fun thisMonth(date: String) =
         WidgetNumbers.parseDate(date)?.let { WidgetNumbers.sameMonth(it, java.util.Calendar.getInstance()) } ?: true
 
-    private fun with(first: JSONObject, rest: JSONArray?, most: Int) = JSONArray().put(first).also { out ->
-        for (i in 0 until minOf(rest?.length() ?: 0, most - 1)) out.put(rest!!.get(i))
+    /** [new] in its place by date (newest first), above others of the same time. */
+    private fun with(new: JSONObject, rest: JSONArray?, most: Int): JSONArray {
+        fun time(o: JSONObject?) = o?.let { WidgetNumbers.parseDate(it.optString("date")) }?.timeInMillis ?: 0L
+        val all = (0 until (rest?.length() ?: 0)).map { rest!!.get(it) }.toMutableList()
+        val at = all.indexOfFirst { time(it as? JSONObject) <= time(new) }
+        all.add(if (at < 0) all.size else at, new)
+        return JSONArray(all.take(most))
     }
 
     private fun without(all: JSONArray, drop: (JSONObject) -> Boolean) = JSONArray().also { out ->
