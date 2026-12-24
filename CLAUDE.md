@@ -263,6 +263,11 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open): the slip,
   payment (tap for the next), note, categories (most used first, scroll sideways), keys, Save. Then the
   "SAVED" stamp, the slip flies into the widget's +, which is **Undo** for 5 seconds.
+- The slip saves the place too (only with Save where I spend on and location allowed): `PlaceFinder` looks
+  while the slip is on screen (never after: no background location), `PlaceChip` shows it on the top line
+  (finding, name with ✕, "No place found · Try again"). Save never waits for it: the closest fix so far
+  goes on the entry as the slip leaves, a late name up to when the entry is sent, else the app names it
+  (`Places.fillNames`). `PlaceNames.kt` has the same naming rules as `Places.bestName`: change both.
 - `WidgetEntries` writes the entry to the saved lists and the sync queue; `WidgetSendJob` sends it after
   Undo is over (never before), also with the app closed. Anywhere else on the widget opens Espere.
 
