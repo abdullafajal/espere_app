@@ -1,0 +1,13 @@
+tap Add to home screen -> 831 2253
+== video a | queue [{'amount': '250.00', 'date': '2026-12-24T20:05:19.582Z', 'notes': '', 'payment_method': 'upi', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}] | list {'amount': '250.00', 'date': '2026-12-24T20:05:19.582Z', 'notes': '', 'payment_method': 'upi', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'} | home {'amount': '250.00', 'date': '2026-12-24T20:05:19.582Z', 'notes': '', 'payment_method': 'upi', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}
+tap When: Now · 1:35 am. Change -> 540 955
+tap Yesterday -> 314 1339
+tap Evening -> 665 1609
+tap Use Yesterday · 7:00 pm -> 540 2221
+== yesterday: Lunch of today stays first | queue [{'amount': '99.00', 'date': '2026-12-24T13:30:00.000Z', 'notes': '', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}] | list {'amount': '120.00', 'date': '2026-12-24T18:32:25.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None} | home {'amount': '120.00', 'date': '2026-12-24T18:32:25.000Z', 'notes': 'Lunch', 'payment_method': 'upi', 'latitude': None, 'longitude': None, 'place': None}
+yest queue 1 [{'id': '1798142795567000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '99.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-24T13:30:00.000Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798142795567'}, 'entityId': 1798142795567, 'createdAt': '2026-12-24T20:06:35.567Z', 'source': 'widget'}] txns 10 120.00 Lunch exp 5099.00 recent 5
+before queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap When: Now · 1:37 am. Change -> 540 955
+november: exp stays 5000 queue 1 [{'id': '1798142843676000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '50.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-24T20:07:00.000Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798142843676'}, 'entityId': 1798142843676, 'createdAt': '2026-12-24T20:07:23.676Z', 'source': 'widget'}] txns 10 50.00  exp 5050.00 recent 5
+undone queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+tap When: Now · 1:37 am. Change -> 540 955
