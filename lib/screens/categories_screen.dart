@@ -57,10 +57,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               });
         _isLoading = false;
       });
-      WidgetService.syncQuickAddCategories(
-        _categories,
-        currencySymbol: cachedCats['currency_symbol'] as String? ?? '₹',
-      );
+      WidgetService.refresh();
     } else {
       if (mounted) setState(() => _isLoading = false);
     }

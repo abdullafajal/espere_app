@@ -129,14 +129,19 @@ class AppAccent {
   static Future<void> set(int i) async {
     if (i < 0 || i >= options.length || i == _index) return;
     _index = i;
-    (await SharedPreferences.getInstance()).setInt(_key, i);
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.setInt(_key, i);
     final root = WidgetsBinding.instance.rootElement;
-    if (root == null) return;
+    if (root == null) {
+      await saved;
+      return;
+    }
     void rebuild(Element e) {
       e.markNeedsBuild();
       e.visitChildren(rebuild);
     }
     root.visitChildren(rebuild);
+    await saved; // the home-screen widget reads it from there
   }
 }
 

@@ -199,12 +199,11 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/notification_icon_color"/>
-        <!-- Quick Add Expense Home-Screen Widget Provider -->
+        <!-- The home-screen widget (keeps its first name: placed widgets are found by it) -->
         <receiver
             android:name=".QuickAddWidgetProvider"
-            android:label="Quick Add Expense"
-            android:icon="@mipmap/ic_launcher"
-            android:exported="true">
+            android:label="Espere"
+            android:exported="false">
             <intent-filter>
                 <action
                     android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
@@ -214,19 +213,20 @@
                 android:resource="@xml/quick_add_widget_info"/>
         </receiver>
 
-        <!-- Lightweight Dialog Activities without opening full app -->
+        <!-- The widget's +: a slip over the home screen, on its own, never Espere itself -->
         <activity
-            android:name=".QuickAmountDialogActivity"
+            android:name=".widget.QuickSlipActivity"
             android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:theme="@style/Theme.QuickAddSheet"
-            android:windowSoftInputMode="stateVisible|adjustResize"/>
+            android:taskAffinity="com.example.espere_app.slip"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:theme="@style/Theme.QuickAddSheet"/>
 
-        <activity
-            android:name=".QuickNoteDialogActivity"
+        <!-- Sends what was added from the widget, without opening the app -->
+        <service
+            android:name=".widget.WidgetSendJob"
             android:exported="false"
-            android:theme="@style/Theme.QuickAddDialog"
-            android:windowSoftInputMode="stateVisible|adjustResize"/>
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
 
         <!-- "Save place" on the "added" notification: a small sheet, on its own, never Espere itself -->
         <activity

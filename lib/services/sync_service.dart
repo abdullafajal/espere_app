@@ -109,12 +109,7 @@ class SyncService {
     if (res.isSuccess && res.data != null) {
       final d = res.data!;
       if (!await _saveUnlessChanged('transaction', () => CacheService.cacheDashboard(d.toJson()))) return;
-      WidgetService.updateDashboard(
-        totalBalance: double.tryParse(d.totalBalance.replaceAll(',', '')) ?? 0,
-        totalIncome: double.tryParse(d.monthlyIncome.replaceAll(',', '')) ?? 0,
-        totalExpense: double.tryParse(d.monthlyExpenses.replaceAll(',', '')) ?? 0,
-        currencySymbol: d.currencySymbol,
-      );
+      WidgetService.refresh();
     }
   }
 
@@ -128,10 +123,7 @@ class SyncService {
         'categories': catsJson,
         'currency_symbol': res.data!['currency_symbol'],
       });
-      WidgetService.syncQuickAddCategories(
-        cats,
-        currencySymbol: res.data!['currency_symbol'] ?? '₹',
-      );
+      WidgetService.refresh();
     }
   }
 
@@ -150,6 +142,7 @@ class SyncService {
         'today_spend': res.data!['today_spend'],
         'avg_daily': res.data!['avg_daily'],
       }));
+      WidgetService.refresh();
     }
   }
 

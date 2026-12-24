@@ -30,6 +30,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.location.LocationManagerCompat
 import com.example.espere_app.R
+import com.example.espere_app.widget.Look
 
 /**
  * "Save place" on the "₹60 added" notification: a small sheet over whatever is open that reads
@@ -213,19 +214,8 @@ class SavePlaceActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun font(name: String): Typeface = try {
-        Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/PlusJakartaSans-$name.ttf")
-    } catch (_: Exception) {
-        Typeface.DEFAULT_BOLD
-    }
-
-    /** The colour picked in Settings: AppAccent.options (theme/app_theme.dart), in the same order. */
-    private fun accent(): Int {
-        val options = listOf("#C8E64A", "#8FE3B8", "#9CCBFF", "#C3B3FF", "#FFA8C8", "#FFB68C", "#F7D64A")
-        val i = (getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            .all["flutter.accent_colour"] as? Number)?.toInt() ?: 0
-        return Color.parseColor(options.getOrElse(i) { options[0] })
-    }
+    private fun font(name: String): Typeface = Look.font(this, name)
+    private fun accent(): Int = Look.accent(this)
 
     private fun round(colour: Int, radius: Int) = GradientDrawable().apply {
         setColor(colour)

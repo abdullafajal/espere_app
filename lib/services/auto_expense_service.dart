@@ -163,7 +163,7 @@ class AutoExpenseService {
     if (!await isAvailable()) return;
     SyncService.paused = true;
     await drain();
-    await WidgetService.refreshAllWidgets();
+    await WidgetService.refresh();
   }
 
   /// The saved on/off state, read fresh from disk.
@@ -379,7 +379,7 @@ class AutoExpenseService {
   }
 
   static void _afterInsert() {
-    WidgetService.refreshAllWidgets();
+    WidgetService.refresh();
     if (ConnectivityService.isOnline) SyncService.syncAll();
   }
 
