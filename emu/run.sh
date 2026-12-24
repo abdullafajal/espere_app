@@ -45,11 +45,7 @@ fix 28.4949,77.0890 12
 desc(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -o "content-desc=\"$1[^\"]*\"" | head -1 | cut -d'"' -f2; }
 k(){ for c in "$@"; do case $c in 1) at 203 1578;; 2) at 540 1578;; 5) at 540 1740;; 9) at 877 1902;; 0) at 540 2064;; esac; done; }
 days(){ for i in $(seq $1); do adb shell input swipe 950 1340 80 1340 250; sleep 0.5; done; sleep 2; }
-seed nopl; prefs before; host; X=$(xy "Add expense" 3)
-adb shell input tap $X; sleep 2; k 5 0; tap "$(desc 'When: ')"; sleep 1; days 16; at 700 1340; sleep 1; shot 02_nov; at 540 2221; sleep 1.5; shot 03_old; at 540 2221; sleep 0.9; adb shell input tap 0 0; sleep 2; prefs2 "november"; prefs "november: exp must stay 5000"
-adb shell input tap $X; sleep 2; prefs "undone"
-sleep 7; adb shell input tap $X; sleep 2; tap "$(desc 'When: ')"; sleep 1; days 16; tap "Pick an earlier day"; sleep 2; shot 05_calendar; adb shell input keyevent 4; sleep 1; days 1; adb shell input swipe 900 1340 300 1340 300; sleep 1; at 1000 1340; sleep 2; shot 06_calendar; tap OK; sleep 1.5; shot 07_picked; adb shell input keyevent 4; sleep 1; shot 08_back
-adb shell input swipe 540 465 540 1500 250; sleep 1; shot 09_pulled
-adb shell input tap $X; sleep 2; adb shell input swipe 540 465 540 540 300; sleep 1; shot 10_little; adb shell input tap 540 465; sleep 1; shot 11_tapped
+seed nopl; host; X=$(xy "Add expense" 3)
+adb shell input tap $X; sleep 2; k 5 0; tap "$(desc 'When: ')"; sleep 1; days 26; shot 01_end; tap "Pick an earlier day"; sleep 2; shot 02_calendar; tap "Previous month"; sleep 1; tap 10; sleep 0.6; shot 03_picked; tap OK; sleep 1.5; shot 04_sheet; at 540 2221; sleep 1.5; shot 05_slip; at 540 2221; sleep 5; prefs2 "from the calendar"; prefs cal
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
