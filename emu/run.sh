@@ -44,13 +44,12 @@ K(){ for k in $(echo $1 | sed 's/./& /g'); do tap $k; done; }
 fix 28.4949,77.0890 12
 desc(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -o "content-desc=\"$1[^\"]*\"" | head -1 | cut -d'"' -f2; }
 k(){ for c in "$@"; do case $c in 1) at 203 1578;; 2) at 540 1578;; 5) at 540 1740;; 9) at 877 1902;; 0) at 540 2064;; esac; done; }
-sleep 1
-adb shell screenrecord --bit-rate 12000000 --time-limit 17 /sdcard/a.mp4 & sleep 1.5; adb shell input tap $PX; sleep 3.8; k 2 5 0; sleep 0.8; at 309 1373; sleep 1.2; at 540 2221; wait; adb pull /sdcard/a.mp4 $O/a.mp4; prefs2 "video a"
-seed nopl; host; X=$(xy "Add expense" 3); adb shell input tap $X; sleep 2; k 9 9; tap "$(desc 'When: ')"; sleep 1; tap Yesterday; tap Evening; tap "Use Yesterday · 7:00 pm"; sleep 0.8; at 540 2221; sleep 5; shot 01_yest; prefs2 "yesterday: Lunch of today stays first"; prefs yest
-days(){ for i in $(seq $1); do adb shell input swipe 950 1340 80 1340 250; sleep 0.5; done; }
-sleep 7; seed nopl; prefs before; host; adb shell input tap $X; sleep 2; k 5 0; tap "$(desc 'When: ')"; sleep 1; days 6; at 540 1340; sleep 0.6; shot 02_nov; at 540 2221; sleep 1; shot 03_old; at 540 2221; sleep 0.9; sleep 3; adb shell run-as $P cat shared_prefs/FlutterSharedPreferences.xml > $O/old.xml; prefs "november: exp stays 5000"
+days(){ for i in $(seq $1); do adb shell input swipe 950 1340 80 1340 250; sleep 0.5; done; sleep 2; }
+seed nopl; prefs before; host; X=$(xy "Add expense" 3)
+adb shell input tap $X; sleep 2; k 5 0; tap "$(desc 'When: ')"; sleep 1; days 16; at 700 1340; sleep 1; shot 02_nov; at 540 2221; sleep 1.5; shot 03_old; at 540 2221; sleep 0.9; adb shell input tap 0 0; sleep 2; prefs2 "november"; prefs "november: exp must stay 5000"
 adb shell input tap $X; sleep 2; prefs "undone"
-sleep 7; adb shell input tap $X; sleep 2; tap "$(desc 'When: ')"; sleep 1; days 16; shot 04_end; at 950 1340; sleep 2; shot 05_calendar; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; shot 06_back
-adb shell input swipe 540 470 540 1500 250; sleep 1; shot 07_pulled
+sleep 7; adb shell input tap $X; sleep 2; tap "$(desc 'When: ')"; sleep 1; days 16; tap "Pick an earlier day"; sleep 2; shot 05_calendar; adb shell input keyevent 4; sleep 1; days 1; adb shell input swipe 900 1340 300 1340 300; sleep 1; at 1000 1340; sleep 2; shot 06_calendar; tap OK; sleep 1.5; shot 07_picked; adb shell input keyevent 4; sleep 1; shot 08_back
+adb shell input swipe 540 465 540 1500 250; sleep 1; shot 09_pulled
+adb shell input tap $X; sleep 2; adb shell input swipe 540 465 540 540 300; sleep 1; shot 10_little; adb shell input tap 540 465; sleep 1; shot 11_tapped
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
