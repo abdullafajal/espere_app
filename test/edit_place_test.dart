@@ -12,7 +12,7 @@ void main() {
   const cat = {'id': 11, 'name': 'Food', 'icon': 'restaurant', 'color': '#888888', 'type': 'expense', 'is_system': true};
 
   Future<void> open(WidgetTester t, {required bool placed, PlaceFix? at, int? editId = 201}) async {
-    t.view.physicalSize = const Size(1170, 2532);
+    t.view.physicalSize = const Size(1290, 2796);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     addTearDown(() => Places.debugHere = null);

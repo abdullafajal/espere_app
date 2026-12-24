@@ -89,6 +89,7 @@ class WhenPanel(private val ui: SlipUi, current: Long?, private val done: (Long?
 
     init {
         orientation = VERTICAL
+        clipToPadding = false // the days run to the edge of the screen
         setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(16))
         addView(ui.row {
             addView(ui.label("When did you spend it?", 20f, "ExtraBold", Look.INK), ui.size(0, -2, 1f))
@@ -122,7 +123,7 @@ class WhenPanel(private val ui: SlipUi, current: Long?, private val done: (Long?
                 }
                 val tile = ui.column {
                     gravity = Gravity.CENTER
-                    addView(ui.label(s.first, 12f, "ExtraBold", Look.INK))
+                    addView(ui.label(s.first, 12f, "ExtraBold", Look.INK), ui.size(-2, -2))
                     addView(ui.label(part("h:mm a", clock).lowercase(Locale.ENGLISH), 11f, "SemiBold", Look.QUIET), ui.size(-2, -2, top = 2))
                 }
                 slots += tile
@@ -166,7 +167,7 @@ class WhenPanel(private val ui: SlipUi, current: Long?, private val done: (Long?
             setPadding(ui.dp(10), 0, ui.dp(10), 0)
             contentDescription = part("EEEE d MMMM", d)
             val other = d.get(Calendar.MONTH) != now.get(Calendar.MONTH)
-            addView(ui.label(if (i == 0) "Today" else if (i == 1) "Yesterday" else part("EEE", d), 11f, "Bold", Look.QUIET))
+            addView(ui.label(if (i == 0) "Today" else if (i == 1) "Yesterday" else part("EEE", d), 11f, "Bold", Look.QUIET), ui.size(-2, -2))
             addView(ui.label(part(if (other) "d MMM" else "d", d), if (other) 15f else 20f, "ExtraBold", Look.INK), ui.size(-2, -2, top = 2))
         }
         tiles += d to tile
