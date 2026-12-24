@@ -1,5 +1,5 @@
 set -x; P=com.example.espere_app; O=emu/out; mkdir -p $O
-adb shell cmd alarm set-timezone Asia/Kolkata; adb shell settings put global heads_up_notifications_enabled 0
+adb root; sleep 3; adb wait-for-device; adb shell setprop persist.sys.timezone Asia/Kolkata; adb shell cmd alarm set-timezone Asia/Kolkata; adb shell settings put global heads_up_notifications_enabled 0
 adb shell settings put global hide_error_dialogs 1; sleep 20; adb install -r build/app/outputs/flutter-apk/app-debug.apk; adb shell appwidget grantbind --package $P --user 0
 shot(){ adb exec-out screencap -p > $O/$1.png; }
 seed(){ adb shell am force-stop $P; python3 emu/seed.py "$@" > s.xml; adb push s.xml /data/local/tmp/s.xml; adb shell chmod 644 /data/local/tmp/s.xml; adb shell run-as $P mkdir -p shared_prefs; adb shell "run-as $P sh -c 'cat /data/local/tmp/s.xml > shared_prefs/FlutterSharedPreferences.xml'"; adb shell run-as $P rm -f shared_prefs/QuickAddWidgetPreferences.xml; }
@@ -30,19 +30,13 @@ fix(){ for p in gps network fused; do $L set-test-provider-location $p --locatio
 adb shell pm grant $P android.permission.ACCESS_FINE_LOCATION; adb shell pm grant $P android.permission.ACCESS_COARSE_LOCATION
 adb shell appops set com.android.shell android:mock_location allow
 for p in gps network fused; do $L add-test-provider $p; $L set-test-provider-enabled $p true; done
-seed; host; plus 1; shot 01_finding
-adb shell screenrecord --time-limit 9 /sdcard/v.mp4 & sleep 2; fix 28.4137,77.0420 12; wait; adb pull /sdcard/v.mp4 $O/v.mp4
-shot 02_found; tap 6; tap 0; sv 60; sleep 3; prefs2 good
-sleep 5; seed; host; plus 1; tap 7; tap 0; sv 70; sleep 3; prefs2 "last-known-or-none"
-sleep 35; seed; host; plus 1; fix 28.6129,77.2295 120; sleep 1; shot 03_poor; tap 8; tap 0; sv 80; sleep 3; prefs2 "poor fix, saved early"
-sleep 35; seed; host; plus 1; fix 28.6129,77.2295 2000; sleep 1; tap 8; tap 1; sv 81; sleep 3; prefs2 "2 km off, saved early: no place"
-sleep 5; seed; host; fix 28.6129,77.2295 10; plus 4; shot 04_name2; tap "Leave the place out"; sleep 1; shot 05_off; tap 9; tap 0; sv 90; sleep 3; prefs2 "taken off"
-seed; adb shell cmd location set-location-enabled false; host; plus 2; shot 06_locoff; tap 5; sv 5; sleep 3; prefs2 "location off"; adb shell cmd location set-location-enabled true
-seed nopl; host; fix 28.6129,77.2295 10; plus 3; shot 07_setting_off; tap 4; sv 4; sleep 3; prefs2 "setting off"
-python3 emu/seed.py acc4 | sed 's#</map>#<string name="flutter.place_names">[[28.6129,77.2295,"Ghar ke paas wali badi market, New Delhi"]]</string></map>#' > s.xml
-adb shell am force-stop $P; adb push s.xml /data/local/tmp/s.xml; adb shell "run-as $P sh -c 'cat /data/local/tmp/s.xml > shared_prefs/FlutterSharedPreferences.xml'"
-host; fix 28.6129,77.2295 10; plus 3; shot 08_myname_pink
-adb shell am force-stop $P; adb shell am start -W -n $P/$P.autocapture.SavePlaceActivity --el entryId 5 --es title Swiggy; sleep 1; fix 28.6129,77.2295 10; sleep 1; shot 09_saveplace
-sleep 3; adb shell run-as $P cat shared_prefs/auto_places.xml | tee -a $O/log.txt
+at(){ adb shell input tap $1 $2; sleep 0.4; }
+save_quick(){ at 882 1740; at 540 2058; at 540 2231; }
+seed; host; shot 01_two; plus 2; shot 02_finding; save_quick; sleep 3; shot 02b; prefs2 "saved with no fix at all"
+sleep 5; seed; host; plus 1; at 882 1740; at 540 2058; fix 28.6129,77.2295 2000; sleep 1; at 540 2231; sleep 3; prefs2 "2 km off: no place"
+sleep 5; seed; host; plus 1; at 882 1740; at 540 2058; fix 28.6129,77.2295 90; sleep 1; at 540 2231; sleep 5; prefs2 "90 m, saved at once"
+sleep 62; seed; adb shell am start -W -n $P/$P.autocapture.SavePlaceActivity --el entryId 5 --es title Swiggy; sleep 1; shot 03_saveplace_finding; fix 28.6129,77.2295 10; sleep 0.3; shot 04_saveplace_done; adb shell run-as $P cat shared_prefs/auto_places.xml | tee -a $O/log.txt
+seed over acc2; host; shot 05_over; seed noinc acc3; host; shot 06_noinc; seed acc4; host --ez two true; shot 07_two_sizes; seed over acc6; host --ez two true; shot 08_two_over; seed noinc acc5; adb shell settings put system font_scale 1.3; host --ez two true; shot 09_two_big; adb shell settings put system font_scale 1.0
+seed acc1; host; adb shell input tap 853 560; sleep 2; at 882 1740; at 540 2058; at 540 2231; sleep 2.5; shot 10_undo
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true

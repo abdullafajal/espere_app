@@ -20,7 +20,7 @@ class WidgetHostActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(140, 155, 155)); setPadding(20, 120, 0, 0) }
         fun row() = LinearLayout(this).also { col.addView(it) }
         var r = row()
-        val list = if (intent.hasExtra("odd")) listOf(130f to 60f, 240f to 80f, 340f to 76f, 135f to 150f, 215f to 138f, 340f to 260f) else listOf(164f to 88f, 164f to 188f, 254f to 188f, 350f to 188f)
+        val list = if (intent.hasExtra("two")) listOf(164f to 188f, 164f to 172f, 140f to 150f, 135f to 130f, 150f to 165f, 180f to 220f) else if (intent.hasExtra("odd")) listOf(130f to 60f, 240f to 80f, 340f to 76f, 135f to 150f, 215f to 138f, 340f to 260f) else listOf(164f to 88f, 164f to 188f, 254f to 188f, 350f to 188f)
         var used = 0f
         for ((w, h) in list) {
             if (used + w > 370f) { r = row(); used = 0f }
