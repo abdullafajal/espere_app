@@ -93,10 +93,17 @@ class WidgetPainter(
         if (wide) left(16f + mine + 12f, h / 2 - 17f, room - mine - 20f, 2)
     }
 
+    /** The last 7 days fill the middle; on a low widget everything gets a little tighter first. */
     private fun two(w: Float, h: Float) {
-        head(16f, 15f, w - 32f, 32f)
-        plus(w - 14f - 23f, h - 14f - 23f, 23f)
-        left(16f, h - 16f - 34f, w - 14f - 46f - 10f - 16f, 3)
+        val low = h < 164f
+        val edge = if (low) 13f else 16f
+        val r = if (low) 20f else 23f
+        head(edge, edge - 1f, w - 2 * edge, if (low) 28f else 32f)
+        plus(w - edge + 2f - r, h - edge + 2f - r, r)
+        left(edge, h - edge - 34f, w - 2 * edge + 2f - 2 * r - 10f, 3)
+        val top = if (low) 62f else 72f
+        val room = h - edge - 2 * r - 8f - top
+        if (room >= 16f) week(edge, top, w - 2 * edge, room, letters = room >= 40f)
     }
 
     private fun three(w: Float, h: Float) {
@@ -176,14 +183,16 @@ class WidgetPainter(
         pill((x + w * n.dayGone - 1f).coerceIn(x, x + w - 2f), y - 3f, 2f, 16f, if (over) Look.QUIET else Look.MUTED)
     }
 
-    private fun week(x: Float, top: Float, w: Float, h: Float) {
+    private fun week(x: Float, top: Float, w: Float, h: Float, letters: Boolean = true) {
+        val under = if (letters) 16f else 0f
         val most = max(n.week.maxOf { it.second }, 1.0)
         val step = (w - 11f) / 6
-        val room = min(h - 17f, 90f)
+        val room = min(h - under - 1f, 90f)
         n.week.forEachIndexed { i, (day, spent) ->
             val mid = x + 5.5f + step * i
             val tall = max(6f, room * (spent / most).toFloat())
-            pill(mid - 5.5f, top + h - 16f - tall, 11f, tall, if (i == 6) accent else Color.parseColor("#4A4D47"))
+            pill(mid - 5.5f, top + h - under - tall, 11f, tall, if (i == 6) accent else Color.parseColor("#4A4D47"))
+            if (!letters) return@forEachIndexed
             val tw = measure(day, 11f, "Bold")
             text(day, mid - tw / 2, top + h - 1f, 11f, "Bold", if (i == 6) Color.WHITE else Look.MUTED, 20f, zooms = false)
         }
