@@ -18,20 +18,31 @@ import sys,re,json,html;s=sys.stdin.read()
 g=lambda k:json.loads(html.unescape(re.search('name=\"flutter.'+k+'\">(.*?)</string>',s,re.S).group(1)))
 q=g('sync_queue');t=g('cache_transactions')['transactions'];d=g('cache_dashboard');print('$1','queue',len(q),q,'txns',len(t),t[0]['amount'],t[0]['notes'],'exp',d['monthly_expenses'],'recent',len(d['recent_transactions']))" | tee -a $O/log.txt; }
 adb logcat -c
-seed; host; shot 01_all; adb exec-out run-as $P cat files/preview.png > $O/preview.png
-prefs before
-tap "Add expense" 3; sleep 2; shot 02_slip
-tap 6; tap 0; tap Travel; sleep 1; shot 03_typed
-tap "+ Note"; sleep 1; adb shell input text Office%sauto; sleep 1; shot 04_note; adb shell input keyevent 66; sleep 1
-X=$(xy "Save −₹60 · Travel"); adb shell screenrecord --time-limit 5 /sdcard/v.mp4 & sleep 1; adb shell input tap $X; sleep 2; shot 05_saved; wait; adb pull /sdcard/v.mp4 $O/v.mp4
-sleep 4; shot 06_after; prefs saved
-sleep 3; tap "Add expense" 0; sleep 2; tap 5; tap .; tap 5; X=$(xy "Save −₹5.5 · Travel"); [ "$X" = "1 1" ] && X=$(xy "Save −₹5.5 · Food"); adb shell input tap $X; sleep 2; tap Undo 0; sleep 1; shot 07_undone; prefs undone
-sleep 12; adb shell dumpsys jobscheduler $P | grep -A12 "WidgetSendJob" | head -40 >> $O/log.txt
-seed over acc2; host; shot 10_over_sky
-seed noinc acc3; host; shot 11_noincome_lavender
-seed out acc4; host; shot 12_out_pink
-seed acc5; host --ez odd true; shot 13_odd_peach
-seed acc6; adb shell settings put system font_scale 1.3; host; shot 14_bigfont_sun; tap "Add expense" 3; sleep 2; shot 15_slip_sun; adb shell settings put system font_scale 1.0
-seed acc1; adb shell am force-stop $P; adb shell am start -n $P/$P.WidgetHostActivity --ez pin true; sleep 4; shot 20_pin; tap "Add to home screen"; tap "Add automatically"; sleep 3; adb shell input keyevent 3; sleep 4; shot 21_home; tap "Add expense"; sleep 5; shot 22_home_slip; tap 7; tap 5; X=$(xy "Save −₹75 · Food"); adb shell input tap $X; sleep 2; shot 23_home_saved
+prefs2(){ adb shell run-as $P cat shared_prefs/FlutterSharedPreferences.xml | python3 -c "
+import sys,re,json,html;s=sys.stdin.read()
+g=lambda k:json.loads(html.unescape(re.search('name=\"flutter.'+k+'\">(.*?)</string>',s,re.S).group(1)))
+f=lambda d:{k:d.get(k) for k in('amount','latitude','longitude','place')}
+q=g('sync_queue');print('== $1','| queue',[f(o['data']) for o in q],'| list',f(g('cache_transactions')['transactions'][0]),'| home',f(g('cache_dashboard')['recent_transactions'][0]))" | tee -a $O/log.txt; }
+plus(){ tap "Add expense" 3; sleep ${1:-2}; }
+sv(){ X=$(xy "Save −₹$1 · Food"); adb shell input tap $X; }
+L="adb shell cmd location providers"
+fix(){ for p in gps network fused; do $L set-test-provider-location $p --location $1 --accuracy $2; done; }
+adb shell pm grant $P android.permission.ACCESS_FINE_LOCATION; adb shell pm grant $P android.permission.ACCESS_COARSE_LOCATION
+adb shell appops set com.android.shell android:mock_location allow
+for p in gps network fused; do $L add-test-provider $p; $L set-test-provider-enabled $p true; done
+seed; host; plus 1; shot 01_finding
+adb shell screenrecord --time-limit 9 /sdcard/v.mp4 & sleep 2; fix 28.4137,77.0420 12; wait; adb pull /sdcard/v.mp4 $O/v.mp4
+shot 02_found; tap 6; tap 0; sv 60; sleep 3; prefs2 good
+sleep 5; seed; host; plus 1; tap 7; tap 0; sv 70; sleep 3; prefs2 "last-known-or-none"
+sleep 35; seed; host; plus 1; fix 28.6129,77.2295 120; sleep 1; shot 03_poor; tap 8; tap 0; sv 80; sleep 3; prefs2 "poor fix, saved early"
+sleep 35; seed; host; plus 1; fix 28.6129,77.2295 2000; sleep 1; tap 8; tap 1; sv 81; sleep 3; prefs2 "2 km off, saved early: no place"
+sleep 5; seed; host; fix 28.6129,77.2295 10; plus 4; shot 04_name2; tap "Leave the place out"; sleep 1; shot 05_off; tap 9; tap 0; sv 90; sleep 3; prefs2 "taken off"
+seed; adb shell cmd location set-location-enabled false; host; plus 2; shot 06_locoff; tap 5; sv 5; sleep 3; prefs2 "location off"; adb shell cmd location set-location-enabled true
+seed nopl; host; fix 28.6129,77.2295 10; plus 3; shot 07_setting_off; tap 4; sv 4; sleep 3; prefs2 "setting off"
+python3 emu/seed.py acc4 | sed 's#</map>#<string name="flutter.place_names">[[28.6129,77.2295,"Ghar ke paas wali badi market, New Delhi"]]</string></map>#' > s.xml
+adb shell am force-stop $P; adb push s.xml /data/local/tmp/s.xml; adb shell "run-as $P sh -c 'cat /data/local/tmp/s.xml > shared_prefs/FlutterSharedPreferences.xml'"
+host; fix 28.6129,77.2295 10; plus 3; shot 08_myname_pink
+adb shell am force-stop $P; adb shell am start -W -n $P/$P.autocapture.SavePlaceActivity --el entryId 5 --es title Swiggy; sleep 1; fix 28.6129,77.2295 10; sleep 1; shot 09_saveplace
+sleep 3; adb shell run-as $P cat shared_prefs/auto_places.xml | tee -a $O/log.txt
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
