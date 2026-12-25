@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,7 +19,9 @@ import com.example.espere_app.widget.WidgetEntries
 import com.example.espere_app.widget.WidgetNumbers
 import com.example.espere_app.widget.WidgetPainter
 import com.example.espere_app.widget.WidgetShape
+import com.example.espere_app.widget.WidgetSpot
 import es.antonborri.home_widget.HomeWidgetProvider
+import kotlin.math.roundToInt
 
 /**
  * Espere's home-screen widget: what was spent today and what is left, and a + that adds an expense
@@ -45,7 +48,20 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         fun showSaved(context: Context) {
             val app = context.applicationContext
             updateAllWidgets(app)
-            Handler(Looper.getMainLooper()).postDelayed({ updateAllWidgets(app) }, WidgetEntries.UNDO_MS + 100)
+            Handler(Looper.getMainLooper()).postDelayed({ updateAllWidgets(app) }, WidgetEntries.undoLeft(app) + 100)
+        }
+
+        /**
+         * The card without its numbers, while [com.example.espere_app.widget.WidgetDust] draws them over
+         * it. [showSaved] brings them back; if it never came, WidgetSendJob does.
+         */
+        fun hideNumbers(context: Context, id: Int) {
+            val app = context.applicationContext
+            val m = AppWidgetManager.getInstance(app) ?: return
+            try {
+                m.updateAppWidget(id, views(app, null, WidgetNumbers.read(app), id, m.getAppWidgetOptions(id)))
+            } catch (_: Exception) {
+            }
         }
 
         private fun render(context: Context, m: AppWidgetManager, ids: IntArray) {
@@ -53,7 +69,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             val painter = WidgetPainter(context, numbers, WidgetEntries.justSaved(context))
             for (id in ids) {
                 try {
-                    m.updateAppWidget(id, views(context, painter, numbers, m.getAppWidgetOptions(id)))
+                    m.updateAppWidget(id, views(context, painter, numbers, id, m.getAppWidgetOptions(id)))
                 } catch (_: Exception) {
                     // Taken off the home screen meanwhile.
                 }
@@ -61,19 +77,19 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         }
 
         /** One picture for each size the launcher can show it at (upright and on its side). */
-        private fun views(context: Context, painter: WidgetPainter, n: WidgetNumbers, o: Bundle?): RemoteViews {
+        private fun views(context: Context, painter: WidgetPainter?, n: WidgetNumbers, id: Int, o: Bundle?): RemoteViews {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 @Suppress("DEPRECATION")
                 val sizes = o?.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                     ?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(4)
                 if (!sizes.isNullOrEmpty()) {
-                    return RemoteViews(sizes.associateWith { one(context, painter, n, it.width, it.height) })
+                    return RemoteViews(sizes.associateWith { one(context, painter, n, id, it.width, it.height) })
                 }
             }
             fun of(w: String, h: String): RemoteViews {
                 val ww = o?.getInt(w) ?: 0
                 val hh = o?.getInt(h) ?: 0
-                return if (ww > 0 && hh > 0) one(context, painter, n, ww.toFloat(), hh.toFloat()) else one(context, painter, n, 330f, 180f)
+                return if (ww > 0 && hh > 0) one(context, painter, n, id, ww.toFloat(), hh.toFloat()) else one(context, painter, n, id, 330f, 180f)
             }
             return RemoteViews(
                 of(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
@@ -81,14 +97,24 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             )
         }
 
-        private fun one(context: Context, painter: WidgetPainter, n: WidgetNumbers, w: Float, h: Float): RemoteViews {
-            val v = RemoteViews(context.packageName, WidgetShape.of(w, h).layout)
-            v.setImageViewBitmap(R.id.widget_picture, painter.picture(w, h))
-            v.setContentDescription(R.id.widget_picture, painter.spoken())
-            open(context)?.let { v.setOnClickPendingIntent(R.id.widget_root, it) }
+        private fun one(context: Context, painter: WidgetPainter?, n: WidgetNumbers, id: Int, w: Float, h: Float): RemoteViews {
+            val shape = WidgetShape.of(w, h)
+            val spot = WidgetSpot(id, w - 2 * Look.INSET, h - 2 * Look.INSET, shape)
+            val v = RemoteViews(context.packageName, shape.layout)
+            val inset = (Look.INSET * context.resources.displayMetrics.density).roundToInt()
+            v.setViewPadding(R.id.widget_root, inset, inset, inset, inset)
+            v.setImageViewBitmap(
+                R.id.widget_picture,
+                painter?.picture(spot.width, spot.height, shape) ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            )
+            painter?.let { v.setContentDescription(R.id.widget_open, it.spoken()) }
+            open(context)?.let {
+                v.setOnClickPendingIntent(R.id.widget_open, it)
+                v.setOnClickPendingIntent(R.id.widget_open_beside, it)
+            }
             val undo = WidgetEntries.justSaved(context) != null
             v.setContentDescription(R.id.widget_plus, if (undo) "Undo" else "Add expense")
-            (if (!n.signedIn) open(context) else if (undo) undo(context) else add(context))
+            (if (!n.signedIn) open(context) else if (undo) undo(context) else add(context, spot))
                 ?.let { v.setOnClickPendingIntent(R.id.widget_plus, it) }
             return v
         }
@@ -99,11 +125,11 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
                 PendingIntent.getActivity(context, 1000, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             }
 
-        // Not immutable: the launcher fills in where the + is on the screen, and the slip flies there
+        // Not immutable: the launcher fills in where the card is on the screen, and the slip flies there
         // after saving. It names its own screen of this app, so nothing else can be opened with it.
-        private fun add(context: Context) = PendingIntent.getActivity(
+        private fun add(context: Context, spot: WidgetSpot) = PendingIntent.getActivity(
             context, 1001,
-            Intent(context, QuickSlipActivity::class.java)
+            Intent(context, QuickSlipActivity::class.java).setData(spot.uri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)

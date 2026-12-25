@@ -47,6 +47,9 @@ private class CardInk(light: Boolean, accent: Int) {
     private fun ink(alpha: Int) = Look.INK and 0x00FFFFFF or (alpha shl 24)
 }
 
+/** Words or an icon on the widget. [at] is where a character begins; null: it can't be split (an icon). */
+class Piece(val key: String, val value: String, val box: RectF, val at: ((Int) -> Float)?, val draw: (Canvas) -> Unit)
+
 /**
  * Draws the widget's numbers as one picture, at exactly the size the launcher gives it. A widget
  * can't use the app's own font in normal text views, and a drawn bar can have the time-gone tick.
@@ -54,7 +57,7 @@ private class CardInk(light: Boolean, accent: Int) {
  */
 class WidgetPainter(
     private val context: Context,
-    private val n: WidgetNumbers,
+    var n: WidgetNumbers,
     /** Just added from the widget: its words and the undo arrow show for a few seconds. */
     private val saved: Double?
 ) {
@@ -62,27 +65,37 @@ class WidgetPainter(
     private val card = Look.card(context)
     private val ink = CardInk(card != null, accent)
     private lateinit var c: Canvas
+
+    /** Set: words and icons are put here instead of drawn, for [WidgetDust]. */
+    private var pieces: MutableList<Piece>? = null
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val words = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
 
     /** Bigger text in the phone's settings: a little here too, as far as it fits. */
     private val zoom = context.resources.configuration.fontScale.coerceIn(0.9f, 1.15f)
 
-    fun picture(w: Float, h: Float): Bitmap {
+    fun picture(w: Float, h: Float, shape: WidgetShape = WidgetShape.of(w, h)): Bitmap {
         val density = context.resources.displayMetrics.density
         // A widget's pictures have a memory limit; very big widgets are drawn a little coarser.
         val scale = min(density, sqrt(1_600_000f / (w * h)))
         val bmp = Bitmap.createBitmap(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()), Bitmap.Config.ARGB_8888)
-        c = Canvas(bmp)
-        c.scale(bmp.width / w, bmp.height / h)
-        if (!n.signedIn) signIn(w, h) else when (WidgetShape.of(w, h)) {
+        val canvas = Canvas(bmp)
+        canvas.scale(bmp.width / w, bmp.height / h)
+        draw(canvas, w, h, shape)
+        return bmp
+    }
+
+    /** With [apart], only the bars and circles are drawn; the words and icons are put in the list. */
+    fun draw(canvas: Canvas, w: Float, h: Float, shape: WidgetShape, apart: MutableList<Piece>? = null) {
+        c = canvas
+        pieces = apart
+        if (!n.signedIn) signIn(w, h) else when (shape) {
             WidgetShape.ONE -> one(w, h, false)
             WidgetShape.ONE_WIDE -> one(w, h, true)
             WidgetShape.TWO -> two(w, h)
             WidgetShape.THREE -> three(w, h)
             WidgetShape.FOUR -> four(w, h)
         }
-        return bmp
     }
 
     /** The same in words, for screen readers. */
@@ -140,8 +153,8 @@ class WidgetPainter(
         val room = w - 32f
         val mine = (room - 56f) * 0.54f
         head(16f, 15f, mine - 8f, 34f)
-        text("This month", 16f + mine, 28f, 12.5f, "Medium", ink.muted, room - 56f - mine)
-        text("−" + money(n.month), 16f + mine, 54f, 20f, "ExtraBold", ink.main, room - 56f - mine)
+        text("month", "This month", 16f + mine, 28f, 12.5f, "Medium", ink.muted, room - 56f - mine)
+        text("monthSum", "−" + money(n.month), 16f + mine, 54f, 20f, "ExtraBold", ink.main, room - 56f - mine)
         val bottom = if (tall) h - 43f - 12f else h - 16f
         val leftW = room * 0.52f
         left(16f, bottom - 34f, leftW, 3)
@@ -150,8 +163,8 @@ class WidgetPainter(
     }
 
     private fun signIn(w: Float, h: Float) {
-        text("Espere", 16f, h / 2 - 5f, 18f, "ExtraBold", ink.main, w - 32f)
-        text("Sign in to start", 16f, h / 2 + 15f, 12.5f, "Medium", ink.muted, w - 32f)
+        text("name", "Espere", 16f, h / 2 - 5f, 18f, "ExtraBold", ink.main, w - 32f)
+        text("signIn", "Sign in to start", 16f, h / 2 + 15f, 12.5f, "Medium", ink.muted, w - 32f)
     }
 
     // ─── The parts ───────────────────────────────────────────────────────────
@@ -159,16 +172,16 @@ class WidgetPainter(
     /** "Spent today" (or "₹60 saved") over the day's total. */
     private fun head(x: Float, top: Float, w: Float, size: Float) {
         val label = if (measure("Spent today", 12.5f, "Medium") <= w) "Spent today" else "Today"
-        if (saved == null) text(label, x, top + 13f, 12.5f, "Medium", ink.muted, w)
-        else text(money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", ink.main, w)
+        if (saved == null) text("label", label, x, top + 13f, 12.5f, "Medium", ink.muted, w)
+        else text("label", money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", ink.main, w)
         val sign = "−" + n.symbol
         val value = WidgetNumbers.grouped(n.today)
         var s = size * (if (size > 30f) 1f else min(zoom, 1.05f))
         fun width(): Float = measure(sign, s * 0.62f, "ExtraBold") + 1.5f + measure(value, s, "ExtraBold", -0.03f)
         while (width() > w && s > 12f) s -= 0.5f
         val base = top + 18f + size * 0.88f
-        text(sign, x, base, s * 0.62f, "ExtraBold", ink.faint, w, zooms = false)
-        text(value, x + measure(sign, s * 0.62f, "ExtraBold") + 1.5f, base, s, "ExtraBold", ink.main, w * 2, -0.03f, false)
+        text("sign", sign, x, base, s * 0.62f, "ExtraBold", ink.faint, w, zooms = false)
+        text("today", value, x + measure(sign, s * 0.62f, "ExtraBold") + 1.5f, base, s, "ExtraBold", ink.main, w * 2, -0.03f, false)
     }
 
     /** "₹1,043 left of ₹1,355" and the day's bar, 34 high. No income: says so ([lines] at most). */
@@ -181,7 +194,7 @@ class WidgetPainter(
             }
             val rows = wrap(all, w, lines)
             rows.forEachIndexed { i, r ->
-                text(r, x, top + 32f - (rows.size - 1 - i) * 15.5f, 12.5f, "Medium", ink.muted, w, zooms = false)
+                text("line$i", r, x, top + 32f - (rows.size - 1 - i) * 15.5f, 12.5f, "Medium", ink.muted, w, zooms = false)
             }
             return
         }
@@ -190,10 +203,10 @@ class WidgetPainter(
         val word = if (over) "over" else "left"
         // Beside the + on a narrow widget: the word goes under the amount, never cut off.
         val narrow = lines > 2 && measure("$sum $word", 12.5f * 0.9f, "Bold") > w
-        if (narrow) text(sum, x, top - 1f, 12.5f, "Bold", ink.main, w)
-        val used = text(if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) ink.muted else ink.main, w)
+        if (narrow) text("left", sum, x, top - 1f, 12.5f, "Bold", ink.main, w)
+        val used = text(if (narrow) "word" else "left", if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) ink.muted else ink.main, w)
         val rest = " of " + money(n.share)
-        if (!narrow && used + measure(rest, 12.5f * zoom, "Medium") <= w) text(rest, x + used, top + 14f, 12.5f, "Medium", ink.muted, w)
+        if (!narrow && used + measure(rest, 12.5f * zoom, "Medium") <= w) text("of", rest, x + used, top + 14f, 12.5f, "Medium", ink.muted, w)
         // The app's bar: round ends, the exact share, and the tick of how much of the day has gone.
         // On the ink card it is the accent within the limit and white over it.
         val y = top + 22f
@@ -217,7 +230,7 @@ class WidgetPainter(
             pill(mid - 5.5f, top + h - under - tall, 11f, tall, if (i == 6) ink.used else ink.days)
             if (!letters) return@forEachIndexed
             val tw = measure(day, 11f, "Bold")
-            text(day, mid - tw / 2, top + h - 1f, 11f, "Bold", if (i == 6) ink.main else ink.muted, 20f, zooms = false)
+            text("day$i", day, mid - tw / 2, top + h - 1f, 11f, "Bold", if (i == 6) ink.main else ink.muted, 20f, zooms = false)
         }
     }
 
@@ -231,22 +244,26 @@ class WidgetPainter(
         }
         val base = y + 24f
         val l = n.last ?: run {
-            text("Nothing added yet", x, base, 12.5f, "Medium", ink.muted, w)
+            text("title", "Nothing added yet", x, base, 12.5f, "Medium", ink.muted, w)
             return
         }
         val amount = "−" + money(l.amount, true)
         val aw = measure(amount, 12.5f * zoom, "Bold")
-        text(amount, x + w - aw, base, 12.5f, "Bold", ink.main, aw + 2f)
-        words.typeface = AppIcons.font(context)
-        words.textSize = 16f
-        words.letterSpacing = 0f
-        words.color = ink.main
-        c.drawText(AppIcons.text(l.icon), x, base + 3f, words)
+        text("amount", amount, x + w - aw, base, 12.5f, "Bold", ink.main, aw + 2f)
+        val glyph = TextPaint(words).apply {
+            typeface = AppIcons.font(context)
+            textSize = 16f
+            letterSpacing = 0f
+            color = ink.main
+        }
+        piece(Piece("icon", l.icon.toString(), RectF(x, base - 13f, x + 16f, base + 3f), null) {
+            it.drawText(AppIcons.text(l.icon), x, base + 3f, glyph)
+        })
         val room = w - aw - 10f - 23f
         val time = " · " + l.time
         val tw = measure(time, 12.5f * zoom, "Medium")
-        val used = text(l.title, x + 23f, base, 12.5f, "Bold", ink.main, max(room - tw, room * 0.5f))
-        if (used + tw <= room) text(time, x + 23f + used, base, 12.5f, "Medium", ink.muted, tw + 2f)
+        val used = text("title", l.title, x + 23f, base, 12.5f, "Bold", ink.main, max(room - tw, room * 0.5f))
+        if (used + tw <= room) text("time", time, x + 23f + used, base, 12.5f, "Medium", ink.muted, tw + 2f)
     }
 
     private fun plus(x: Float, y: Float, r: Float) {
@@ -255,7 +272,7 @@ class WidgetPainter(
         fill.color = if (same) Look.INK else accent
         c.drawCircle(x, y, r, fill)
         val s = r * 1.1f
-        icon(if (saved != null) R.drawable.ic_undo else R.drawable.ic_plus, x - s / 2, y - s / 2, s, if (same) accent else Look.INK)
+        icon("plus", if (saved != null) R.drawable.ic_undo else R.drawable.ic_plus, x - s / 2, y - s / 2, s, if (same) accent else Look.INK)
     }
 
     private fun near(a: Int, b: Int): Boolean {
@@ -275,16 +292,22 @@ class WidgetPainter(
         c.drawRoundRect(RectF(x, y, x + w, y + h), r, r, fill)
     }
 
-    private fun icon(id: Int, x: Float, y: Float, s: Float, colour: Int) {
+    private fun piece(p: Piece) {
+        pieces?.add(p) ?: p.draw(c)
+    }
+
+    private fun icon(key: String, id: Int, x: Float, y: Float, s: Float, colour: Int) {
         val d = context.getDrawable(id)?.mutate() ?: return
-        c.save()
-        c.translate(x, y)
-        // Bounds are whole numbers: draw it at 24 and scale, so it is never off by a part.
-        c.scale(s / 24f, s / 24f)
         d.setBounds(0, 0, 24, 24)
         d.setTint(colour)
-        d.draw(c)
-        c.restore()
+        piece(Piece(key, id.toString(), RectF(x, y, x + s, y + s), null) {
+            it.save()
+            it.translate(x, y)
+            // Bounds are whole numbers: draw it at 24 and scale, so it is never off by a part.
+            it.scale(s / 24f, s / 24f)
+            d.draw(it)
+            it.restore()
+        })
     }
 
     private fun pen(size: Float, font: String, spacing: Float) {
@@ -301,7 +324,7 @@ class WidgetPainter(
 
     /** One line, cut with … when it doesn't fit; gives back its width. */
     private fun text(
-        s: String, x: Float, base: Float, size: Float, font: String, colour: Int, w: Float,
+        key: String, s: String, x: Float, base: Float, size: Float, font: String, colour: Int, w: Float,
         spacing: Float = 0f, zooms: Boolean = true
     ): Float {
         val z = if (zooms) zoom else 1f
@@ -310,8 +333,13 @@ class WidgetPainter(
         if (words.measureText(s) > w) words.textSize = max(size * 0.88f, size * z * w / words.measureText(s) * 0.98f)
         val shown = if (words.measureText(s) <= w + 0.5f) s else TextUtils.ellipsize(s, words, w, TextUtils.TruncateAt.END).toString()
         words.color = colour
-        c.drawText(shown, x, base, words)
-        return words.measureText(shown)
+        val width = words.measureText(shown)
+        if (pieces == null) c.drawText(shown, x, base, words) else {
+            val pen = TextPaint(words)
+            val box = RectF(x, base + pen.fontMetrics.ascent * 0.9f, x + width, base + pen.fontMetrics.descent)
+            piece(Piece(key, shown, box, { x + pen.measureText(shown, 0, it) }) { it.drawText(shown, x, base, pen) })
+        }
+        return width
     }
 
     private fun wrap(s: String, w: Float, lines: Int): List<String> {
