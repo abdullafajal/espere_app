@@ -1,3 +1,0 @@
-tap Add to home screen -> 831 2253
-FF1B4871 system_accent1_200 #ff9fcafd
-FF1B4871 system_accent2_200 #ffbac8db
