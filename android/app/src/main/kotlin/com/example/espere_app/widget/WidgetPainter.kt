@@ -33,6 +33,20 @@ enum class WidgetShape(val layout: Int) {
     }
 }
 
+/** What is drawn on the card: ink on the wallpaper's light card, white on the ink card (Android 11 and older). */
+private class CardInk(light: Boolean, accent: Int) {
+    val main = if (light) Look.INK else Color.WHITE
+    val muted = if (light) ink(0xAD) else Look.MUTED
+    val faint = if (light) ink(0x80) else Look.FAINT
+    val track = if (light) ink(0x26) else Look.TRACK
+    val days = if (light) ink(0x3D) else Color.parseColor("#4A4D47")
+
+    /** Today and what was spent: the accent is too pale on a light card, so it is ink there. */
+    val used = if (light) Look.INK else accent
+
+    private fun ink(alpha: Int) = Look.INK and 0x00FFFFFF or (alpha shl 24)
+}
+
 /**
  * Draws the widget's numbers as one picture, at exactly the size the launcher gives it. A widget
  * can't use the app's own font in normal text views, and a drawn bar can have the time-gone tick.
@@ -45,6 +59,8 @@ class WidgetPainter(
     private val saved: Double?
 ) {
     private val accent = Look.accent(context)
+    private val card = Look.card(context)
+    private val ink = CardInk(card != null, accent)
     private lateinit var c: Canvas
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val words = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -124,8 +140,8 @@ class WidgetPainter(
         val room = w - 32f
         val mine = (room - 56f) * 0.54f
         head(16f, 15f, mine - 8f, 34f)
-        text("This month", 16f + mine, 28f, 12.5f, "Medium", Look.MUTED, room - 56f - mine)
-        text("−" + money(n.month), 16f + mine, 54f, 20f, "ExtraBold", Color.WHITE, room - 56f - mine)
+        text("This month", 16f + mine, 28f, 12.5f, "Medium", ink.muted, room - 56f - mine)
+        text("−" + money(n.month), 16f + mine, 54f, 20f, "ExtraBold", ink.main, room - 56f - mine)
         val bottom = if (tall) h - 43f - 12f else h - 16f
         val leftW = room * 0.52f
         left(16f, bottom - 34f, leftW, 3)
@@ -134,8 +150,8 @@ class WidgetPainter(
     }
 
     private fun signIn(w: Float, h: Float) {
-        text("Espere", 16f, h / 2 - 5f, 18f, "ExtraBold", Color.WHITE, w - 32f)
-        text("Sign in to start", 16f, h / 2 + 15f, 12.5f, "Medium", Look.MUTED, w - 32f)
+        text("Espere", 16f, h / 2 - 5f, 18f, "ExtraBold", ink.main, w - 32f)
+        text("Sign in to start", 16f, h / 2 + 15f, 12.5f, "Medium", ink.muted, w - 32f)
     }
 
     // ─── The parts ───────────────────────────────────────────────────────────
@@ -143,16 +159,16 @@ class WidgetPainter(
     /** "Spent today" (or "₹60 saved") over the day's total. */
     private fun head(x: Float, top: Float, w: Float, size: Float) {
         val label = if (measure("Spent today", 12.5f, "Medium") <= w) "Spent today" else "Today"
-        if (saved == null) text(label, x, top + 13f, 12.5f, "Medium", Look.MUTED, w)
-        else text(money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", Color.WHITE, w)
+        if (saved == null) text(label, x, top + 13f, 12.5f, "Medium", ink.muted, w)
+        else text(money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", ink.main, w)
         val sign = "−" + n.symbol
         val value = WidgetNumbers.grouped(n.today)
         var s = size * (if (size > 30f) 1f else min(zoom, 1.05f))
         fun width(): Float = measure(sign, s * 0.62f, "ExtraBold") + 1.5f + measure(value, s, "ExtraBold", -0.03f)
         while (width() > w && s > 12f) s -= 0.5f
         val base = top + 18f + size * 0.88f
-        text(sign, x, base, s * 0.62f, "ExtraBold", Look.FAINT, w, zooms = false)
-        text(value, x + measure(sign, s * 0.62f, "ExtraBold") + 1.5f, base, s, "ExtraBold", Color.WHITE, w * 2, -0.03f, false)
+        text(sign, x, base, s * 0.62f, "ExtraBold", ink.faint, w, zooms = false)
+        text(value, x + measure(sign, s * 0.62f, "ExtraBold") + 1.5f, base, s, "ExtraBold", ink.main, w * 2, -0.03f, false)
     }
 
     /** "₹1,043 left of ₹1,355" and the day's bar, 34 high. No income: says so ([lines] at most). */
@@ -165,7 +181,7 @@ class WidgetPainter(
             }
             val rows = wrap(all, w, lines)
             rows.forEachIndexed { i, r ->
-                text(r, x, top + 32f - (rows.size - 1 - i) * 15.5f, 12.5f, "Medium", Look.MUTED, w, zooms = false)
+                text(r, x, top + 32f - (rows.size - 1 - i) * 15.5f, 12.5f, "Medium", ink.muted, w, zooms = false)
             }
             return
         }
@@ -174,17 +190,20 @@ class WidgetPainter(
         val word = if (over) "over" else "left"
         // Beside the + on a narrow widget: the word goes under the amount, never cut off.
         val narrow = lines > 2 && measure("$sum $word", 12.5f * 0.9f, "Bold") > w
-        if (narrow) text(sum, x, top - 1f, 12.5f, "Bold", Color.WHITE, w)
-        val used = text(if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) Look.MUTED else Color.WHITE, w)
+        if (narrow) text(sum, x, top - 1f, 12.5f, "Bold", ink.main, w)
+        val used = text(if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) ink.muted else ink.main, w)
         val rest = " of " + money(n.share)
-        if (!narrow && used + measure(rest, 12.5f * zoom, "Medium") <= w) text(rest, x + used, top + 14f, 12.5f, "Medium", Look.MUTED, w)
-        // The app's bar: round ends, the exact share, the accent within the limit, and the tick of
-        // how much of the day has gone. Over it the bar is white, as ink can't be seen on ink.
+        if (!narrow && used + measure(rest, 12.5f * zoom, "Medium") <= w) text(rest, x + used, top + 14f, 12.5f, "Medium", ink.muted, w)
+        // The app's bar: round ends, the exact share, and the tick of how much of the day has gone.
+        // On the ink card it is the accent within the limit and white over it.
         val y = top + 22f
-        pill(x, y, w, 10f, Look.TRACK)
+        pill(x, y, w, 10f, ink.track)
         val part = (n.today / n.share).coerceIn(0.0, 1.0).toFloat()
-        if (part > 0f) pill(x, y, max(10f, w * part), 10f, if (over) Color.WHITE else accent)
-        pill((x + w * n.dayGone - 1f).coerceIn(x, x + w - 2f), y - 3f, 2f, 16f, if (over) Look.QUIET else Look.MUTED)
+        if (part > 0f) pill(x, y, max(10f, w * part), 10f, if (over) ink.main else ink.used)
+        val at = (x + w * n.dayGone - 1f).coerceIn(x, x + w - 2f)
+        pill(at, y - 3f, 2f, 16f, if (over && card == null) Look.QUIET else ink.muted)
+        // On the ink part of the bar the tick is white, or it couldn't be seen.
+        if (card != null && part > n.dayGone) pill(at, y, 2f, 10f, Color.WHITE)
     }
 
     private fun week(x: Float, top: Float, w: Float, h: Float, letters: Boolean = true) {
@@ -195,16 +214,16 @@ class WidgetPainter(
         n.week.forEachIndexed { i, (day, spent) ->
             val mid = x + 5.5f + step * i
             val tall = max(6f, room * (spent / most).toFloat())
-            pill(mid - 5.5f, top + h - under - tall, 11f, tall, if (i == 6) accent else Color.parseColor("#4A4D47"))
+            pill(mid - 5.5f, top + h - under - tall, 11f, tall, if (i == 6) ink.used else ink.days)
             if (!letters) return@forEachIndexed
             val tw = measure(day, 11f, "Bold")
-            text(day, mid - tw / 2, top + h - 1f, 11f, "Bold", if (i == 6) Color.WHITE else Look.MUTED, 20f, zooms = false)
+            text(day, mid - tw / 2, top + h - 1f, 11f, "Bold", if (i == 6) ink.main else ink.muted, 20f, zooms = false)
         }
     }
 
     /** A dotted line, then the entry added last. */
     private fun lastEntry(x: Float, y: Float, w: Float) {
-        fill.color = Look.TRACK
+        fill.color = ink.track
         var d = x + 1f
         while (d < x + w) {
             c.drawCircle(d, y, 1f, fill)
@@ -212,29 +231,38 @@ class WidgetPainter(
         }
         val base = y + 24f
         val l = n.last ?: run {
-            text("Nothing added yet", x, base, 12.5f, "Medium", Look.MUTED, w)
+            text("Nothing added yet", x, base, 12.5f, "Medium", ink.muted, w)
             return
         }
         val amount = "−" + money(l.amount, true)
         val aw = measure(amount, 12.5f * zoom, "Bold")
-        text(amount, x + w - aw, base, 12.5f, "Bold", Color.WHITE, aw + 2f)
+        text(amount, x + w - aw, base, 12.5f, "Bold", ink.main, aw + 2f)
         words.typeface = AppIcons.font(context)
         words.textSize = 16f
         words.letterSpacing = 0f
-        words.color = Color.WHITE
+        words.color = ink.main
         c.drawText(AppIcons.text(l.icon), x, base + 3f, words)
         val room = w - aw - 10f - 23f
         val time = " · " + l.time
         val tw = measure(time, 12.5f * zoom, "Medium")
-        val used = text(l.title, x + 23f, base, 12.5f, "Bold", Color.WHITE, max(room - tw, room * 0.5f))
-        if (used + tw <= room) text(time, x + 23f + used, base, 12.5f, "Medium", Look.MUTED, tw + 2f)
+        val used = text(l.title, x + 23f, base, 12.5f, "Bold", ink.main, max(room - tw, room * 0.5f))
+        if (used + tw <= room) text(time, x + 23f + used, base, 12.5f, "Medium", ink.muted, tw + 2f)
     }
 
     private fun plus(x: Float, y: Float, r: Float) {
-        fill.color = accent
+        // The picked colour, unless the wallpaper's card is nearly the same: then ink, with the colour on it.
+        val same = card != null && near(card, accent)
+        fill.color = if (same) Look.INK else accent
         c.drawCircle(x, y, r, fill)
         val s = r * 1.1f
-        icon(if (saved != null) R.drawable.ic_undo else R.drawable.ic_plus, x - s / 2, y - s / 2, s, Look.INK)
+        icon(if (saved != null) R.drawable.ic_undo else R.drawable.ic_plus, x - s / 2, y - s / 2, s, if (same) accent else Look.INK)
+    }
+
+    private fun near(a: Int, b: Int): Boolean {
+        val r = Color.red(a) - Color.red(b)
+        val g = Color.green(a) - Color.green(b)
+        val l = Color.blue(a) - Color.blue(b)
+        return r * r + g * g + l * l < 50 * 50
     }
 
     // ─── Drawing ─────────────────────────────────────────────────────────────

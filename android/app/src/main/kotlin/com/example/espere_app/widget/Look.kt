@@ -3,6 +3,7 @@ package com.example.espere_app.widget
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 
 /** The app's colours and font for what is drawn without Flutter (widget, its slip, "Save place"). */
 object Look {
@@ -24,6 +25,18 @@ object Look {
         val i = (context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
             .all["flutter.accent_colour"] as? Number)?.toInt() ?: 0
         return Color.parseColor(ACCENTS.getOrElse(i) { ACCENTS[0] })
+    }
+
+    /**
+     * The widget's card on Android 12 and newer, as drawable-v31/espere_widget_card.xml mixes it from
+     * the wallpaper's colours. Null on older phones: the card is ink there.
+     */
+    fun card(context: Context): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val a = context.getColor(android.R.color.system_accent1_200)
+        val b = context.getColor(android.R.color.system_accent2_200)
+        fun mix(part: (Int) -> Int) = ((part(a) + part(b)) / 2f * 0.95f + 20 * 0.05f).toInt()
+        return Color.rgb(mix(Color::red), mix(Color::green), mix(Color::blue))
     }
 
     private val fonts = HashMap<String, Typeface>()

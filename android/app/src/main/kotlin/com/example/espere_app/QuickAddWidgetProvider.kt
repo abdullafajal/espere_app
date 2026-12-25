@@ -23,7 +23,7 @@ import es.antonborri.home_widget.HomeWidgetProvider
 /**
  * Espere's home-screen widget: what was spent today and what is left, and a + that adds an expense
  * over the home screen ([QuickSlipActivity]) without opening the app. One widget in every size
- * ([WidgetShape]), in the colour picked in Settings.
+ * ([WidgetShape]); the card takes the wallpaper's colour, the + the colour picked in Settings.
  *
  * The class keeps its old name: phones find the widgets people already placed by it.
  */
@@ -31,7 +31,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
 
     companion object {
         private const val ACTION_UNDO = "com.example.espere_app.WIDGET_UNDO"
-        private const val PREVIEW_ACCENT = "preview_accent"
+        private const val PREVIEW_ACCENT = "preview_light_accent"
 
         fun updateAllWidgets(context: Context) {
             val app = context.applicationContext
