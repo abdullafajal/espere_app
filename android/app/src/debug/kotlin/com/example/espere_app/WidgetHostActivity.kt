@@ -34,6 +34,7 @@ class WidgetHostActivity : Activity() {
             val ok = m.bindAppWidgetIdIfAllowed(id, me, o)
             android.util.Log.i("HOST", "bind $ok")
             val v = host.createView(this, id, m.getAppWidgetInfo(id)); v.setPadding(0, 0, 0, 0)
+            v.pivotX = 0f; v.pivotY = 0f; v.scaleX = 0.84f; v.scaleY = 0.84f
             r.addView(v, LinearLayout.LayoutParams((w * d).toInt(), (h * d).toInt()).apply { setMargins(10, 10, 10, 10) })
         }
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(col, ViewGroup.LayoutParams(-1, -1)) })

@@ -57,7 +57,12 @@ film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 
 theme FF1B4871; sleep 8; shot 01_home; P1=$(pl 0 top)
-for v in a b c e; do adb shell input tap $P1; sleep 4; k 6 0; sleep 1; film $v 10; at 540 2221; reel $v; shot 02_$v; sleep 4; done
-seed over; host --ez two true; shot 05_other_sizes; seed; host; P3=$(pl 3 top); adb shell input tap $P3; sleep 4; k 1 2 5 0; film d 10; at 540 2221; reel d
+for v in a b; do adb shell input tap $P1; sleep 4; k 6 0; sleep 1; film $v 10; at 540 2221; reel $v; shot 02_$v; sleep 4; done
+q(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | python3 -c "
+import re,sys
+m=re.findall(r'content-desc=\"Add expense\"[^>]*?bounds=\"([^\"]*)\"',sys.stdin.read());l,t,r,b=map(int,re.findall(r'\d+',m[$1]));print(r-82,{'t':t+82,'b':b-82}['$2'])"; }
+seed; host; shot 03_sizes; P3=$(q 1 b); echo "two $P3" >> $O/log.txt; adb shell input tap $P3; sleep 4; k 1 2 5 0; film c 10; at 540 2221; reel c; shot 04_two
+seed; host; P3=$(q 3 t); adb shell input tap $P3; sleep 4; k 9 0; film d 10; at 540 2221; reel d; shot 05_four
+seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 3; k 9 0; at 540 2221; sleep 3.2; adb shell input tap $P3; sleep 1.5; shot 06_undone; prefs undone
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true

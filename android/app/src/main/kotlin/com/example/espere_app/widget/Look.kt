@@ -31,7 +31,7 @@ object Look {
      * Samsung's own widgets and folders keep this much free around them inside their place on the home
      * screen; a widget that fills its place looks bigger beside them. Other launchers do it themselves.
      */
-    val SAMSUNG = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+    val SAMSUNG = true
     val INSET = if (SAMSUNG) 5f else 0f
 
     /**
