@@ -254,11 +254,16 @@ the app must look and behave the same everywhere. Read this before touching UI.
 - Sizes are rows × columns (`WidgetShape`): **1×2** spent today and +; **2×2** also what's left today with
   its bar, and the last 7 days in the middle (the owner's pick, "A"; no letters on a low one); **2×3** also the last entry; **2×4** also this month and the last 7 days. `WidgetPainter` draws
   the numbers as one picture at the exact size the launcher gives (app font, time-gone tick).
-- Always the ink card with the **app colour picked in Settings** (`Look.accent`: same order as
-  `AppAccent.options`; a new accent goes in both). Never the wallpaper's colours. `WidgetService.refresh`
+- **The card takes the wallpaper's colour** (the owner's choice, "A"): light, like the Samsung and Google
+  folders, made of `system_accent1_200` and `system_accent2_200` in `drawable-v31/espere_widget_card.xml`, so
+  the home screen changes it with the wallpaper by itself (`Look.card` is the same mix: change both). What is
+  drawn on it is ink (`CardInk`), the bar too: the accent is too pale there. Only the **+** has the **app
+  colour picked in Settings** (`Look.accent`: same order as `AppAccent.options`; a new accent goes in both);
+  when the card is nearly that colour the + is ink. Android 11 and older: the ink card, white numbers, bar in
+  the accent (white over the limit). `WidgetService.refresh`
   after anything that changes entries, currency or colour; it uses the full class name, because the Play
   app id differs from the code's package.
-- Over the limit the bar is white (ink can't be seen on ink) and the words say "₹435 over". No income:
+- Over the limit the bar is full and the words say "₹435 over". No income:
   "Add December's income to see what's left". Signed out: "Sign in to start", no +.
 - **+** opens `QuickSlipActivity` over the home screen (its own task, Espere doesn't open). It looks and
   works like Quick Add without the app's top row (the owner's choice): the same slip (category with its
