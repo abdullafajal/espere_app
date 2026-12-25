@@ -278,7 +278,8 @@ the app must look and behave the same everywhere. Read this before touching UI.
   (`QuickAddWidgetProvider.frames`; whole updates, Android drops partial ones when a widget has several sizes), then `showSaved`. **Never draw over the widget from the slip's screen**:
   Samsung's home screen shows widgets smaller (84%) than it tells them, so it came out bigger than the card.
   The + is a view as big as the card, under the areas that open Espere: `sourceBounds` then gives the card's
-  corner, for the slip to fly to. The + is **Undo** until 7 seconds after Save.
+  corner, for the slip to fly to. The + is **Undo** until 7 seconds after Save. While the numbers change, the slip's empty screen is still on top and
+  Android lets no touch through it, so it takes a tap on Undo itself (`undoAt`).
 - On Samsung phones (`Look.SAMSUNG`) the card stays 5 dp inside its place (`Look.INSET`) and has rounder corners
   (`espere_widget_card_samsung.xml`), both measured beside Samsung's own widgets and folders.
 - **Never put `clipToOutline` on the widget's card** (`@android:id/background` in the three layouts): on Android 12

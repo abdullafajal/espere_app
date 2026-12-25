@@ -46,6 +46,7 @@ import com.example.espere_app.autocapture.SavedPlaces
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.max
 
 /**
@@ -110,6 +111,7 @@ class QuickSlipActivity : Activity() {
     private var savedId = 0L
     private var before: WidgetNumbers? = null // what the widget showed when the entry was saved
     private var changing = false // the numbers on the widget are turning to dust
+    private var undoAt: Pair<Float, Float>? = null // the widget's Undo on the screen, while its numbers change
     private var turned = 0
     private val circles = HashMap<Int, Pair<View, TextView>>()
 
@@ -755,20 +757,33 @@ class QuickSlipActivity : Activity() {
             .scaleX(scale).scaleY(scale).setDuration(560).setInterpolator(glide)
             .withEndAction {
                 if (isFinishing || isDestroyed) return@withEndAction
+                undoAt = dust.plus?.let { card.left + it.centerX() * dp to card.top + it.centerY() * dp }
                 if (sand) change(dust) else QuickAddWidgetProvider.showSaved(this)
                 flying.animate().alpha(0f).setDuration(160).withEndAction { if (!sand) finish() }.start()
             }.start()
     }
 
-    /** The widget changes its numbers; this screen, empty now, only gives the buzz. Touches go to the home screen. */
+    /** The widget changes its numbers; this screen, empty now, gives the buzz and takes a tap on Undo. */
     private fun change(dust: WidgetDust) {
         changing = true
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val app = applicationContext
         dust.play(tick = { root.post { root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }) {
             QuickAddWidgetProvider.showSaved(app)
             root.post { finish() }
         }
+    }
+
+    // Android lets no touch through a screen to the one below it, not even through an empty one: until
+    // this one closes, a tap on the widget's Undo comes here.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!changing) return super.dispatchTouchEvent(ev)
+        val (x, y) = undoAt ?: return true
+        if (ev.actionMasked == MotionEvent.ACTION_UP && hypot(ev.rawX - x, ev.rawY - y) < dp(36) && WidgetEntries.undo(this)) {
+            root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            QuickAddWidgetProvider.updateAllWidgets(this) // the dust sees it too, and stops
+        }
+        return true
     }
 
     // Left while saving (home pressed): the entry is saved, so the widget says so.
