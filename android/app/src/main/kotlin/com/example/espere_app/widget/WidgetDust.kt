@@ -63,9 +63,9 @@ class WidgetDust(
 
     private val sx = card.width() / spot.width
     private val sy = card.height() / spot.height
-    private val bars = WidgetPainter(context, old, saved)
-    private val was = pieces(WidgetPainter(context, old, null))
-    private val now = pieces(WidgetPainter(context, new, saved))
+    private val bars = WidgetPainter(context, old, saved, solid = true)
+    private val was = pieces(WidgetPainter(context, old, null, solid = true))
+    private val now = pieces(WidgetPainter(context, new, saved, solid = true))
     private val gone by lazy { grains(was, now, true) }
     private val come by lazy { grains(now, was, false) }
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -130,7 +130,7 @@ class WidgetDust(
         bars.draw(canvas, spot.width, spot.height, spot.shape, unused)
         val out = t < SPLIT
         val from = if (out) was else now
-        for (p in from) still(canvas, p, (if (out) now else was).firstOrNull { it.key == p.key }, if (out) e else e - 1)
+        for (p in from) still(canvas, p, (if (out) now else was).firstOrNull { it.key == p.key })
         val part = if (out) t / SPLIT else (t - SPLIT) / (1 - SPLIT)
         for (g in if (out) gone else come) g.draw(canvas, part)
         canvas.restore()
@@ -144,17 +144,9 @@ class WidgetDust(
         )
     }
 
-    /** The part of a piece that stays: all of it when its words are the same (it may slide a little). */
-    private fun still(canvas: Canvas, p: Piece, other: Piece?, moved: Float) {
-        if (other?.value == p.value) {
-            canvas.save()
-            canvas.translate((other.box.left - p.box.left) * abs(moved), (other.box.top - p.box.top) * abs(moved))
-            p.draw(canvas)
-            canvas.restore()
-            return
-        }
-        // Nothing has left yet: whole.
-        if (t == 0f) return p.draw(canvas)
+    /** The part of a piece that stays: all of it when its words are the same, or before anything has left. */
+    private fun still(canvas: Canvas, p: Piece, other: Piece?) {
+        if (other?.value == p.value || t == 0f) return p.draw(canvas)
         val cut = changed(p, other)
         if (cut.left <= p.box.left && cut.right >= p.box.right) return
         for ((a, b) in listOf(p.box.left - 2f to cut.left, cut.right to p.box.right + 2f)) {
