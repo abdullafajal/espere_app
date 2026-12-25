@@ -37,6 +37,7 @@ object Look {
     /**
      * Samsung's home screen shows widgets smaller than it tells them (measured on a phone). So a round
      * corner has to be bigger there too: drawable/espere_widget_card_samsung.xml.
+     * It is only the least we ask for: the home screen rounds the card itself, like every widget.
      */
     val SHOWN = if (SAMSUNG) 0.84f else 1f
 

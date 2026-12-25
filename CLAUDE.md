@@ -281,6 +281,9 @@ the app must look and behave the same everywhere. Read this before touching UI.
   corner, for the slip to fly to. The + is **Undo** until 7 seconds after Save.
 - On Samsung phones (`Look.SAMSUNG`) the card stays 5 dp inside its place (`Look.INSET`) and has rounder corners
   (`espere_widget_card_samsung.xml`), both measured beside Samsung's own widgets and folders.
+- **Never put `clipToOutline` on the widget's card** (`@android:id/background` in the three layouts): on Android 12
+  and newer it tells the home screen to leave the corners to us, and then they differ from every other app's
+  widget. Without it the home screen rounds the card like the others; our own corners are only the least they get.
 - The slip saves the place too (only with Save where I spend on and location allowed; else no place line):
   `PlaceFinder` looks while the slip is on screen (never after: no background location), `PlaceLine` shows
   it (finding, area and city with ✕, "Not found · Try again", "Add current location"). Save never waits for
