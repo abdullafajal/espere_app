@@ -275,7 +275,7 @@ the app must look and behave the same everywhere. Read this before touching UI.
   lands on the widget's **amount**, where the old numbers turn to dust and the new ones gather, as after an
   edit in the app (`WidgetDust`: the times, drift and ticks of `MorphText`, change both; the same Settings
   toggle). A widget can't move by itself: it gets a new picture about 30 times a second
-  (`QuickAddWidgetProvider.frame`), then `showSaved`. **Never draw over the widget from the slip's screen**:
+  (`QuickAddWidgetProvider.frames`; whole updates, Android drops partial ones when a widget has several sizes), then `showSaved`. **Never draw over the widget from the slip's screen**:
   Samsung's home screen shows widgets smaller (84%) than it tells them, so it came out bigger than the card.
   The + is a view as big as the card, under the areas that open Espere: `sourceBounds` then gives the card's
   corner, for the slip to fly to. The + is **Undo** until 7 seconds after Save.

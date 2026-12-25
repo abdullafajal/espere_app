@@ -41,7 +41,7 @@ class WidgetDust(
     private val spot: WidgetSpot,
     private val old: WidgetNumbers,
     private val new: WidgetNumbers,
-    saved: Double
+    private val saved: Double
 ) {
     companion object {
         private const val OUT = 760L
@@ -80,6 +80,7 @@ class WidgetDust(
         try {
             val gone = grains(was, now, true)
             val come = grains(now, was, false)
+            val show = QuickAddWidgetProvider.frames(context, spot, new, saved)
             val start = SystemClock.uptimeMillis()
             var lastTick = 0L
             while (true) {
@@ -87,7 +88,7 @@ class WidgetDust(
                 t = (at - start) / (OUT + IN).toFloat()
                 if (t >= 1f) break
                 draw(if (t < SPLIT) gone else come)
-                QuickAddWidgetProvider.frame(context, spot, picture)
+                show(picture)
                 val moving = t < SPLIT * 0.92f || (t > SPLIT && t < SPLIT + (1 - SPLIT) * 0.9f)
                 if (moving && at - lastTick >= 50) {
                     lastTick = at

@@ -51,11 +51,15 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
             Handler(Looper.getMainLooper()).postDelayed({ updateAllWidgets(app) }, WidgetEntries.undoLeft(app) + 100)
         }
 
-        /** One frame of [com.example.espere_app.widget.WidgetDust]: only the picture on this widget changes. */
-        fun frame(context: Context, spot: WidgetSpot, picture: Bitmap) {
-            val v = RemoteViews(context.packageName, spot.shape.layout)
-            v.setImageViewBitmap(R.id.widget_picture, picture)
-            AppWidgetManager.getInstance(context)?.partiallyUpdateAppWidget(spot.id, v)
+        /**
+         * For [com.example.espere_app.widget.WidgetDust]: puts a new picture on this widget at each call.
+         * A whole update, at the one size on the screen: Android quietly drops partial updates of a
+         * widget that has several sizes (upright and on its side), as nearly all have.
+         */
+        fun frames(context: Context, spot: WidgetSpot, n: WidgetNumbers, saved: Double): (Bitmap) -> Unit {
+            val m = AppWidgetManager.getInstance(context)
+            val rest = without(context, WidgetPainter(context, n, saved), n, spot)
+            return { m.updateAppWidget(spot.id, RemoteViews(rest).apply { setImageViewBitmap(R.id.widget_picture, it) }) }
         }
 
         private fun render(context: Context, m: AppWidgetManager, ids: IntArray) {
@@ -92,13 +96,18 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
         }
 
         private fun one(context: Context, painter: WidgetPainter, n: WidgetNumbers, id: Int, w: Float, h: Float): RemoteViews {
-            val shape = WidgetShape.of(w, h)
-            val spot = WidgetSpot(id, w - 2 * Look.INSET, h - 2 * Look.INSET, shape)
-            val v = RemoteViews(context.packageName, shape.layout)
+            val spot = WidgetSpot(id, w - 2 * Look.INSET, h - 2 * Look.INSET, WidgetShape.of(w, h))
+            return without(context, painter, n, spot).apply {
+                setImageViewBitmap(R.id.widget_picture, painter.picture(spot.width, spot.height, spot.shape))
+            }
+        }
+
+        /** The widget at one size, without its picture. */
+        private fun without(context: Context, painter: WidgetPainter, n: WidgetNumbers, spot: WidgetSpot): RemoteViews {
+            val v = RemoteViews(context.packageName, spot.shape.layout)
             val inset = (Look.INSET * context.resources.displayMetrics.density).roundToInt()
             v.setViewPadding(R.id.widget_root, inset, inset, inset, inset)
             if (Look.SAMSUNG) v.setInt(android.R.id.background, "setBackgroundResource", R.drawable.espere_widget_card_samsung)
-            v.setImageViewBitmap(R.id.widget_picture, painter.picture(spot.width, spot.height, shape))
             v.setContentDescription(R.id.widget_open, painter.spoken())
             open(context)?.let {
                 v.setOnClickPendingIntent(R.id.widget_open, it)
