@@ -56,13 +56,8 @@ Q
 film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 
-theme FF1B4871; shot 01_home; P1=$(pl 0 top); echo "home + $P1" >> $O/log.txt
-adb shell input tap $P1; sleep 3; k 6 0; film a_home 6; at 540 2221; reel a_home; shot 02_after; P2=$(pl 0 top Undo); adb shell input tap $P2; sleep 1.5; shot 03_undone
-adb shell input tap 200 $(echo $P1 | cut -d' ' -f2); sleep 5; adb shell dumpsys activity activities | grep -m1 -i resumed >> $O/log.txt; adb shell am force-stop $P; adb shell input keyevent 3; sleep 3
-seed; host; shot 04_sizes; P3=$(pl 1 bottom); adb shell input tap $P3; sleep 3; k 1 2 5 0; film b_two 6; at 540 2221; reel b_two; shot 05_two
-seed; host; P4=$(pl 3 top); adb shell input tap $P4; sleep 3; k 9 0; film c_four 6; at 540 2221; reel c_four
-seed; host; P5=$(pl 0 side); adb shell input tap $P5; sleep 3; k 9 0; at 540 2221; sleep 1.6; at 500 1900; sleep 0.5; shot 06_skipped; sleep 9; shot 07_plus_back
-prefs end
-seed; host --ez two true; shot 08_other_sizes; host --ez odd true; shot 09_odd_sizes
+theme FF1B4871; shot 01_home; P1=$(pl 0 top); adb shell input tap $P1; sleep 3; k 6 0; film a_home 6; at 540 2221; reel a_home; shot 02_after
+sleep 6; adb shell input tap $P1; sleep 3; k 9 0; at 540 2221; sleep 3; shot 03_saved90; adb shell input tap $P1; sleep 1.2; shot 04_undone; prefs undone
+seed over; host --ez two true; shot 05_other_sizes; seed; adb shell am force-stop $P; host --ez odd true; shot 06_odd_sizes; seed; host; P3=$(pl 0 side); adb shell input tap $P3; sleep 3; k 1 2 5 0; film b_side 6; at 540 2221; reel b_side; shot 07_side
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
