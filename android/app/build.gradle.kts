@@ -104,7 +104,7 @@ dependencies {
 configurations.all {
     resolutionStrategy.eachDependency {
         if (requested.group == "androidx.glance" && requested.name == "glance-appwidget") {
-            useVersion("1.1.0")
+            useVersion("1.1.1")
             because("1.3.0-alpha01 requires compileSdk 37")
         }
         if (requested.group == "androidx.compose.remote" && requested.name == "remote-creation-android") {
