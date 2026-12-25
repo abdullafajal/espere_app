@@ -43,9 +43,13 @@ PX=$(xy "Add expense")
 K(){ for k in $(echo $1 | sed 's/./& /g'); do tap $k; done; }
 fix 28.4949,77.0890 12
 desc(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -o "content-desc=\"$1[^\"]*\"" | head -1 | cut -d'"' -f2; }
-k(){ for c in "$@"; do case $c in 1) at 203 1578;; 2) at 540 1578;; 5) at 540 1740;; 9) at 877 1902;; 0) at 540 2064;; esac; done; }
+k(){ for c in "$@"; do case $c in 6) at 877 1740;; 1) at 203 1578;; 2) at 540 1578;; 5) at 540 1740;; 9) at 877 1902;; 0) at 540 2064;; esac; done; }
 days(){ for i in $(seq $1); do adb shell input swipe 950 1340 80 1340 250; sleep 0.5; done; sleep 2; }
-seed nopl; host; X=$(xy "Add expense" 3)
-adb shell input tap $X; sleep 2; k 5 0; tap "$(desc 'When: ')"; sleep 1; days 26; shot 01_end; tap "Pick an earlier day"; sleep 2; shot 02_calendar; tap "Previous month"; sleep 1; tap 10; sleep 0.6; shot 03_picked; tap OK; sleep 1.5; shot 04_sheet; at 540 2221; sleep 1.5; shot 05_slip; at 540 2221; sleep 5; prefs2 "from the calendar"; prefs cal
+theme(){ adb shell "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"$1\",\"android.theme.customization.accent_color\":\"$1\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.color_index\":\"1\"}'"; sleep 7; for c in system_accent1_200 system_accent2_200; do echo "$1 $c $(adb shell cmd overlay lookup android android:color/$c)" >> $O/log.txt; done; }
+echo "start $(adb shell cmd overlay lookup android android:color/system_accent1_200)" >> $O/log.txt
+theme FF1B4871; shot 01_home_blue; theme FF3F7D4A; shot 02_home_green
+adb shell input tap $PX; sleep 3; k 6 0; at 540 2221; sleep 2.2; shot 03_undo; adb shell am force-stop com.nothing; sleep 5
+theme FF1B4871; seed; host; shot 04_blue; seed over; host; shot 05_over; seed noinc; host; shot 06_noinc; seed out; host; shot 07_out; seed acc2; host; shot 08_sky_on_blue; seed acc1; host; shot 09_mint
+theme FFC4577A; seed; host --ez two true; shot 10_pink
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
