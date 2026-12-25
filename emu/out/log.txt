@@ -1,0 +1,53 @@
+tap Add to home screen -> 831 2253
+home 
+launcher d1.7 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:44:42.150 I/HOST    ( 6080): save
+12-25 16:44:43.969 I/HOST    ( 6134): tap
+12-25 16:44:44.149 I/HOST    ( 6139): tapped
+launcher d2.1 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:44:56.943 I/HOST    ( 6395): save
+12-25 16:44:59.099 I/HOST    ( 6404): tap
+12-25 16:44:59.180 I/HOST    ( 6409): tapped
+launcher d2.5 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:45:09.580 I/HOST    ( 6500): save
+12-25 16:45:12.089 I/HOST    ( 6502): tap
+12-25 16:45:12.101 I/HOST    ( 6507): tapped
+launcher d4 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:45:22.377 I/HOST    ( 6590): save
+12-25 16:45:26.386 I/HOST    ( 6592): tap
+12-25 16:45:26.397 I/HOST    ( 6597): tapped
+host d1.4 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:45:46.240 I/HOST    ( 6833): save
+12-25 16:45:47.439 I/HOST    ( 6631): dust start
+12-25 16:45:47.698 I/HOST    ( 6844): tap
+12-25 16:45:48.143 I/HOST    ( 6631): undo by the slip
+12-25 16:45:48.176 I/HOST    ( 6631): dust end
+12-25 16:45:48.284 I/HOST    ( 6853): tapped
+host d1.8 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:46:08.312 I/HOST    ( 7045): save
+12-25 16:46:09.529 I/HOST    ( 6895): dust start
+12-25 16:46:10.158 I/HOST    ( 7054): tap
+12-25 16:46:10.386 I/HOST    ( 6895): dust end
+12-25 16:46:10.424 I/HOST    ( 6895): undo by the slip
+12-25 16:46:10.694 I/HOST    ( 7059): tapped
+host d2.2 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:46:31.175 I/HOST    ( 7238): save
+12-25 16:46:32.379 I/HOST    ( 7100): dust start
+12-25 16:46:33.468 I/HOST    ( 7253): tap
+12-25 16:46:33.650 I/HOST    ( 7100): undo by the slip
+12-25 16:46:33.666 I/HOST    ( 7100): dust end
+12-25 16:46:33.818 I/HOST    ( 7259): tapped
+host d2.6 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:46:53.803 I/HOST    ( 7429): save
+12-25 16:46:55.020 I/HOST    ( 7308): dust start
+12-25 16:46:56.461 I/HOST    ( 7454): tap
+12-25 16:46:56.551 I/HOST    ( 7308): dust end
+12-25 16:46:56.557 I/HOST    ( 7308): undo by the slip
+12-25 16:46:56.632 I/HOST    ( 7459): tapped
+host d4 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:47:16.965 I/HOST    ( 7628): save
+12-25 16:47:18.139 I/HOST    ( 7479): dust start
+12-25 16:47:19.812 I/HOST    ( 7479): dust end
+12-25 16:47:21.019 I/HOST    ( 7649): tap
+12-25 16:47:21.041 I/HOST    ( 7654): tapped
+12-25 16:47:21.048 I/HOST    ( 7479): undo got true
