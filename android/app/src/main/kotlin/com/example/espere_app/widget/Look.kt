@@ -31,7 +31,7 @@ object Look {
      * Samsung's own widgets and folders keep this much free around them inside their place on the home
      * screen; a widget that fills its place looks bigger beside them. Other launchers do it themselves.
      */
-    val INSET = if (Build.MANUFACTURER.equals("samsung", ignoreCase = true)) 5f else 0f
+    val INSET = 5f
 
     /**
      * The widget's card on Android 12 and newer, as drawable-v31/espere_widget_card.xml mixes it from

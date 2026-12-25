@@ -28,6 +28,16 @@ sv(){ X=$(xy "Save −₹$1 · Food"); adb shell input tap $X; }
 L="adb shell cmd location providers"
 fix(){ for p in gps network fused; do $L set-test-provider-location $p --location $1 --accuracy $2; done; }
 
-seed; host; shot 20_android11; seed over; host; shot 21_android11_over
+pl(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml > u.xml; python3 - "$1" "$2" "${3:-Add expense}" <<'Q'
+import re,sys
+m=[b for d,b in re.findall(r'content-desc="([^"]*)"[^>]*?bounds="([^"]*)"',open('u.xml').read()) if d==sys.argv[3]]
+l,t,r,b=map(int,re.findall(r'\d+',m[int(sys.argv[1])])); q=98
+print(r-q, {'top':t+q,'bottom':b-q,'side':(t+b)//2}[sys.argv[2]])
+Q
+}
+film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
+reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
+K0(){ at 877 1740; at 540 2064; }
+seed; host; shot 20_android11; P3=$(pl 2 top); echo "$P3" >> $O/log.txt; adb shell input tap $P3; sleep 3; shot 21_slip; K0; film d_old 6; at 540 2221; reel d_old; shot 22_after
 adb logcat -d | grep -E "FATAL|AndroidRuntime" | tail -30 > $O/logcat.txt
 true

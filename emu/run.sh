@@ -39,17 +39,29 @@ adb shell appops set com.android.shell android:mock_location allow
 for p in gps network fused; do $L add-test-provider $p; $L set-test-provider-enabled $p true; done
 adb shell settings put global sysui_demo_allowed 1; D="adb shell am broadcast -a com.android.systemui.demo -e command"; $D enter; $D clock -e hhmm 1342; $D notifications -e visible false; $D battery -e level 90 -e plugged false; $D network -e wifi show -e level 4 -e mobile hide
 seed acc0; adb shell am start -n $P/$P.WidgetHostActivity --ez pin true; sleep 4; tap "Add to home screen"; sleep 3; adb shell input keyevent 3; sleep 4; shot 00_home
-PX=$(xy "Add expense")
+PX=1
 K(){ for k in $(echo $1 | sed 's/./& /g'); do tap $k; done; }
 fix 28.4949,77.0890 12
 desc(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | grep -o "content-desc=\"$1[^\"]*\"" | head -1 | cut -d'"' -f2; }
 k(){ for c in "$@"; do case $c in 6) at 877 1740;; 1) at 203 1578;; 2) at 540 1578;; 5) at 540 1740;; 9) at 877 1902;; 0) at 540 2064;; esac; done; }
 days(){ for i in $(seq $1); do adb shell input swipe 950 1340 80 1340 250; sleep 0.5; done; sleep 2; }
 theme(){ adb shell "settings put secure theme_customization_overlay_packages '{\"android.theme.customization.system_palette\":\"$1\",\"android.theme.customization.accent_color\":\"$1\",\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.color_index\":\"1\"}'"; sleep 7; for c in system_accent1_200 system_accent2_200; do echo "$1 $c $(adb shell cmd overlay lookup android android:color/$c)" >> $O/log.txt; done; }
-echo "start $(adb shell cmd overlay lookup android android:color/system_accent1_200)" >> $O/log.txt
-theme FF1B4871; shot 01_home_blue; theme FF3F7D4A; shot 02_home_green
-adb shell input tap $PX; sleep 3; k 6 0; at 540 2221; sleep 2.2; shot 03_undo; adb shell am force-stop com.nothing; sleep 5
-theme FF1B4871; seed; host; shot 04_blue; seed over; host; shot 05_over; seed noinc; host; shot 06_noinc; seed out; host; shot 07_out; seed acc2; host; shot 08_sky_on_blue; seed acc1; host; shot 09_mint
-theme FFC4577A; seed; host --ez two true; shot 10_pink
+pl(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml > u.xml; python3 - "$1" "$2" "${3:-Add expense}" <<'Q'
+import re,sys
+m=[b for d,b in re.findall(r'content-desc="([^"]*)"[^>]*?bounds="([^"]*)"',open('u.xml').read()) if d==sys.argv[3]]
+l,t,r,b=map(int,re.findall(r'\d+',m[int(sys.argv[1])])); q=98
+print(r-q, {'top':t+q,'bottom':b-q,'side':(t+b)//2}[sys.argv[2]])
+Q
+}
+film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
+reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
+
+theme FF1B4871; shot 01_home; P1=$(pl 0 top); echo "home + $P1" >> $O/log.txt
+adb shell input tap $P1; sleep 3; k 6 0; film a_home 6; at 540 2221; reel a_home; shot 02_after; P2=$(pl 0 top Undo); adb shell input tap $P2; sleep 1.5; shot 03_undone
+adb shell input tap 200 $(echo $P1 | cut -d' ' -f2); sleep 5; adb shell dumpsys activity activities | grep -m1 -i resumed >> $O/log.txt; adb shell am force-stop $P; adb shell input keyevent 3; sleep 3
+seed; host; shot 04_sizes; P3=$(pl 1 bottom); adb shell input tap $P3; sleep 3; k 1 2 5 0; film b_two 6; at 540 2221; reel b_two; shot 05_two
+seed; host; P4=$(pl 3 top); adb shell input tap $P4; sleep 3; k 9 0; film c_four 6; at 540 2221; reel c_four
+seed; host; P5=$(pl 0 side); adb shell input tap $P5; sleep 3; k 9 0; at 540 2221; sleep 1.6; at 500 1900; sleep 0.5; shot 06_skipped; sleep 9; shot 07_plus_back
+prefs end
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
