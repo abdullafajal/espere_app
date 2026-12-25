@@ -34,7 +34,7 @@ data class CategoryItem(val id: Int, val name: String, val icon: String, val col
  */
 object WidgetEntries {
     const val PREFS = "QuickAddWidgetPreferences"
-    const val UNDO_MS = 5_000L
+    const val UNDO_MS = 7_000L
 
     private const val SAVED_ID = "saved_id"
     private const val SAVED_AMOUNT = "saved_amount"
@@ -73,10 +73,11 @@ object WidgetEntries {
 
     // ─── Save and undo ───────────────────────────────────────────────────────
 
-    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String, place: SpentAt? = null): Long {
+    fun save(context: Context, amount: Double, cat: CategoryItem, payment: String, paymentLabel: String, note: String,
+             place: SpentAt? = null, spentAt: Long? = null): Long {
         val id = System.currentTimeMillis()
-        val date = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(id))
+        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val date = utc.format(Date(spentAt ?: id))
         val text = money(amount)
         val txn = JSONObject()
             .put("id", id).put("amount", text).put("type", "expense")
@@ -90,7 +91,7 @@ object WidgetEntries {
                 .put("date", date).put("payment_method", payment).put("notes", note)
                 // The same id whoever sends it: the server saves it once.
                 .put("local_id", "widget-$id").at(place))
-            .put("entityId", id).put("createdAt", date)
+            .put("entityId", id).put("createdAt", utc.format(Date(id)))
             // Sent by the widget itself; tells the app not to send it in the first moments.
             .put("source", "widget")
         synchronized(lock) {
@@ -101,7 +102,7 @@ object WidgetEntries {
                     if (!has("currency_symbol")) put("currency_symbol", WidgetNumbers.symbol(context))
                 }.toString()
             }
-            totals(context, amount, cat) { put("recent_transactions", with(txn, optJSONArray("recent_transactions"), 5)) }
+            totals(context, if (thisMonth(date)) amount else 0.0, cat) { put("recent_transactions", with(txn, optJSONArray("recent_transactions"), 5)) }
         }
         own(context).edit().putLong(SAVED_ID, id).putString(SAVED_AMOUNT, text).commit()
         WidgetSendJob.schedule(context)
@@ -146,6 +147,9 @@ object WidgetEntries {
         return if (age in 0 until UNDO_MS) p.getString(SAVED_AMOUNT, null)?.toDoubleOrNull() else null
     }
 
+    fun undoLeft(context: Context) =
+        (own(context).getLong(SAVED_ID, 0) + UNDO_MS - System.currentTimeMillis()).coerceIn(0, UNDO_MS)
+
     /** Takes the entry just added off again. False: too late, it may be on its way to the server. */
     fun undo(context: Context): Boolean {
         val p = own(context)
@@ -169,7 +173,7 @@ object WidgetEntries {
                     put("transactions", without(optJSONArray("transactions") ?: JSONArray()) {
                         (it.optLong("id") == id).also { hit ->
                             if (hit) {
-                                amount = it.optString("amount").toDoubleOrNull() ?: 0.0
+                                amount = if (thisMonth(it.optString("date"))) it.optString("amount").toDoubleOrNull() ?: 0.0 else 0.0
                                 cat = it.optJSONObject("category")?.let { k ->
                                     CategoryItem(k.optInt("id"), k.optString("name"), k.optString("icon"), k.optString("color"))
                                 }
@@ -326,8 +330,17 @@ object WidgetEntries {
         }
     }
 
-    private fun with(first: JSONObject, rest: JSONArray?, most: Int) = JSONArray().put(first).also { out ->
-        for (i in 0 until minOf(rest?.length() ?: 0, most - 1)) out.put(rest!!.get(i))
+    /** Home's totals are this month's: an entry for an earlier month leaves them alone. */
+    private fun thisMonth(date: String) =
+        WidgetNumbers.parseDate(date)?.let { WidgetNumbers.sameMonth(it, java.util.Calendar.getInstance()) } ?: true
+
+    /** [new] in its place by date (newest first), above others of the same time. */
+    private fun with(new: JSONObject, rest: JSONArray?, most: Int): JSONArray {
+        fun time(o: JSONObject?) = o?.let { WidgetNumbers.parseDate(it.optString("date")) }?.timeInMillis ?: 0L
+        val all = (0 until (rest?.length() ?: 0)).map { rest!!.get(it) }.toMutableList()
+        val at = all.indexOfFirst { time(it as? JSONObject) <= time(new) }
+        all.add(if (at < 0) all.size else at, new)
+        return JSONArray(all.take(most))
     }
 
     private fun without(all: JSONArray, drop: (JSONObject) -> Boolean) = JSONArray().also { out ->

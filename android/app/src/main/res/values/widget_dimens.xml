@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_radius">28dp</dimen>
+    <!-- Measured beside Samsung's own widgets and folders (Look.SHOWN) -->
+    <dimen name="widget_radius_samsung">29dp</dimen>
 </resources>

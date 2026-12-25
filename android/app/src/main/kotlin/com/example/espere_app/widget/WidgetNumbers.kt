@@ -8,6 +8,9 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
+/** A category's budget this month, and what has been spent of it. */
+data class Budget(val limit: Double, val spent: Double)
+
 /** What the widget shows, counted from the entries saved on the phone. */
 data class WidgetNumbers(
     val signedIn: Boolean,
@@ -43,8 +46,7 @@ data class WidgetNumbers(
                     val t = arr!!.optJSONObject(i) ?: continue
                     val at = parseDate(t.optString("date")) ?: continue
                     val amount = number(t.optString("amount"))
-                    val sameMonth = at.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
-                        at.get(Calendar.MONTH) == now.get(Calendar.MONTH)
+                    val sameMonth = sameMonth(at, now)
                     if (t.optString("type", "expense") == "income") {
                         if (sameMonth) income += amount
                         continue
@@ -75,6 +77,36 @@ data class WidgetNumbers(
             )
         }
 
+        /** This month's category budgets by category id (BudgetService.byCategory in the app). */
+        fun budgets(context: Context, now: Calendar = Calendar.getInstance()): Map<Int, Budget> = try {
+            val p = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+            val spent = HashMap<Int, Double>()
+            val txns = JSONObject(p.getString("flutter.cache_transactions", null) ?: "{}").optJSONArray("transactions")
+            for (i in 0 until (txns?.length() ?: 0)) {
+                val t = txns!!.optJSONObject(i) ?: continue
+                val at = parseDate(t.optString("date")) ?: continue
+                if (t.optString("type") != "expense" || !sameMonth(at, now)) continue
+                val id = t.optJSONObject("category")?.optInt("id") ?: continue
+                spent[id] = (spent[id] ?: 0.0) + number(t.optString("amount"))
+            }
+            val month = "%04d-%02d".format(Locale.ENGLISH, now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
+            val out = HashMap<Int, Budget>()
+            val all = JSONObject(p.getString("flutter.cache_budgets", null) ?: "{}").optJSONArray("budgets")
+            for (i in 0 until (all?.length() ?: 0)) {
+                val b = all!!.optJSONObject(i) ?: continue
+                if (!b.isNull("month") && !b.optString("month").startsWith(month)) continue
+                val id = b.optJSONObject("category")?.optInt("id") ?: b.optInt("category_id")
+                val limit = number(b.optString("amount"))
+                if (id > 0 && limit > 0) out[id] = Budget(limit, spent[id] ?: 0.0)
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+
+        fun sameMonth(a: Calendar, b: Calendar) =
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.MONTH) == b.get(Calendar.MONTH)
+
         private fun lastOf(t: JSONObject, at: Long, now: Calendar): Last {
             val cat = t.optJSONObject("category")
             val name = cat?.optString("name").orEmpty().ifEmpty { "Expense" }
@@ -89,7 +121,7 @@ data class WidgetNumbers(
                     else -> "${c.get(Calendar.DAY_OF_MONTH)} ${c.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.ENGLISH)}"
                 },
                 amount = number(t.optString("amount")),
-                icon = CategoryIcons.of(cat?.optString("icon").orEmpty(), name)
+                icon = AppIcons.category(cat?.optString("icon").orEmpty())
             )
         }
 
