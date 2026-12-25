@@ -69,6 +69,14 @@ void main() {
     expect(manifest, contains('QuickAddWidgetProvider'));
   });
 
+  test('the home screen rounds the card itself, like every other widget', () {
+    for (final side in ['top', 'bottom', 'side']) {
+      final layout = File('$main/res/layout/espere_widget_$side.xml').readAsStringSync();
+      expect('@android:id/background'.allMatches(layout), hasLength(1));
+      expect(layout, isNot(contains('android:clipToOutline')));
+    }
+  });
+
   test('the numbers on the widget change with the same times as an edit in the app', () {
     final app = File('lib/widgets/morph_text.dart').readAsStringSync();
     final native = File('$code/widget/WidgetDust.kt').readAsStringSync();

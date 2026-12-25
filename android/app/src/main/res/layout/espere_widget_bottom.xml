@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The widget: the card, its drawn numbers (WidgetPainter) and the tap areas. The + is at the bottom right.
      The add button fills the whole card and lies under the areas that open Espere, so only the + is
-     left of it: the slip then gets the card's exact place on the screen (WidgetSpot). -->
+     left of it: the slip then gets the card's exact place on the screen (WidgetSpot).
+     The card is "background" and has no clipToOutline: the home screen then rounds it like every
+     other app's widget. With clipToOutline it leaves the corners to us. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -12,9 +13,7 @@
         android:id="@android:id/background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/espere_widget_card"
-        android:clipToOutline="true"
-        tools:ignore="UnusedAttribute">
+        android:background="@drawable/espere_widget_card">
 
         <ImageView
             android:id="@+id/widget_plus"
