@@ -59,7 +59,12 @@ reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 q(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | python3 -c "
 import re,sys
 m=re.findall(r'content-desc=\"Add expense\"[^>]*?bounds=\"([^\"]*)\"',sys.stdin.read());l,t,r,b=map(int,re.findall(r'\d+',m[$1]));print(r-82,{'t':t+82,'b':b-82}['$2'])"; }
-adb shell input keyevent 3; sleep 4; shot 01_home; P1=$(pl 0 top); echo "home $P1" >> $O/log.txt
-for v in 0 1 2; do adb shell settings put global espv $v; for d in 1.7 2.2; do seed; adb shell am start -W -n $P/$P.WidgetHostActivity; sleep 3; adb shell input keyevent 3; sleep 4; P3=$P1; adb shell input tap $P3; sleep 4; k 9 0; adb logcat -c; adb shell "input tap 540 2221; log -t HOST save; sleep $d; log -t HOST tap; input tap $P3; log -t HOST tapped"; sleep 5; prefs "launcher v$v d$d"; adb logcat -d -v time | grep -iE "HOST  |occlu|untrusted|InputDispatcher" | cut -c1-230 >> $O/log.txt; done; done
-for v in 0 1 2; do adb shell settings put global espv $v; for d in 1.7 2.2; do seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 3; k 9 0; adb logcat -c; adb shell "input tap 540 2221; log -t HOST save; sleep $d; log -t HOST tap; input tap $P3; log -t HOST tapped"; sleep 5; prefs "host v$v d$d"; adb logcat -d -v time | grep -iE "HOST  |occlu|untrusted|InputDispatcher" | cut -c1-230 >> $O/log.txt; done; done
+adb shell input keyevent 3; sleep 4; xy "Add expense" 0; P1=$(python3 - <<Q
+import re
+m=re.findall(r'content-desc="Add expense"[^>]*?bounds="([^"]*)"',open("u.xml").read());l,t,r,b=map(int,re.findall(r"\d+",m[0]));print(r-98,t+98)
+Q
+); echo "home $P1" >> $O/log.txt
+for d in 1.7 2.1 2.5 4; do seed; adb shell input tap $P1; sleep 4; k 9 0; P3=$P1; adb logcat -c; adb shell "input tap 540 2221; log -t HOST save; sleep $d; log -t HOST tap; input tap $P3; log -t HOST tapped"; sleep 5; shot launcher_$d; prefs "launcher d$d" | cut -c1-120; adb logcat -d -v time | grep -E "HOST  |FATAL" | cut -c1-120 >> $O/log.txt; done
+for d in 1.4 1.8 2.2 2.6 4; do seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 3; k 9 0; adb logcat -c; adb shell "input tap 540 2221; log -t HOST save; sleep $d; log -t HOST tap; input tap $P3; log -t HOST tapped"; sleep 5; shot host_$d; prefs "host d$d" | cut -c1-120; adb logcat -d -v time | grep -E "HOST  |FATAL" | cut -c1-120 >> $O/log.txt; done
+seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 4; k 1 2 5 0; film c 10; at 540 2221; reel c; shot 04_two
 true

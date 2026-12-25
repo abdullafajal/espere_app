@@ -71,6 +71,9 @@ class WidgetDust(
         was.firstOrNull { it.key == "sign" }?.let { left = it.box.left }
     }
 
+    /** Where the + (now Undo) is on the card (dp). */
+    val plus: RectF? = now.firstOrNull { it.key == "plus" }?.box
+
     private fun pieces(p: WidgetPainter) = ArrayList<Piece>().also {
         p.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)), spot.width, spot.height, spot.shape, it)
     }
