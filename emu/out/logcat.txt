@@ -1,0 +1,80 @@
+12-25 15:02:58.185  7021  7021 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 15:02:58.189  7021  7021 I AndroidRuntime: Using default boot image
+12-25 15:02:58.189  7021  7021 I AndroidRuntime: Leaving lock profiling enabled
+12-25 15:02:58.287  7021  7021 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 15:02:59.341  7021  7021 D AndroidRuntime: Shutting down VM
+12-25 15:03:00.225  7041  7041 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 15:03:00.228  7041  7041 I AndroidRuntime: Using default boot image
+12-25 15:03:00.228  7041  7041 I AndroidRuntime: Leaving lock profiling enabled
+12-25 15:03:00.314  7041  7041 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 15:03:01.354  7041  7041 D AndroidRuntime: Shutting down VM
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.appWidgetRemoved(IAppWidgetHost.java:231)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:2152)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:0)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3878)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.appWidgetRemoved(IAppWidgetHost.java:231)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:2152)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:0)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3878)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-25 15:03:19.943   524   794 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-25 15:03:19.944   524   906 I AppWidgetServiceImpl: Bound widget 11 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 15:03:19.944  7198  7198 I HOST    : bind true
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.appWidgetRemoved(IAppWidgetHost.java:231)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:2152)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:0)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3878)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: Widget host dead: HostId{user:0, app:10192, hostId:77, pkg:com.example.espere_app}
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: android.os.DeadObjectException
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transactNative(Native Method)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.BinderProxy.transact(BinderProxy.java:584)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.internal.appwidget.IAppWidgetHost$Stub$Proxy.appWidgetRemoved(IAppWidgetHost.java:231)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.handleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:2152)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl.-$$Nest$mhandleNotifyAppWidgetRemoved(AppWidgetServiceImpl.java:0)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.appwidget.AppWidgetServiceImpl$CallbackHandler.handleMessage(AppWidgetServiceImpl.java:3878)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Handler.dispatchMessage(Handler.java:106)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.Looper.loop(Looper.java:294)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-25 15:03:19.944   524   794 E AppWidgetServiceImpl: 	at com.android.server.ServiceThread.run(ServiceThread.java:46)
+12-25 15:03:19.968   524   906 I AppWidgetServiceImpl: Bound widget 12 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 15:03:19.968  7198  7198 I HOST    : bind true
+12-25 15:03:19.975   524   906 I AppWidgetServiceImpl: Bound widget 13 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 15:03:19.975  7198  7198 I HOST    : bind true
+12-25 15:03:19.979   524   906 I AppWidgetServiceImpl: Bound widget 14 to provider ProviderId{user:0, app:10192, cmp:ComponentInfo{com.example.espere_app/com.example.espere_app.QuickAddWidgetProvider}}
+12-25 15:03:19.979  7198  7198 I HOST    : bind true
+12-25 15:03:24.423  7269  7269 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 15:03:24.427  7269  7269 I AndroidRuntime: Using default boot image
+12-25 15:03:24.427  7269  7269 I AndroidRuntime: Leaving lock profiling enabled
+12-25 15:03:24.528  7269  7269 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 15:03:25.557  7269  7269 D AndroidRuntime: Shutting down VM
+12-25 15:03:26.455  7290  7290 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0 <<<<<<
+12-25 15:03:26.458  7290  7290 I AndroidRuntime: Using default boot image
+12-25 15:03:26.458  7290  7290 I AndroidRuntime: Leaving lock profiling enabled
+12-25 15:03:26.520  7290  7290 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-25 15:03:27.559  7290  7290 D AndroidRuntime: Shutting down VM
