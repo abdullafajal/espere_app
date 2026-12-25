@@ -21,7 +21,7 @@ jobs:
       - if: always()
         run: |
           git config user.name ci; git config user.email ci@users.noreply.github.com
-          git add -f emu/out; git commit -qm "shots"; git pull -q --rebase && git push
+          git add -f emu/out; git commit -qm "shots"; git pull -q --rebase --autostash && git push
   old:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -41,4 +41,4 @@ jobs:
       - if: always()
         run: |
           git config user.name ci; git config user.email ci@users.noreply.github.com
-          git add -f emu/out30; git commit -qm "shots30"; git pull -q --rebase && git push
+          git add -f emu/out30; git commit -qm "shots30"; git pull -q --rebase --autostash && git push
