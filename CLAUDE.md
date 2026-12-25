@@ -271,8 +271,15 @@ the app must look and behave the same everywhere. Read this before touching UI.
   top pulls down or taps to close. **Any change to Quick Add's slip, keys or When sheet is made here
   too** (`SlipUi.kt` parts, `WhenPanel.kt`, `PlaceLine.kt`). Icons come from the app's own icon font
   (`AppIcons.kt`, the same list as `IconMapper`: change both). On a low screen only the slip scrolls
-  (`SheetLayout`). Not here: New category, renaming a place. Then the "SAVED" stamp, the slip flies into
-  the widget's +, which is **Undo** for 5 seconds.
+  (`SheetLayout`). Not here: New category, renaming a place. Then the "SAVED" stamp and the slip
+  lands on the widget's **amount**, where the old numbers turn to dust and the new ones gather, as after an
+  edit in the app (`WidgetDust`: the times, drift and ticks of `MorphText`, change both; the same Settings
+  toggle). A widget can't move by itself: the slip's screen draws the numbers over the widget, in the same
+  place, while the widget shows an empty card (`hideNumbers`), then `showSaved` gives them back. So the +
+  is a view as big as the card, under the areas that open Espere: `sourceBounds` is then the card's exact
+  place. The + is **Undo** until 7 seconds after Save.
+- On Samsung phones the card stays 5 dp inside its place (`Look.INSET`), as Samsung's own widgets and folders
+  do; without it the widget looks bigger than those beside it.
 - The slip saves the place too (only with Save where I spend on and location allowed; else no place line):
   `PlaceFinder` looks while the slip is on screen (never after: no background location), `PlaceLine` shows
   it (finding, area and city with ✕, "Not found · Try again", "Add current location"). Save never waits for

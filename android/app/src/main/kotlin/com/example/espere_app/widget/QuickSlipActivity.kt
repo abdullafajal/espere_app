@@ -108,6 +108,9 @@ class QuickSlipActivity : Activity() {
     private var placeName = ""
     private var placeOff = false // taken off with ✕
     private var savedId = 0L
+    private var before: WidgetNumbers? = null // what the widget showed when the entry was saved
+    private var dust: WidgetDust? = null
+    private var turned = 0
     private val circles = HashMap<Int, Pair<View, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -120,6 +123,7 @@ class QuickSlipActivity : Activity() {
             return
         }
         ui = SlipUi(this, Look.accent(this))
+        turned = resources.configuration.orientation
         budgets = WidgetNumbers.budgets(this)
         symbol = WidgetNumbers.symbol(this)
         val used = getSharedPreferences(WidgetEntries.PREFS, MODE_PRIVATE).getString(LAST_PAYMENT, null)
@@ -678,6 +682,7 @@ class QuickSlipActivity : Activity() {
         if (amount <= 0) return
         closeNote()
         busy = true
+        before = WidgetNumbers.read(this)
         savedId = WidgetEntries.save(
             this, amount, category, payment.first, payment.second, note.text.toString().trim(),
             spot?.let { SpentAt.of(it, placeName) }, date
@@ -710,11 +715,16 @@ class QuickSlipActivity : Activity() {
         }.start()
     }
 
-    /** The slip lifts off the sheet and goes into the widget's +, which then shows Undo. */
+    /**
+     * The slip lifts off the sheet and lands on the widget's amount. Where it lands, the old numbers turn
+     * to dust and the new ones gather ([WidgetDust]), as after an edit in the app; the + then shows Undo.
+     */
     private fun fly() {
         if (isFinishing || isDestroyed) return
-        val to = intent.sourceBounds
-        if (to == null || !moves) {
+        val card = intent.sourceBounds
+        val spot = WidgetSpot.of(intent.data)
+        val old = before
+        if (card == null || spot == null || old == null || !moves || turned != resources.configuration.orientation) {
             QuickAddWidgetProvider.showSaved(this)
             leave(260) { finish() }
             return
@@ -730,18 +740,46 @@ class QuickSlipActivity : Activity() {
             translationX = (at[0] - mine[0]).toFloat()
             translationY = (at[1] - mine[1]).toFloat()
         }
+        val place = RectF(card).apply { offset(-mine[0].toFloat(), -mine[1].toFloat()) }
+        val numbers = WidgetDust(this, place, spot, old, WidgetNumbers.read(this), amount)
+        val sand = WidgetDust.wanted(this)
         root.addView(flying, FrameLayout.LayoutParams(slip.width, slip.height))
         slip.visibility = View.INVISIBLE
         leave(300) {}
-        val scale = to.width() * 0.5f / slip.width
+        // The dark behind the slip is gone: from here the numbers are drawn over the widget, in the same place.
+        if (sand) flying.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            dust = numbers
+            root.addView(numbers, root.indexOfChild(flying), FrameLayout.LayoutParams(-1, -1))
+            numbers.post { if (dust != null) QuickAddWidgetProvider.hideNumbers(this, spot.id) }
+        }, 320)
+        val to = numbers.amount
+        val scale = (to.width() / slip.width).coerceIn(0.12f, 0.4f)
         flying.animate()
-            .translationX(to.exactCenterX() - mine[0] - slip.width * scale / 2)
-            .translationY(to.exactCenterY() - mine[1] - slip.height * scale / 2)
+            .translationX(to.centerX() - slip.width * scale / 2)
+            .translationY(to.centerY() - slip.height * scale / 2)
             .scaleX(scale).scaleY(scale).setDuration(560).setInterpolator(glide)
             .withEndAction {
-                QuickAddWidgetProvider.showSaved(this)
-                flying.animate().alpha(0f).setDuration(120).withEndAction { finish() }.start()
+                if (isFinishing || isDestroyed) return@withEndAction
+                if (dust == null) QuickAddWidgetProvider.showSaved(this)
+                else numbers.play { landed() }
+                flying.animate().alpha(0f).setDuration(160).withEndAction { if (dust == null) finish() }.start()
             }.start()
+    }
+
+    /** The widget has its own numbers back; the drawn ones stay until it surely shows them. */
+    private fun landed() {
+        QuickAddWidgetProvider.showSaved(this)
+        root.postDelayed({ finish() }, 140)
+    }
+
+    // A touch while the dust moves: straight to the end, so the home screen is free again.
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        dust?.let {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) it.skip()
+            return true
+        }
+        return super.dispatchTouchEvent(e)
     }
 
     // Left while saving (home pressed): the entry is saved, so the widget says so.

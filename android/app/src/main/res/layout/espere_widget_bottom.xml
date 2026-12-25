@@ -1,21 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget: the card, its drawn numbers (WidgetPainter) and the tap area over the + -->
+<!-- The widget: the card, its drawn numbers (WidgetPainter) and the tap areas. The + is at the bottom right.
+     The add button fills the whole card and lies under the areas that open Espere, so only the + is
+     left of it: the slip then gets the card's exact place on the screen (WidgetSpot). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/espere_widget_card">
+    android:layout_height="match_parent">
 
-    <ImageView
-        android:id="@+id/widget_picture"
+    <FrameLayout
+        android:id="@android:id/background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitXY" />
+        android:background="@drawable/espere_widget_card"
+        android:clipToOutline="true"
+        tools:ignore="UnusedAttribute">
 
-    <ImageView
-        android:id="@+id/widget_plus"
-        android:layout_width="72dp"
-        android:layout_height="72dp"
-        android:layout_gravity="end|bottom"
-        android:contentDescription="Add expense" />
+        <ImageView
+            android:id="@+id/widget_plus"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="Add expense" />
+
+        <ImageView
+            android:id="@+id/widget_picture"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY" />
+
+        <FrameLayout
+            android:id="@+id/widget_open"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="top"
+            android:layout_marginBottom="72dp" />
+
+        <FrameLayout
+            android:id="@+id/widget_open_beside"
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:layout_gravity="bottom"
+            android:layout_marginEnd="72dp"
+            android:importantForAccessibility="no" />
+    </FrameLayout>
 </FrameLayout>

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:espere_app/services/widget_service.dart';
 import 'package:espere_app/theme/app_theme.dart';
 import 'package:espere_app/utils/icon_mapper.dart';
+import 'package:espere_app/widgets/morph_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +67,16 @@ void main() {
     final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
     expect('android.appwidget.provider'.allMatches(manifest), hasLength(1));
     expect(manifest, contains('QuickAddWidgetProvider'));
+  });
+
+  test('the numbers on the widget change with the same times as an edit in the app', () {
+    final app = File('lib/widgets/morph_text.dart').readAsStringSync();
+    final native = File('$code/widget/WidgetDust.kt').readAsStringSync();
+    for (final (dart, kotlin) in [('_out', 'OUT'), ('_in', 'IN')]) {
+      final ms = RegExp('$dart = Duration\\(milliseconds: (\\d+)\\)').firstMatch(app)![1];
+      expect(native, contains('val $kotlin = ${ms}L'));
+    }
+    expect(native, contains('"flutter.${EditAnimation.prefKey}"'));
   });
 
   test('the widget and the app read place names by the same rules', () {

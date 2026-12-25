@@ -34,7 +34,7 @@ data class CategoryItem(val id: Int, val name: String, val icon: String, val col
  */
 object WidgetEntries {
     const val PREFS = "QuickAddWidgetPreferences"
-    const val UNDO_MS = 5_000L
+    const val UNDO_MS = 7_000L
 
     private const val SAVED_ID = "saved_id"
     private const val SAVED_AMOUNT = "saved_amount"
@@ -146,6 +146,9 @@ object WidgetEntries {
         val age = System.currentTimeMillis() - p.getLong(SAVED_ID, 0)
         return if (age in 0 until UNDO_MS) p.getString(SAVED_AMOUNT, null)?.toDoubleOrNull() else null
     }
+
+    fun undoLeft(context: Context) =
+        (own(context).getLong(SAVED_ID, 0) + UNDO_MS - System.currentTimeMillis()).coerceIn(0, UNDO_MS)
 
     /** Takes the entry just added off again. False: too late, it may be on its way to the server. */
     fun undo(context: Context): Boolean {
