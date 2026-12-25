@@ -56,7 +56,7 @@ Q
 film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 
-theme FF1B4871; sleep 8; shot 01_home; P1=$(pl 0 top)
+sleep 5; shot 01_home; P1=$(pl 0 top); echo "home $P1" >> $O/log.txt
 for v in a b e; do adb shell input tap $P1; sleep 4; k 6 0; sleep 1; film $v 10; at 540 2221; reel $v; shot 02_$v; sleep 4; done
 q(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | python3 -c "
 import re,sys

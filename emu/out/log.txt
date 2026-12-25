@@ -1,5 +1,0 @@
-tap Add to home screen -> 831 2253
-FF1B4871 system_accent1_200 #ff9fcafd
-FF1B4871 system_accent2_200 #ffbac8db
-two 748 579
-undone queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
