@@ -1,0 +1,53 @@
+tap Add to home screen -> 831 2253
+undone 1.2 queue 1 [{'id': '1798194636003000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T10:30:36.003Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798194636003', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798194636003, 'createdAt': '2026-12-25T10:30:36.003Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5
+12-25 16:00:36.025 I/HOST    ( 5691): save
+12-25 16:00:37.292 I/HOST    ( 5722): tap
+12-25 16:00:37.313 I/HOST    ( 5365): dust start
+12-25 16:00:37.463 I/HOST    ( 5728): tapped
+12-25 16:00:39.172 I/HOST    ( 5365): dust end
+undone 1.7 queue 1 [{'id': '1798194660055000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T10:31:00.055Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798194660055', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798194660055, 'createdAt': '2026-12-25T10:31:00.055Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5
+12-25 16:01:00.006 I/HOST    ( 6361): save
+12-25 16:01:01.402 I/HOST    ( 5969): dust start
+12-25 16:01:01.866 I/HOST    ( 6389): tap
+12-25 16:01:01.989 I/HOST    ( 6395): tapped
+12-25 16:01:03.442 I/HOST    ( 5969): dust end
+undone 2.2 queue 1 [{'id': '1798194682560000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T10:31:22.560Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798194682560', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798194682560, 'createdAt': '2026-12-25T10:31:22.560Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5
+12-25 16:01:22.588 I/HOST    ( 6646): save
+12-25 16:01:23.871 I/HOST    ( 6480): dust start
+12-25 16:01:24.882 I/HOST    ( 6663): tap
+12-25 16:01:25.055 I/HOST    ( 6669): tapped
+12-25 16:01:25.613 I/HOST    ( 6480): dust end
+undone 2.7 queue 1 [{'id': '1798194705274000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T10:31:45.274Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798194705274', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798194705274, 'createdAt': '2026-12-25T10:31:45.274Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5
+12-25 16:01:45.301 I/HOST    ( 6844): save
+12-25 16:01:46.579 I/HOST    ( 6720): dust start
+12-25 16:01:48.024 I/HOST    ( 6876): tap
+12-25 16:01:48.209 I/HOST    ( 6885): tapped
+12-25 16:01:48.651 I/HOST    ( 6720): dust end
+undone 3.2 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:02:09.749 I/HOST    ( 7160): save
+12-25 16:02:10.907 I/HOST    ( 7018): dust start
+12-25 16:02:12.787 I/HOST    ( 7018): dust end
+12-25 16:02:13.003 I/HOST    ( 7181): tap
+12-25 16:02:13.141 I/HOST    ( 7186): tapped
+12-25 16:02:13.342 I/HOST    ( 7018): undo got true
+undone 3.7 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:02:33.966 I/HOST    ( 7354): save
+12-25 16:02:35.177 I/HOST    ( 7204): dust start
+12-25 16:02:37.070 I/HOST    ( 7204): dust end
+12-25 16:02:37.700 I/HOST    ( 7374): tap
+12-25 16:02:37.730 I/HOST    ( 7380): tapped
+12-25 16:02:37.740 I/HOST    ( 7204): undo got true
+undone 4.2 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:02:58.115 I/HOST    ( 7555): save
+12-25 16:02:59.341 I/HOST    ( 7398): dust start
+12-25 16:03:01.028 I/HOST    ( 7398): dust end
+12-25 16:03:02.335 I/HOST    ( 7576): tap
+12-25 16:03:02.360 I/HOST    ( 7582): tapped
+12-25 16:03:02.366 I/HOST    ( 7398): undo got true
+undone 5.2 queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
+12-25 16:03:22.893 I/HOST    ( 7759): save
+12-25 16:03:24.180 I/HOST    ( 7628): dust start
+12-25 16:03:26.101 I/HOST    ( 7628): dust end
+12-25 16:03:28.107 I/HOST    ( 7779): tap
+12-25 16:03:28.130 I/HOST    ( 7785): tapped
+12-25 16:03:28.141 I/HOST    ( 7628): undo got true
