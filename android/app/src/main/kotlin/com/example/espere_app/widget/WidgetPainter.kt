@@ -210,7 +210,7 @@ class WidgetPainter(
         val sum = money(abs(n.share - n.today))
         val word = if (over) "over" else "left"
         // Beside the + on a narrow widget: the word goes under the amount, never cut off.
-        val narrow = lines > 2 && measure("$sum $word", 12.5f * 0.9f, "Bold") > w
+        val narrow = lines > 2 && measure("$sum $word", 12.5f * 0.9f, "Bold") > w - 2f
         if (narrow) text("left", sum, x, top - 1f, 12.5f, "Bold", ink.main, w)
         val used = text(if (narrow) "word" else "left", if (narrow) word else "$sum $word", x, top + 14f, 12.5f, "Bold", if (narrow) ink.muted else ink.main, w)
         val rest = " of " + money(n.share)
