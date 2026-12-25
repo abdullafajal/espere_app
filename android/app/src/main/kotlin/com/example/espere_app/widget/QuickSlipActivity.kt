@@ -765,6 +765,7 @@ class QuickSlipActivity : Activity() {
         changing = true
         android.util.Log.i("HOST", "dust start")
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        if (android.provider.Settings.Global.getInt(this.contentResolver, "espv", 0) > 0) window.attributes = window.attributes.apply { alpha = 0f }
         val app = applicationContext
         dust.play(tick = { root.post { root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }) {
             android.util.Log.i("HOST", "dust end")
