@@ -56,8 +56,8 @@ Q
 film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 
-theme FF1B4871; shot 01_home; P1=$(pl 0 top); adb shell input tap $P1; sleep 3; k 6 0; film a_home 6; at 540 2221; reel a_home; shot 02_after
-sleep 6; adb shell input tap $P1; sleep 3; k 9 0; at 540 2221; sleep 3; shot 03_saved90; adb shell input tap $P1; sleep 1.2; shot 04_undone; prefs undone
-seed over; host --ez two true; shot 05_other_sizes; seed; adb shell am force-stop $P; host --ez odd true; shot 06_odd_sizes; seed; host; P3=$(pl 0 side); adb shell input tap $P3; sleep 3; k 1 2 5 0; film b_side 6; at 540 2221; reel b_side; shot 07_side
+theme FF1B4871; sleep 8; shot 01_home; P1=$(pl 0 top)
+for v in a b c; do adb shell input tap $P1; sleep 4; k 6 0; sleep 1; film $v 10; at 540 2221; reel $v; shot 02_$v; sleep 4; done
+seed over; host --ez two true; shot 05_other_sizes; seed; host; P3=$(pl 3 top); adb shell input tap $P3; sleep 4; k 1 2 5 0; film d 10; at 540 2221; reel d
 adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
 true
