@@ -767,10 +767,16 @@ class QuickSlipActivity : Activity() {
             }.start()
     }
 
-    /** The widget has its own numbers back; the drawn ones stay until it surely shows them. */
+    /**
+     * The widget has its own numbers back; the drawn ones stay until it surely shows them. They go before
+     * the screen closes: Android slides a closing task away, and they would show twice.
+     */
     private fun landed() {
         QuickAddWidgetProvider.showSaved(this)
-        root.postDelayed({ finish() }, 140)
+        root.postDelayed({
+            root.visibility = View.INVISIBLE
+            root.postDelayed({ finish() }, 60)
+        }, 250)
     }
 
     // A touch while the dust moves: straight to the end, so the home screen is free again.
