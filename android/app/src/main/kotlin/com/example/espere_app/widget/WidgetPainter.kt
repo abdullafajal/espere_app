@@ -34,7 +34,8 @@ enum class WidgetShape(val layout: Int) {
 }
 
 /** What is drawn on the card: ink on the wallpaper's light card, white on the ink card (Android 11 and older). */
-private class CardInk(light: Boolean, accent: Int) {
+private class CardInk(private val card: Int?, accent: Int, private val solid: Boolean) {
+    private val light = card != null
     val main = if (light) Look.INK else Color.WHITE
     val muted = if (light) ink(0xAD) else Look.MUTED
     val faint = if (light) ink(0x80) else Look.FAINT
@@ -44,7 +45,12 @@ private class CardInk(light: Boolean, accent: Int) {
     /** Today and what was spent: the accent is too pale on a light card, so it is ink there. */
     val used = if (light) Look.INK else accent
 
-    private fun ink(alpha: Int) = Look.INK and 0x00FFFFFF or (alpha shl 24)
+    /** See-through on the widget, so it suits a new wallpaper's card; [solid]: the colour that makes on this card. */
+    private fun ink(alpha: Int): Int {
+        if (!solid || card == null) return Look.INK and 0x00FFFFFF or (alpha shl 24)
+        fun mix(part: (Int) -> Int) = (part(card) + (part(Look.INK) - part(card)) * alpha / 255f).toInt()
+        return Color.rgb(mix(Color::red), mix(Color::green), mix(Color::blue))
+    }
 }
 
 /** Words or an icon on the widget. [at] is where a character begins; null: it can't be split (an icon). */
@@ -59,11 +65,13 @@ class WidgetPainter(
     private val context: Context,
     var n: WidgetNumbers,
     /** Just added from the widget: its words and the undo arrow show for a few seconds. */
-    private val saved: Double?
+    private val saved: Double?,
+    /** No see-through colours: drawn over the widget itself ([WidgetDust]), those would show twice as dark. */
+    solid: Boolean = false
 ) {
     private val accent = Look.accent(context)
     private val card = Look.card(context)
-    private val ink = CardInk(card != null, accent)
+    private val ink = CardInk(card, accent, solid)
     private lateinit var c: Canvas
 
     /** Set: words and icons are put here instead of drawn, for [WidgetDust]. */
@@ -173,7 +181,7 @@ class WidgetPainter(
     private fun head(x: Float, top: Float, w: Float, size: Float) {
         val label = if (measure("Spent today", 12.5f, "Medium") <= w) "Spent today" else "Today"
         if (saved == null) text("label", label, x, top + 13f, 12.5f, "Medium", ink.muted, w)
-        else text("label", money(saved, true) + " saved", x, top + 13f, 12.5f, "Bold", ink.main, w)
+        else text("label", (money(saved, true) + " saved").let { if (measure(it, 11f, "Bold") <= w) it else "Saved" }, x, top + 13f, 12.5f, "Bold", ink.main, w)
         val sign = "−" + n.symbol
         val value = WidgetNumbers.grouped(n.today)
         var s = size * (if (size > 30f) 1f else min(zoom, 1.05f))
