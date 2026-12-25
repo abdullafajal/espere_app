@@ -1,0 +1,6 @@
+tap Add to home screen -> 831 2253
+FF1B4871 system_accent1_200 #ff9fcafd
+FF1B4871 system_accent2_200 #ffbac8db
+home + 660 334
+    topResumedActivity=ActivityRecord{8d62f79 u0 com.google.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity t11}
+end queue 1 [{'id': '1798186650614000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T08:17:30.614Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798186650614', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798186650614, 'createdAt': '2026-12-25T08:17:30.614Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5
