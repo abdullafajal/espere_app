@@ -1,0 +1,4 @@
+tap Add to home screen -> 831 2253
+FF1B4871 system_accent1_200 #ff9fcafd
+FF1B4871 system_accent2_200 #ffbac8db
+undone queue 1 [{'id': '1798187265332000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '60.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T08:27:45.332Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798187265332', 'latitude': 39.23725, 'longitude': -123.15003, 'place': ''}, 'entityId': 1798187265332, 'createdAt': '2026-12-25T08:27:45.332Z', 'source': 'widget'}] txns 10 60.00  exp 5060.00 recent 5
