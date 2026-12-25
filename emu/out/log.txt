@@ -1,0 +1,4 @@
+tap Add to home screen -> 831 2253
+home 660 334
+two 748 579
+undone queue 0 [] txns 9 120.00 Lunch exp 5000.00 recent 5
