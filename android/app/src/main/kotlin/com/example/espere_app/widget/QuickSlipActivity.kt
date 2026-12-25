@@ -766,13 +766,8 @@ class QuickSlipActivity : Activity() {
     /** The widget changes its numbers; this screen, empty now, gives the buzz and takes a tap on Undo. */
     private fun change(dust: WidgetDust) {
         changing = true
-<<<<<<< HEAD
         android.util.Log.i("HOST", "dust start")
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        if (android.provider.Settings.Global.getInt(this.contentResolver, "espv", 0) > 0) window.attributes = window.attributes.apply { alpha = 0f }
-=======
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
->>>>>>> claude/same-slip-1798140034
         val app = applicationContext
         dust.play(tick = { root.post { root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }) {
             android.util.Log.i("HOST", "dust end")
@@ -787,7 +782,7 @@ class QuickSlipActivity : Activity() {
         if (!changing) return super.dispatchTouchEvent(ev)
         val (x, y) = undoAt ?: return true
         if (ev.actionMasked == MotionEvent.ACTION_UP && hypot(ev.rawX - x, ev.rawY - y) < dp(36) && WidgetEntries.undo(this)) {
-            root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            android.util.Log.i("HOST", "undo by the slip")
             QuickAddWidgetProvider.updateAllWidgets(this) // the dust sees it too, and stops
         }
         return true

@@ -91,7 +91,7 @@ class WidgetDust(
                 t = (at - start) / (OUT + IN).toFloat()
                 if (t >= 1f || WidgetEntries.justSaved(context) == null) break // over, or Undo was tapped
                 draw(if (t < SPLIT) gone else come)
-                if (android.provider.Settings.Global.getInt(context.contentResolver, "espv", 0) < 2) show(picture)
+                show(picture)
                 val moving = t < SPLIT * 0.92f || (t > SPLIT && t < SPLIT + (1 - SPLIT) * 0.9f)
                 if (moving && at - lastTick >= 50) {
                     lastTick = at
