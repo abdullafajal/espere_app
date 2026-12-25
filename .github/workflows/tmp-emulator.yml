@@ -12,7 +12,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: 3.47.9, cache: true }
       - run: cp -n android/app/google-services_copy.json android/app/google-services.json; flutter pub get
-      - run: flutter build apk --debug --target-platform android-x64
+      - run: flutter build apk --debug --target-platform android-x64 || (sleep 20; flutter build apk --debug --target-platform android-x64)
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -32,7 +32,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: 3.47.9, cache: true }
       - run: cp -n android/app/google-services_copy.json android/app/google-services.json; flutter pub get
-      - run: flutter build apk --debug --target-platform android-x64
+      - run: flutter build apk --debug --target-platform android-x64 || (sleep 20; flutter build apk --debug --target-platform android-x64)
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm

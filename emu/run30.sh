@@ -37,7 +37,8 @@ Q
 }
 film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
-K0(){ at 877 1740; at 540 2064; }
-seed; host; shot 20_android11; P3=$(pl 2 top); echo "$P3" >> $O/log.txt; adb shell input tap $P3; sleep 3; shot 21_slip; K0; film d_old 6; at 540 2221; reel d_old; shot 22_after
+at(){ adb shell input tap $1 $2; sleep 0.4; }
+K0(){ at 877 1680; at 540 2004; }
+seed; host; shot 20_android11; P3=$(pl 2 top); echo "$P3" >> $O/log.txt; adb shell input tap $P3; sleep 3; K0; shot 21_slip; film d_old 6; at 540 2171; reel d_old; shot 22_after
 adb logcat -d | grep -E "FATAL|AndroidRuntime" | tail -30 > $O/logcat.txt
 true
