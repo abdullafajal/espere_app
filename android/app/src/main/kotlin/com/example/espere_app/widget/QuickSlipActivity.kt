@@ -763,9 +763,11 @@ class QuickSlipActivity : Activity() {
     /** The widget changes its numbers; this screen, empty now, only gives the buzz. Touches go to the home screen. */
     private fun change(dust: WidgetDust) {
         changing = true
+        android.util.Log.i("HOST", "dust start")
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val app = applicationContext
         dust.play(tick = { root.post { root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }) {
+            android.util.Log.i("HOST", "dust end")
             QuickAddWidgetProvider.showSaved(app)
             root.post { finish() }
         }

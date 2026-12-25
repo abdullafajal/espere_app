@@ -1,4 +1,0 @@
-tap Add to home screen -> 831 2253
-home 660 334
-two 748 579
-undone queue 1 [{'id': '1798194080494000', 'action': 'create', 'entity': 'transaction', 'data': {'amount': '90.00', 'type': 'expense', 'category_id': 11, 'date': '2026-12-25T10:21:20.494Z', 'payment_method': 'upi', 'notes': '', 'local_id': 'widget-1798194080494', 'latitude': 39.23725, 'longitude': -123.15003, 'place': 'Vista Del Lago Road, Ukiah'}, 'entityId': 1798194080494, 'createdAt': '2026-12-25T10:21:20.494Z', 'source': 'widget'}] txns 10 90.00  exp 5090.00 recent 5

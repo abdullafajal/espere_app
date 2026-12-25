@@ -170,7 +170,7 @@ class QuickAddWidgetProvider : HomeWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_UNDO) {
-            WidgetEntries.undo(context)
+            android.util.Log.i("HOST", "undo got " + WidgetEntries.undo(context))
             updateAllWidgets(context)
             return
         }

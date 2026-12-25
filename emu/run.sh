@@ -56,13 +56,8 @@ Q
 film(){ adb shell screenrecord --bit-rate 12000000 --time-limit $2 /sdcard/$1.mp4 & sleep 1; }
 reel(){ wait $!; adb pull /sdcard/$1.mp4 $O/$1.mp4; }
 
-sleep 5; shot 01_home; P1=$(pl 0 top); echo "home $P1" >> $O/log.txt
-for v in a b e; do adb shell input tap $P1; sleep 4; k 6 0; sleep 1; film $v 10; at 540 2221; reel $v; shot 02_$v; sleep 4; done
 q(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb exec-out cat /sdcard/u.xml | python3 -c "
 import re,sys
 m=re.findall(r'content-desc=\"Add expense\"[^>]*?bounds=\"([^\"]*)\"',sys.stdin.read());l,t,r,b=map(int,re.findall(r'\d+',m[$1]));print(r-82,{'t':t+82,'b':b-82}['$2'])"; }
-seed; host; shot 03_sizes; P3=$(q 1 b); echo "two $P3" >> $O/log.txt; adb shell input tap $P3; sleep 4; k 1 2 5 0; film c 10; at 540 2221; reel c; shot 04_two
-seed; host; P3=$(q 3 t); adb shell input tap $P3; sleep 4; k 9 0; film d 10; at 540 2221; reel d; shot 05_four
-seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 3; k 9 0; at 540 2221; sleep 3.2; adb shell input tap $P3; sleep 1.5; shot 06_undone; prefs undone
-adb logcat -d | grep -E "AndroidRuntime|FATAL|$P.*Exception|HOST|RemoteViews|AppWidget" | tail -80 > $O/logcat.txt
+for d in 1.2 1.7 2.2 2.7 3.2 3.7 4.2 5.2; do seed; host; P3=$(q 1 b); adb shell input tap $P3; sleep 3; k 9 0; adb logcat -c; adb shell "input tap 540 2221; log -t HOST save; sleep $d; log -t HOST tap; input tap $P3; log -t HOST tapped"; sleep 5; shot u_$d; prefs "undone $d"; adb logcat -d -v time | grep HOST | cut -c1-90 >> $O/log.txt; done
 true
