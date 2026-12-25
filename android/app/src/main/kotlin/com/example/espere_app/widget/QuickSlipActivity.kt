@@ -109,7 +109,7 @@ class QuickSlipActivity : Activity() {
     private var placeOff = false // taken off with ✕
     private var savedId = 0L
     private var before: WidgetNumbers? = null // what the widget showed when the entry was saved
-    private var dust: WidgetDust? = null
+    private var changing = false // the numbers on the widget are turning to dust
     private var turned = 0
     private val circles = HashMap<Int, Pair<View, TextView>>()
 
@@ -740,52 +740,35 @@ class QuickSlipActivity : Activity() {
             translationX = (at[0] - mine[0]).toFloat()
             translationY = (at[1] - mine[1]).toFloat()
         }
-        val place = RectF(card).apply { offset(-mine[0].toFloat(), -mine[1].toFloat()) }
-        val numbers = WidgetDust(this, place, spot, old, WidgetNumbers.read(this), amount)
+        val dust = WidgetDust(applicationContext, spot, old, WidgetNumbers.read(this), amount)
         val sand = WidgetDust.wanted(this)
         root.addView(flying, FrameLayout.LayoutParams(slip.width, slip.height))
         slip.visibility = View.INVISIBLE
         leave(300) {}
-        // The dark behind the slip is gone: from here the numbers are drawn over the widget, in the same place.
-        if (sand) flying.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
-            dust = numbers
-            root.addView(numbers, root.indexOfChild(flying), FrameLayout.LayoutParams(-1, -1))
-            numbers.post { if (dust != null) QuickAddWidgetProvider.hideNumbers(this, spot.id) }
-        }, 320)
-        val to = numbers.amount
-        val scale = (to.width() / slip.width).coerceIn(0.12f, 0.4f)
+        // The amount on the screen: the card's corner is exact, its size only as the home screen tells it.
+        val dp = card.width() / spot.width * Look.SHOWN
+        val to = dust.amount
+        val scale = (to.width() * dp / slip.width).coerceIn(0.12f, 0.4f)
         flying.animate()
-            .translationX(to.centerX() - slip.width * scale / 2)
-            .translationY(to.centerY() - slip.height * scale / 2)
+            .translationX(card.left - mine[0] + to.centerX() * dp - slip.width * scale / 2)
+            .translationY(card.top - mine[1] + to.centerY() * dp - slip.height * scale / 2)
             .scaleX(scale).scaleY(scale).setDuration(560).setInterpolator(glide)
             .withEndAction {
                 if (isFinishing || isDestroyed) return@withEndAction
-                if (dust == null) QuickAddWidgetProvider.showSaved(this)
-                else numbers.play { landed() }
-                flying.animate().alpha(0f).setDuration(160).withEndAction { if (dust == null) finish() }.start()
+                if (sand) change(dust) else QuickAddWidgetProvider.showSaved(this)
+                flying.animate().alpha(0f).setDuration(160).withEndAction { if (!sand) finish() }.start()
             }.start()
     }
 
-    /**
-     * The widget has its own numbers back; the drawn ones stay until it surely shows them. They go before
-     * the screen closes: Android slides a closing task away, and they would show twice.
-     */
-    private fun landed() {
-        QuickAddWidgetProvider.showSaved(this)
-        root.postDelayed({
-            root.visibility = View.INVISIBLE
-            root.postDelayed({ finish() }, 60)
-        }, 250)
-    }
-
-    // A touch while the dust moves: straight to the end, so the home screen is free again.
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        dust?.let {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) it.skip()
-            return true
+    /** The widget changes its numbers; this screen, empty now, only gives the buzz. Touches go to the home screen. */
+    private fun change(dust: WidgetDust) {
+        changing = true
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        val app = applicationContext
+        dust.play(tick = { root.post { root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }) {
+            QuickAddWidgetProvider.showSaved(app)
+            root.post { finish() }
         }
-        return super.dispatchTouchEvent(e)
     }
 
     // Left while saving (home pressed): the entry is saved, so the widget says so.
@@ -793,7 +776,7 @@ class QuickSlipActivity : Activity() {
         super.onStop()
         endPlace()
         if (busy && !isFinishing) {
-            QuickAddWidgetProvider.showSaved(this)
+            if (!changing) QuickAddWidgetProvider.showSaved(this)
             finish()
         }
     }

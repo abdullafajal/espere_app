@@ -34,8 +34,7 @@ enum class WidgetShape(val layout: Int) {
 }
 
 /** What is drawn on the card: ink on the wallpaper's light card, white on the ink card (Android 11 and older). */
-private class CardInk(private val card: Int?, accent: Int, private val solid: Boolean) {
-    private val light = card != null
+private class CardInk(light: Boolean, accent: Int) {
     val main = if (light) Look.INK else Color.WHITE
     val muted = if (light) ink(0xAD) else Look.MUTED
     val faint = if (light) ink(0x80) else Look.FAINT
@@ -45,12 +44,7 @@ private class CardInk(private val card: Int?, accent: Int, private val solid: Bo
     /** Today and what was spent: the accent is too pale on a light card, so it is ink there. */
     val used = if (light) Look.INK else accent
 
-    /** See-through on the widget, so it suits a new wallpaper's card; [solid]: the colour that makes on this card. */
-    private fun ink(alpha: Int): Int {
-        if (!solid || card == null) return Look.INK and 0x00FFFFFF or (alpha shl 24)
-        fun mix(part: (Int) -> Int) = (part(card) + (part(Look.INK) - part(card)) * alpha / 255f).toInt()
-        return Color.rgb(mix(Color::red), mix(Color::green), mix(Color::blue))
-    }
+    private fun ink(alpha: Int) = Look.INK and 0x00FFFFFF or (alpha shl 24)
 }
 
 /** Words or an icon on the widget. [at] is where a character begins; null: it can't be split (an icon). */
@@ -65,13 +59,11 @@ class WidgetPainter(
     private val context: Context,
     var n: WidgetNumbers,
     /** Just added from the widget: its words and the undo arrow show for a few seconds. */
-    private val saved: Double?,
-    /** No see-through colours: drawn over the widget itself ([WidgetDust]), those would show twice as dark. */
-    solid: Boolean = false
+    private val saved: Double?
 ) {
     private val accent = Look.accent(context)
     private val card = Look.card(context)
-    private val ink = CardInk(card, accent, solid)
+    private val ink = CardInk(card != null, accent)
     private lateinit var c: Canvas
 
     /** Set: words and icons are put here instead of drawn, for [WidgetDust]. */
@@ -83,14 +75,18 @@ class WidgetPainter(
     private val zoom = context.resources.configuration.fontScale.coerceIn(0.9f, 1.15f)
 
     fun picture(w: Float, h: Float, shape: WidgetShape = WidgetShape.of(w, h)): Bitmap {
-        val density = context.resources.displayMetrics.density
-        // A widget's pictures have a memory limit; very big widgets are drawn a little coarser.
-        val scale = min(density, sqrt(1_600_000f / (w * h)))
-        val bmp = Bitmap.createBitmap(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()), Bitmap.Config.ARGB_8888)
+        val bmp = paper(w, h)
         val canvas = Canvas(bmp)
         canvas.scale(bmp.width / w, bmp.height / h)
         draw(canvas, w, h, shape)
         return bmp
+    }
+
+    /** An empty picture for the card. */
+    fun paper(w: Float, h: Float): Bitmap {
+        // A widget's pictures have a memory limit; very big widgets are drawn a little coarser.
+        val scale = min(context.resources.displayMetrics.density, sqrt(1_600_000f / (w * h)))
+        return Bitmap.createBitmap(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()), Bitmap.Config.ARGB_8888)
     }
 
     /** With [apart], only the bars and circles are drawn; the words and icons are put in the list. */

@@ -1,9 +1,5 @@
 package com.example.espere_app.widget
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -13,9 +9,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
-import android.view.View
-import android.view.animation.LinearInterpolator
+import com.example.espere_app.QuickAddWidgetProvider
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -37,23 +31,23 @@ class WidgetSpot(val id: Int, val width: Float, val height: Float, val shape: Wi
 }
 
 /**
- * The app's edit animation (lib/widgets/morph_text.dart: the same times and drift) on the widget. A
- * widget can't move by itself, so the slip's screen draws the numbers over it, in the same place:
- * only the characters that change break into dust and the new ones gather; the bars grow.
+ * The app's edit animation (lib/widgets/morph_text.dart: the same times and drift) on the widget: only
+ * the characters that change break into dust and the new ones gather; the bars grow. A widget can't
+ * move by itself, so it gets a new picture many times a second. Drawn inside the widget and never
+ * over it: some home screens (Samsung's) show widgets at another size than they tell.
  */
-@SuppressLint("ViewConstructor")
 class WidgetDust(
-    context: Context,
-    private val card: RectF,
+    private val context: Context,
     private val spot: WidgetSpot,
     private val old: WidgetNumbers,
     private val new: WidgetNumbers,
     saved: Double
-) : View(context) {
+) {
     companion object {
         private const val OUT = 760L
         private const val IN = 720L
         private const val SPLIT = OUT / (OUT + IN).toFloat()
+        private const val FRAME = 30L
         private const val CELL = 2f
 
         /** Settings → Look → Edit animation. */
@@ -61,78 +55,63 @@ class WidgetDust(
             context.getSharedPreferences(WidgetNumbers.FLUTTER_PREFS, Context.MODE_PRIVATE).getBoolean("flutter.enable_edit_anim", true)
     }
 
-    private val sx = card.width() / spot.width
-    private val sy = card.height() / spot.height
-    private val bars = WidgetPainter(context, old, saved, solid = true)
-    private val was = pieces(WidgetPainter(context, old, null, solid = true))
-    private val now = pieces(WidgetPainter(context, new, saved, solid = true))
-    private val gone by lazy { grains(was, now, true) }
-    private val come by lazy { grains(now, was, false) }
+    private val bars = WidgetPainter(context, old, saved)
+    private val picture = bars.paper(spot.width, spot.height)
+    private val canvas = Canvas(picture)
+    private val sx = picture.width / spot.width
+    private val sy = picture.height / spot.height
+    private val was = pieces(WidgetPainter(context, old, null))
+    private val now = pieces(WidgetPainter(context, new, saved))
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val unused = ArrayList<Piece>()
     private var t = 0f
-    private var lastTick = 0L
-    private var run: ValueAnimator? = null
 
-    /** Where today's amount is, in the slip's screen. */
+    /** Where today's amount is on the card (dp). */
     val amount: RectF = RectF(was.firstOrNull { it.key == "today" }?.box ?: RectF(0f, 0f, spot.width, spot.height)).apply {
         was.firstOrNull { it.key == "sign" }?.let { left = it.box.left }
-        set(card.left + left * sx, card.top + top * sy, card.left + right * sx, card.top + bottom * sy)
     }
 
     private fun pieces(p: WidgetPainter) = ArrayList<Piece>().also {
         p.draw(Canvas(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)), spot.width, spot.height, spot.shape, it)
     }
 
-    fun play(done: () -> Unit) {
-        gone // cut before the first frame
-        run = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = OUT + IN
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                t = it.animatedValue as Float
-                // Only while grains move, as in the app.
-                if (t < SPLIT * 0.92f || (t > SPLIT && t < SPLIT + (1 - SPLIT) * 0.9f)) tick()
-                invalidate()
+    /** On its own thread. [tick]: a small buzz, only while grains move, as in the app. [done] comes in any case. */
+    fun play(tick: () -> Unit, done: () -> Unit) = Thread {
+        try {
+            val gone = grains(was, now, true)
+            val come = grains(now, was, false)
+            val start = SystemClock.uptimeMillis()
+            var lastTick = 0L
+            while (true) {
+                val at = SystemClock.uptimeMillis()
+                t = (at - start) / (OUT + IN).toFloat()
+                if (t >= 1f) break
+                draw(if (t < SPLIT) gone else come)
+                QuickAddWidgetProvider.frame(context, spot, picture)
+                val moving = t < SPLIT * 0.92f || (t > SPLIT && t < SPLIT + (1 - SPLIT) * 0.9f)
+                if (moving && at - lastTick >= 50) {
+                    lastTick = at
+                    tick()
+                }
+                SystemClock.sleep(max(1L, at + FRAME - SystemClock.uptimeMillis()))
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) = done()
-            })
-            start()
+        } catch (_: Exception) {
+            // Taken off the home screen meanwhile: the end is the same.
         }
-    }
+        done()
+    }.start()
 
-    /** To the end at once. Before [play] there is nothing to skip. */
-    fun skip() {
-        run?.end()
-    }
-
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        run?.removeAllListeners()
-        run?.cancel()
-    }
-
-    private fun tick() {
-        val at = SystemClock.uptimeMillis()
-        if (at - lastTick < 50) return
-        lastTick = at
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-    }
-
-    override fun onDraw(canvas: Canvas) {
+    private fun draw(grains: List<Grains>) {
+        picture.eraseColor(Color.TRANSPARENT)
         canvas.save()
-        canvas.translate(card.left, card.top)
         canvas.scale(sx, sy)
-        val e = 1 - (1 - t) * (1 - t) * (1 - t)
-        bars.n = between(e)
+        bars.n = between(1 - (1 - t) * (1 - t) * (1 - t))
         unused.clear()
         bars.draw(canvas, spot.width, spot.height, spot.shape, unused)
         val out = t < SPLIT
-        val from = if (out) was else now
-        for (p in from) still(canvas, p, (if (out) now else was).firstOrNull { it.key == p.key })
+        for (p in if (out) was else now) still(canvas, p, (if (out) now else was).firstOrNull { it.key == p.key })
         val part = if (out) t / SPLIT else (t - SPLIT) / (1 - SPLIT)
-        for (g in if (out) gone else come) g.draw(canvas, part)
+        for (g in grains) g.draw(canvas, part)
         canvas.restore()
     }
 
@@ -144,9 +123,9 @@ class WidgetDust(
         )
     }
 
-    /** The part of a piece that stays: all of it when its words are the same, or before anything has left. */
+    /** The part of a piece that stays: all of it when its words are the same. */
     private fun still(canvas: Canvas, p: Piece, other: Piece?) {
-        if (other?.value == p.value || t == 0f) return p.draw(canvas)
+        if (other?.value == p.value) return p.draw(canvas)
         val cut = changed(p, other)
         if (cut.left <= p.box.left && cut.right >= p.box.right) return
         for ((a, b) in listOf(p.box.left - 2f to cut.left, cut.right to p.box.right + 2f)) {
